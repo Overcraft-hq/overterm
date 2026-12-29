@@ -7,6 +7,8 @@
 //! - **It asks as it opens**, before it takes the keyboard: what can be done is
 //!   up to what has that. What is still being read comes in as it is read, and
 //!   the reading ends with the list.
+//! - **What is typed may make rows of its own** (`Typed`): a vault has too many
+//!   notes to rank them all at a letter, and one may be made by that name.
 //! - **A tab of the field is a group** (`Group::SCOPES`), shown only while it
 //!   has a row; ⇥ steps from All to the next.
 //! - **Return does the row**, the list gone first so a command is done to what
@@ -22,13 +24,18 @@ mod tests;
 use std::rc::Rc;
 
 use gpui::{App, Context, SharedString, Task, Window};
-use overterm_palette::rank::{Group, Ranked};
+pub use overterm_palette::rank::Group;
+use overterm_palette::rank::Ranked;
 use overterm_window::{Row, RowKind, Workspace};
 
 pub use view::Palette;
 
 /// What a row does.
 pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// The rows that what is typed makes, few and found at once, and what to wait for where
+/// there are more after it: they are asked for again then.
+pub type Typed = Rc<dyn Fn(&str, &mut App) -> (Vec<Entry>, Option<Task<()>>)>;
 
 /// What Return does on a row.
 #[derive(Clone)]
@@ -132,11 +139,12 @@ impl Ranked for Entry {
 }
 
 /// Lays the list over the window with the window's rows and `extra` beside
-/// them, `reading` added as each comes; again, while it lies there, it goes.
+/// them, `reading` added as each comes and `typed` asked at every letter; again, while it lies there, it goes.
 pub fn toggle(
     workspace: &mut Workspace,
     extra: Vec<Entry>,
     reading: Vec<Task<Vec<Entry>>>,
+    typed: Option<Typed>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -155,7 +163,7 @@ pub fn toggle(
     all_reading.extend(reading);
     let theme = *workspace.theme();
     let this = cx.weak_entity();
-    let view =
-        gpui::AppContext::new(cx, |cx| Palette::new(this, theme, entries, all_reading, window, cx));
+    let rows = view::Rows { entries, reading: all_reading, typed };
+    let view = gpui::AppContext::new(cx, |cx| Palette::new(this, theme, rows, window, cx));
     workspace.lay_over(&view, window, cx);
 }

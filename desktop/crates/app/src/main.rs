@@ -28,6 +28,7 @@ mod kept;
 mod links;
 mod menu_bar;
 mod named;
+mod noted;
 mod notices;
 mod openers;
 mod panes;

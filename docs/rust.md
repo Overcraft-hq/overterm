@@ -3127,6 +3127,10 @@ the window with `Workspace::lay_over`, and the key again puts it away.
   had the keyboard; ⌥Return its second verb, where it has one; a row of choices
   (a setting's values) lists them in its place, and Esc goes back. Esc empties
   the field first, then closes.
+- **What is typed makes rows too** (`Typed`), asked for at every letter: the vault's notes by
+  name or alias, twenty at most, and Create Note “…” where none is called that
+  (`desktop/crates/app/src/noted.rs`). The vault is read from the first letter on, not when
+  the list opens; what it says comes in then.
 - At most 200 rows are drawn: whoever wants what is further down types a letter
   more.
 - **Every setting is a row**: one ⌘K may turn or choose is done in place, ⌥Return

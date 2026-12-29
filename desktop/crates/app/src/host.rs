@@ -159,7 +159,9 @@ impl Host for Editing {
         let now = settings.value(rows::THEME).and_then(|it| it.as_str().map(str::to_owned));
         let user = crate::config::places(&self.launch.platform).themes;
         let themes = rows::theme_entries(user, now, set, cx);
-        overterm_palette_view::toggle(workspace, extra, vec![themes], window, cx);
+        let front = workspace.front_item().map(|it| it.file(cx));
+        let notes = crate::noted::palette_rows(&self.notes, front);
+        overterm_palette_view::toggle(workspace, extra, vec![themes], Some(notes), window, cx);
     }
 
     fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {

@@ -8,7 +8,7 @@ use gpui::{
     VisualTestContext,
 };
 use overterm_editor::{EditorEvent, GoToDefinition, NoteLink};
-use overterm_notes_view::Written;
+use overterm_notes_view::{Notes, Written};
 use overterm_window::{AskPanel, ShowPanel};
 
 use super::super::{change_open, open_at, written_in_front};
@@ -349,6 +349,48 @@ fn a_picture_pasted_into_a_note_is_kept_in_its_vault(cx: &mut TestAppContext) {
     assert_eq!(text(inside), format!("see ![[{name}]]{shown}\n"));
     assert_eq!(std::fs::read(vault.path().join("Files/Map.png")).unwrap(), b"another");
     assert!(!vault.path().join("Files/notes.zip").exists());
+}
+
+/// ⌘K finds a note by a letter of it, with the panel never shown, and makes the one that
+/// isn't there.
+#[gpui::test]
+fn the_palette_opens_a_note_and_makes_one(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let vault = folder.path().join("vault");
+    std::fs::create_dir_all(vault.join("Work")).unwrap();
+    std::fs::write(vault.join("Work/Zeppelin.md"), "# Zeppelin\n").unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    editing.notes.update(cx, |it, cx| it.choose(&vault, cx));
+    let is_set = |cx: &mut TestAppContext| {
+        editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath").is_some())
+    };
+    until(cx, is_set);
+    // Read by then: the list has what comes later too, which is a test of its own.
+    let offers = Notes::offers(&editing.notes, None);
+    until(cx, |cx| !cx.update(|cx| offers.of("zeppel", cx).0).is_empty());
+    let typed = |text: &str, cx: &mut TestAppContext| {
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        inside.dispatch_action(overterm_window::commands::CommandPalette);
+        inside.run_until_parked();
+        inside.simulate_input(text);
+        inside.simulate_keystrokes("enter");
+    };
+    let shows = |name: &'static str| {
+        move |cx: &mut TestAppContext| {
+            let shown = front(window, cx);
+            shown.read_with(cx, |it, _| it.file().ends_with(name))
+        }
+    };
+    typed("zeppel", cx);
+    until(cx, shows("Work/Zeppelin.md"));
+    typed("Qwxz plan", cx);
+    until(cx, shows("Qwxz plan.md"));
+    assert_eq!(std::fs::read_to_string(vault.join("Qwxz plan.md")).unwrap(), "");
 }
 
 /// Code that a note names opens at its line, from the checkout that a tab beside it is in.

@@ -1020,7 +1020,7 @@ impl Shown {
 }
 
 /// Where a new one comes, as its sheet says it.
-fn place_words(folder: &str, vault: &str) -> String {
+pub(crate) fn place_words(folder: &str, vault: &str) -> String {
     format!("In {}", if folder.is_empty() { vault } else { folder })
 }
 

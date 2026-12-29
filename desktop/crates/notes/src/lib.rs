@@ -16,6 +16,7 @@
 //! | `drawer` | an agent's drawing, laid out by that page out of sight |
 //! | `links` | where a link of a note goes, from there and from its text |
 //! | `helping` | what its text offers while it is written: links, tags, properties |
+//! | `offers` | its notes for ⌘K, by what is typed |
 //! | `finding` | words looked for in it |
 //! | `render` | what its page is handed for a note (pure but for the notes it reads) |
 //! | `serve` | what the page may load: the app's own files and the vault's |
@@ -49,6 +50,7 @@ mod hub;
 mod keeping;
 mod links;
 mod lower;
+mod offers;
 mod panel;
 mod plane;
 mod quick;
@@ -71,6 +73,7 @@ pub use finding::bind_keys;
 pub use graph::{GRAPH, GraphPanel};
 pub use hub::{Ground, Notes, Wishes};
 pub use links::{Goes, line_of};
+pub use offers::{Offered, Offers, Row};
 pub use panel::{
     ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Pictures, Prints, ReadsFront, TurnsLive,
     Written,

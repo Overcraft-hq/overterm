@@ -22,6 +22,7 @@ struct Scripted {
     done: Rc<RefCell<Vec<String>>>,
     /// Read only once asked, as a feature reads.
     late: RefCell<Option<Task<Vec<Entry>>>>,
+    typed: RefCell<Option<crate::Typed>>,
 }
 
 impl Scripted {
@@ -79,7 +80,7 @@ impl Host for Scripted {
 
     fn palette(&self, it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
         let late = self.late.borrow_mut().take().into_iter().collect();
-        crate::toggle(it, self.extra(), late, window, cx);
+        crate::toggle(it, self.extra(), late, self.typed.borrow().clone(), window, cx);
     }
 }
 
@@ -251,6 +252,53 @@ fn what_is_read_later_comes_in(cx: &mut TestAppContext) {
     tell.send(()).unwrap();
     stage.cx.run_until_parked();
     assert!(stage.lines().iter().any(|it| it == "web"), "{:?}", stage.lines());
+}
+
+/// Made anew at every letter, and once more when there is more to know.
+#[gpui::test]
+fn what_is_typed_makes_rows(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let (tell, told) = futures::channel::oneshot::channel::<()>();
+    let told = RefCell::new(Some(told));
+    let is_read = Rc::new(std::cell::Cell::new(false));
+    let reads = is_read.clone();
+    let typed: crate::Typed = Rc::new(move |text, cx| {
+        let entry = Entry::new(Group::Note, "note.create", format!("Create “{text}”"), |_, _| {});
+        // A row of that name would be before the one with choices.
+        let made = if text.is_empty() || text == "look" || !reads.get() {
+            Vec::new()
+        } else {
+            vec![entry]
+        };
+        let more = told.borrow_mut().take().map(|told| {
+            cx.background_executor().spawn(async move {
+                let _ = told.await;
+            })
+        });
+        (made, more)
+    });
+    stage.host.typed.replace(Some(typed));
+    let has = |stage: &mut Stage, title: &str| {
+        stage.lines().iter().filter(|it| it.trim_start_matches("> ").starts_with(title)).count()
+    };
+    stage.open();
+    stage.typed("p");
+    assert_eq!(has(&mut stage, "Create"), 0);
+    is_read.set(true);
+    tell.send(()).unwrap();
+    stage.cx.run_until_parked();
+    assert_eq!(has(&mut stage, "Create “p”"), 1, "it came in");
+    stage.typed("lan");
+    assert_eq!((has(&mut stage, "Create"), has(&mut stage, "Create “plan”")), (1, 1));
+    stage.keys("escape");
+    assert_eq!(has(&mut stage, "Create"), 0, "nothing is typed");
+    // Never among a row's choices, nor left over from before them.
+    stage.typed("look");
+    stage.keys("enter");
+    stage.typed("i");
+    assert_eq!(has(&mut stage, "Create"), 0);
+    stage.keys("escape escape");
+    assert_eq!(has(&mut stage, "Create"), 0);
 }
 
 /// Every setting at its default, and what was set.

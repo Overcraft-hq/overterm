@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 42 · there otherwise 3 · missing 17 · not yet 0 · left out 0 · dropped 0
+Lines: there 43 · there otherwise 3 · missing 16 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -107,7 +107,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 | Daily notes | there | today's, the one before and after, by the plugin's folder, format and template | `notes-view src/tests/panel.rs::todays_note_and_the_days_beside_it`, `notes tests/made.rs::todays_note_is_made_from_the_template_once`, `notes tests/made.rs::daily_notes_are_found_by_their_day` |
 | Quick Note | there | a line or a task into today's note or the branch's | `notes-view src/tests/keeping.rs::a_quick_line_goes_under_its_time_in_todays_note`, `notes-view src/tests/keeping.rs::a_quick_line_goes_into_the_branchs_note`, `notes-view src/tests/keeping.rs::it_goes_into_the_open_text` |
 | A terminal's output | there | the last command's, or what is selected, into today's note, masked; none where Terraform printed a secret | `notes-view src/tests/keeping.rs::what_a_terminal_printed_goes_to_todays_note`, `notes tests/made.rs::terminal_text_is_fenced_under_its_command` |
-| ⌘K | missing | the vault's notes among the rows, and Create Note “…” | the core has it: `notes tests/made.rs::a_palette_offers_notes_once_something_is_typed` |
+| ⌘K | there | the vault's notes among the rows, and Create Note “…” | `app src/host/tests/notes.rs::the_palette_opens_a_note_and_makes_one`, `palette src/tests.rs::what_is_typed_makes_rows`, `notes tests/made.rs::a_palette_offers_notes_once_something_is_typed` |
 | ⌘F | missing | the notes' contents beside the terminal and the files | the Rust app has no such search over a window yet; the core has the notes' part: `notes tests/tables.rs::a_search_finds_the_lines_that_have_every_word` |
 | A branch's note | there | Note for This Branch, by its template | `notes-view src/tests/keeping.rs::a_branchs_note_is_made_once_and_opened` |
 |  | missing | its mark with the open tasks on a worktree's row, on the strip and in the pull request's pane | the core counts them: `notes tests/made.rs::a_branchs_open_tasks_are_known` |
