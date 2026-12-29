@@ -28,12 +28,12 @@ overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
 overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
+serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 zeroize.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../../../core/crates/answers" }
-serde_json.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }

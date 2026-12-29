@@ -39,6 +39,7 @@ mod observe;
 mod page;
 mod panel;
 mod redis;
+mod redis_key;
 mod row;
 mod secret;
 mod server;

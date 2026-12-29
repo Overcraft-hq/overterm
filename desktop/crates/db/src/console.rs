@@ -376,6 +376,7 @@ impl Console {
                         let line = format!("VIEW {}", overterm_database::redis::quoted(key));
                         this.send(vec![line], cx);
                     }
+                    crate::redis::KeysEvent::Delete(key) => this.ask_unlink(key.clone(), cx),
                 },
             );
             view.update(cx, |it, cx| it.scan(cx));
@@ -689,6 +690,45 @@ impl Console {
         self.status = None;
         self.confirm(confirmation, statement, cx);
         cx.notify();
+    }
+
+    /// A Redis key deleted (UNLINK) from its page, asked first; on
+    /// production its name typed.
+    fn ask_unlink(&mut self, key: String, cx: &mut Context<Self>) {
+        let statement = format!("UNLINK {}", overterm_database::redis::quoted(&key));
+        let production = self.connection.is_production;
+        let confirmation = Confirmation {
+            title: format!("Delete the key “{key}”?").into(),
+            scope: Some(self.connection.name.clone().into()),
+            is_grave: production,
+            lines: vec![
+                statement.clone().into(),
+                "Its value is gone for good: Redis keeps no copy.".into(),
+            ],
+            typed: production.then(|| key.clone().into()),
+            button: "Delete".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        let console = cx.weak_entity();
+        let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
+            if !yes {
+                return;
+            }
+            let _ = console.update(cx, |it, cx| {
+                it.go(statement, cx);
+                if let Some((keys, _)) = &it.keys {
+                    keys.update(cx, |it, cx| it.forget(&key, cx));
+                }
+            });
+        };
+        let (workspace, handle) = (self.window.clone(), self.handle);
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ =
+                    workspace.update(cx, |it, cx| it.confirm(confirmation, answered, window, cx));
+            });
+        });
     }
 
     /// Asked over the window; a yes runs it, a no lets the rest go.
