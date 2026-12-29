@@ -78,6 +78,11 @@ fn bmp() -> Vec<u8> {
 /// Where the stand-in writes what it was asked.
 struct StandIn(PathBuf);
 
+/// The checkout the tab goes to.
+fn shop(stand_in: &StandIn) -> PathBuf {
+    stand_in.0.parent().map(|it| it.join("work").join("shop")).unwrap_or_default()
+}
+
 impl StandIn {
     fn asked(&self) -> Vec<String> {
         std::fs::read_to_string(self.0.join("asked"))
@@ -99,6 +104,18 @@ fn given(given: &mut Given) -> Result<(), String> {
     std::fs::write(folder.join("list"), list("Shutdown")).map_err(made)?;
     std::fs::write(folder.join("list-after"), list("Booted")).map_err(made)?;
     std::fs::write(folder.join("shot.bmp"), bmp()).map_err(made)?;
+    // A checkout with two payloads, and a dependency's that Push never offers.
+    let shop = given.root().join("work").join("shop");
+    for (file, payload) in [
+        ("push/order.apns", r#"{"aps": {"alert": "Shipped"}, "Simulator Target Bundle": "com.example.shop"}"#),
+        ("push/bare.apns", r#"{"aps": {"alert": "Hi"}}"#),
+        ("node_modules/kit/x.apns", r#"{"aps": {}}"#),
+    ] {
+        let path = shop.join(file);
+        std::fs::create_dir_all(path.parent().unwrap_or(&shop)).map_err(made)?;
+        std::fs::write(path, payload).map_err(made)?;
+    }
+    std::fs::create_dir_all(shop.join(".git")).map_err(made)?;
     given.hand("OVERTERM_XCRUN", program.into_os_string())?;
     given.keep(StandIn(folder));
     Ok(())
@@ -126,6 +143,14 @@ fn steps(run: &mut Run<'_>) {
     let view = run.view();
     let icon = view.find("icon.simulator").is_some();
     run.check("the window has the phone", icon, || view.to_string());
+    // The tab goes to the checkout first, typed in its terminal.
+    let checkout = shop(stand_in);
+    run.drive().type_text(&format!("cd '{}'\r", checkout.display()));
+    let moved = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        drive.view().all("pane").iter().any(|it| it.text.ends_with("shop"))
+    });
+    let view = run.view();
+    run.check("the tab is in the checkout", moved, || view.to_string());
     run.drive().settle(Duration::from_millis(300));
     let early = stand_in.asked();
     run.check("nothing is read while the column is hidden", early.is_empty(), || early.join("\n"));
@@ -232,6 +257,33 @@ fn steps(run: &mut Run<'_>) {
     let view = run.view();
     run.check("a refusal is said in the note line, simctl's first line", refused, || {
         view.to_string()
+    });
+
+    let found = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        text(&view, "simulator.push.0") == "bare.apns" && text(&view, "simulator.push.1") == "order.apns"
+    });
+    let view = run.view();
+    run.check("Push… finds the checkout's .apns files, not its dependencies'", found, || {
+        view.to_string()
+    });
+    let pushes = |stand_in: &StandIn| stand_in.asked().into_iter().filter(|it| it.starts_with("simctl push")).count();
+    let _ = run.drive().press("simulator.push.0");
+    let view = run.view();
+    let asks = text(&view, "simulator.asking") == "For which app?" && pushes(stand_in) == 0;
+    run.check("a payload naming no app asks for the bundle identifier, and nothing is pushed", asks, || {
+        view.to_string()
+    });
+    run.drive().type_text("com.example.shop");
+    let _ = run.drive().key("enter");
+    let bare = format!("simctl push {SHUT} com.example.shop {}", checkout.join("push/bare.apns").display());
+    let named = format!("simctl push {SHUT} {}", checkout.join("push/order.apns").display());
+    let ran = run.eventually(Duration::from_secs(10), |_| stand_in.asked().contains(&bare));
+    run.check("…then one simctl line with the app named", ran, || stand_in.asked().join("\n"));
+    let _ = run.drive().press("simulator.push.1");
+    let ran = run.eventually(Duration::from_secs(10), |_| stand_in.asked().contains(&named));
+    run.check("a payload naming its app is pushed without it on the line", ran, || {
+        stand_in.asked().join("\n")
     });
 
     let _ = run.drive().press("simulator.setting.shutdown");
