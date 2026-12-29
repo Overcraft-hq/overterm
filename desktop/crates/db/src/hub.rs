@@ -168,6 +168,11 @@ impl Databases {
         }
     }
 
+    /// The person's home, once the drivers are made.
+    pub fn home(&self) -> Option<PathBuf> {
+        self.made.as_ref().map(|it| it.drivers.home.clone())
+    }
+
     pub fn store(&self) -> std::sync::MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }

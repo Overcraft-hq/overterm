@@ -1,0 +1,25 @@
+{"answer":{"copyName":"logs/2026/app copy.log","folder":"logs/2026/","name":"app.log"},"input":{"key":"logs/2026/app.log"}}
+{"answer":{"copyName":"report copy.csv","folder":"","name":"report.csv"},"input":{"key":"report.csv"}}
+{"answer":{"copyName":"a/b/ copy","folder":"a/b/","name":""},"input":{"key":"a/b/"}}
+{"answer":{"copyName":" copy","folder":"","name":""},"input":{"key":""}}
+{"answer":{"copyName":"/lead copy","folder":"/","name":"lead"},"input":{"key":"/lead"}}
+{"answer":{"copyName":"x/.hidden copy","folder":"x/","name":".hidden"},"input":{"key":"x/.hidden"}}
+{"answer":{"copyName":"x/name. copy","folder":"x/","name":"name."},"input":{"key":"x/name."}}
+{"answer":{"copyName":"x/archive.tar copy.gz","folder":"x/","name":"archive.tar.gz"},"input":{"key":"x/archive.tar.gz"}}
+{"answer":{"copyName":"ü/ş ç copy.txt","folder":"ü/","name":"ş ç.txt"},"input":{"key":"ü/ş ç.txt"}}
+{"answer":{"copyName":"noext copy","folder":"","name":"noext"},"input":{"key":"noext"}}
+{"answer":"logs/b.log","input":{"renamed":"logs/a.log","to":"b.log"}}
+{"answer":"logs/b.log","input":{"renamed":"logs/a.log","to":"  b.log  "}}
+{"answer":null,"input":{"renamed":"logs/a.log","to":""}}
+{"answer":null,"input":{"renamed":"logs/a.log","to":"c/d"}}
+{"answer":"b","input":{"renamed":"a.log","to":"b"}}
+{"answer":"logs/b","input":{"renamed":"logs/a.log","to":"\tb\t"}}
+{"answer":"logs/b\n","input":{"renamed":"logs/a.log","to":"b\n"}}
+{"answer":"new/key.txt","input":{"moved":"new/key.txt"}}
+{"answer":"lead/key","input":{"moved":"/lead/key"}}
+{"answer":"two","input":{"moved":"//two"}}
+{"answer":null,"input":{"moved":"folder/"}}
+{"answer":"spaced","input":{"moved":" spaced "}}
+{"answer":null,"input":{"moved":""}}
+{"answer":null,"input":{"moved":"/"}}
+{"answer":[["Valid for 1 Hour",3600],["Valid for 1 Day",86400],["Valid for 7 Days",604800]],"input":{"lifetimes":true}}

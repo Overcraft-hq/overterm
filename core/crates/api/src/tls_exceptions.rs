@@ -106,8 +106,11 @@ mod tests {
         exceptions.set(true, "Local.Test", one).unwrap();
         assert!(exceptions.is_relaxed("local.test", one));
         assert!(!exceptions.is_relaxed("local.test", two), "another collection's checked");
+        // Keyed by the collection's path as Swift's `standardizedFileURL` says
+        // it: this system's own separators.
         let text = std::fs::read_to_string(&exceptions.file).unwrap();
-        assert_eq!(text, "{\n  \"/work/a/api\": [\n    \"local.test\"\n  ]\n}");
+        let kept: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(kept, serde_json::json!({ standardized(one): ["local.test"] }));
         exceptions.set(false, "local.test", one).unwrap();
         assert_eq!(std::fs::read_to_string(&exceptions.file).unwrap(), "{}");
     }

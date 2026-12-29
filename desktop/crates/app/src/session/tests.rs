@@ -211,7 +211,16 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
     editing.agents = cx.update(|cx| {
         let judge = editing.terraform.read(cx).judge().clone();
         let Editing {
-            launch, settings, terraforms, panes, reads, clusters, docker, databases, ..
+            launch,
+            settings,
+            terraforms,
+            panes,
+            reads,
+            clusters,
+            docker,
+            databases,
+            apis,
+            ..
         } = &editing;
         let clusters = overterm_kubernetes::Asker::new(clusters, cx);
         let reserved = &crate::tasks::Reserved::open(&launch.platform);
@@ -223,6 +232,7 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
             clusters,
             docker,
             databases,
+            apis,
             reserved,
         };
         Agents::new(launch, settings, given, cx)

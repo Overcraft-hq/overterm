@@ -13,12 +13,15 @@ gpui.workspace = true
 jiff.workspace = true
 overterm-api = { path = "../../../core/crates/api" }
 overterm-api-script = { path = "../../../core/crates/api-script" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-e2e = { path = "../e2e" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
+overterm-settings = { path = "../../../core/crates/settings" }
 overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-window = { path = "../window" }
 serde_json.workspace = true

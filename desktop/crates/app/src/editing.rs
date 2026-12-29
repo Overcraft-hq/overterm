@@ -194,6 +194,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
+        let apis = apis(&launch, &settings, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -203,6 +204,7 @@ impl Editing {
             docker: &docker,
             reserved: &began.reserved,
             databases: &databases,
+            apis: &apis,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -219,7 +221,6 @@ impl Editing {
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
         let earlier = earlier(&launch.platform);
-        let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let owners = Owners {
@@ -323,6 +324,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
+        let apis = apis(&launch, &settings, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -332,6 +334,7 @@ impl Editing {
             docker: &docker,
             reserved: &began.reserved,
             databases: &databases,
+            apis: &apis,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
         let usage = {
@@ -348,7 +351,6 @@ impl Editing {
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
         let earlier = earlier(&launch.platform);
-        let apis = apis(&launch, &settings, cx);
         let notes = notes(&launch, &settings, cx);
         let records = Records::new(&launch, &settings, cx);
         let owners = Owners {

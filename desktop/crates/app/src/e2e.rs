@@ -233,8 +233,8 @@ impl Drive for Headless {
 #[test]
 fn scenarios_without_a_screen() {
     let all = areas::all();
-    let words =
-        std::env::var("OVERTERM_E2E").unwrap_or_else(|_| "app,window,window_more,notes".to_owned());
+    let words = std::env::var("OVERTERM_E2E")
+        .unwrap_or_else(|_| "app,window,window_more,notes,api".to_owned());
     let picked = runner::select(&all, &words, System::here(), false).unwrap();
     let mut out = std::io::stdout();
     let report =

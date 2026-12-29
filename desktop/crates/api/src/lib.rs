@@ -29,8 +29,10 @@
 //! is written into a collection, and an environment's secrets go to the
 //! system's secret store (`overterm-platform`).
 
+mod agents;
 #[cfg(test)]
 mod answers;
+mod described;
 mod discovery;
 mod drafts;
 mod files;
@@ -59,5 +61,6 @@ mod tree;
 mod view;
 mod websocket;
 
+pub use agents::{AgentWishes, Checkout, ForAgents, agent_feature};
 pub use hub::{Apis, Ground, Wishes};
 pub use panel::{API, ApiPanel, request_to};

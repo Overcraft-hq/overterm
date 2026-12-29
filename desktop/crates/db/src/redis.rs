@@ -20,6 +20,7 @@ use overterm_database_redis::RedisDriver;
 use overterm_field::{Field, FieldEvent, here};
 use overterm_window::{ChromeTheme, push};
 
+use crate::asker::Asker;
 use crate::redis_key::{KeyEvent, RedisKey};
 use crate::session::Session;
 
@@ -114,6 +115,47 @@ pub struct RedisKeys {
     theme: ChromeTheme,
     scanning: Option<Task<()>>,
     _hears: Vec<Subscription>,
+    /// The connection's name, and whether it is production.
+    connection: (String, bool),
+    asker: Asker,
+    /// A new key's form, in the list's place.
+    pub creating: Option<NewKey>,
+    making: Option<Task<()>>,
+}
+
+/// A new key, as its form holds it.
+pub struct NewKey {
+    pub kind: &'static str,
+    pub name: Entity<Field>,
+    pub ttl: Entity<Field>,
+    pub first: Entity<Field>,
+    pub second: Entity<Field>,
+    pub error: Option<String>,
+}
+
+impl NewKey {
+    /// What its value fields are called, by type.
+    fn labels(&self) -> (&'static str, Option<&'static str>) {
+        match self.kind {
+            "hash" => ("First field", Some("Its value")),
+            "zset" => ("First member", Some("Its score")),
+            "list" => ("First element", None),
+            "set" => ("First member", None),
+            "stream" => ("First entry: `field value` a line", None),
+            "ReJSON-RL" => ("Document", None),
+            _ => ("Value", None),
+        }
+    }
+
+    /// The values it is made with, as `redis_edit::create` takes them.
+    fn values(&self, cx: &gpui::App) -> Vec<String> {
+        let first = self.first.read(cx).text().to_owned();
+        match self.kind {
+            "hash" | "zset" => vec![first, self.second.read(cx).text().to_owned()],
+            "stream" => overterm_database::redis_edit::stream_values(&first),
+            _ => vec![first],
+        }
+    }
 }
 
 impl EventEmitter<KeysEvent> for RedisKeys {}
@@ -165,7 +207,7 @@ impl RedisKeys {
     pub fn new(
         session: Entity<Session>,
         connection: &Connection,
-        theme: ChromeTheme,
+        (theme, asker): (ChromeTheme, Asker),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -192,7 +234,191 @@ impl RedisKeys {
             theme,
             scanning: None,
             _hears: hears,
+            connection: (connection.name.clone(), connection.is_production),
+            asker,
+            creating: None,
+            making: None,
         }
+    }
+
+    /// A new key's form, in the list's place.
+    pub fn begin_new_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let made = |placeholder: &str, cx: &mut Context<Self>| {
+            let placeholder = placeholder.to_owned();
+            cx.new(|cx| Field::new(placeholder, cx))
+        };
+        let form = NewKey {
+            kind: "string",
+            name: made("user:1", cx),
+            ttl: made("Seconds — empty: no expiry", cx),
+            first: cx.new(|cx| Field::area("Value", 3, 12, cx)),
+            second: made("", cx),
+            error: None,
+        };
+        for field in [&form.name, &form.ttl, &form.first, &form.second] {
+            let hears =
+                here::subscribe(field, window, cx, |this, field, event, window, cx| match event {
+                    FieldEvent::Entered(false) => this.make_key(window, cx),
+                    FieldEvent::Escaped => {
+                        this.creating = None;
+                        cx.notify();
+                    }
+                    FieldEvent::Changed => cx.notify(),
+                    said => crate::history::clipboard(field, said, cx),
+                });
+            self._hears.push(hears);
+        }
+        let focus = gpui::Focusable::focus_handle(form.name.read(cx), cx);
+        window.focus(&focus, cx);
+        self.creating = Some(form);
+        cx.notify();
+    }
+
+    pub fn set_new_kind(&mut self, kind: &'static str, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.creating {
+            form.kind = kind;
+            if kind == "ReJSON-RL" && form.first.read(cx).text().is_empty() {
+                form.first.update(cx, |it, cx| it.set_text("{}", cx));
+            }
+        }
+        cx.notify();
+    }
+
+    /// The form's key made — refused when one of that name is there — then
+    /// listed and opened.
+    pub fn make_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = &self.creating else { return };
+        let name = form.name.read(cx).text().to_owned();
+        let kind = form.kind;
+        let ttl = form.ttl.read(cx).text().trim().parse::<i64>().ok();
+        let commands = overterm_database::redis_edit::create(&name, kind, &form.values(cx), ttl);
+        let commands = match commands {
+            Ok(commands) => commands,
+            Err(why) => return self.refuse_new(why, cx),
+        };
+        let Some(opened) = self.session.read(cx).opened() else {
+            return self.refuse_new("The connection isn't open.".into(), cx);
+        };
+        let (db, asked) = (self.db, name.clone());
+        let work = cx.background_spawn(async move {
+            let driver = opened
+                .driver
+                .as_any()
+                .and_then(|it| it.downcast_ref::<RedisDriver>())
+                .ok_or_else(|| "This connection's keys aren't read here.".to_owned())?;
+            let exists = driver
+                .command(vec!["EXISTS".into(), asked.clone()], Some(db))
+                .await
+                .map_err(|it| it.to_string())?;
+            if matches!(exists, Value::Integer(n) if n > 0) {
+                return Err(format!("There is already a key “{asked}”."));
+            }
+            let replies = driver.pipeline(commands, Some(db)).await.map_err(|it| it.to_string())?;
+            match replies.into_iter().find_map(|it| match it {
+                Value::Error(message) => Some(message),
+                _ => None,
+            }) {
+                Some(message) => Err(message),
+                None => Ok(()),
+            }
+        });
+        self.making = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.making = None;
+                match answer {
+                    Err(why) => this.refuse_new(why, cx),
+                    Ok(()) => {
+                        this.creating = None;
+                        if !this.keys.iter().any(|it| it.name == name) {
+                            this.keys.push(Key { name: name.clone(), kind: kind.to_owned() });
+                            this.total = this.total.map(|it| it + 1);
+                        }
+                        if let Some(at) = this.keys.iter().position(|it| it.name == name) {
+                            this.open_key(at, window, cx);
+                        }
+                    }
+                }
+            });
+        }));
+        cx.notify();
+    }
+
+    fn refuse_new(&mut self, why: String, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.creating {
+            form.error = Some(why);
+        }
+        cx.notify();
+    }
+
+    fn new_key_view(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let theme = self.theme;
+        let form = self.creating.as_ref()?;
+        let boxed = |field: &Entity<Field>| {
+            div()
+                .px(px(6.0))
+                .py(px(3.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(theme.border)
+                .child(field.clone())
+        };
+        let label = |text: &str| div().text_color(theme.text3).child(text.to_owned());
+        let kinds = overterm_database::redis_edit::CREATABLE.into_iter().map(|kind| {
+            push(type_label(kind), form.kind == kind, &theme)
+                .debug_selector(move || format!("new key of {kind}"))
+                .on_click(cx.listener(move |this, _, _, cx| this.set_new_kind(kind, cx)))
+        });
+        let (first, second) = form.labels();
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .p(px(10.0))
+                .child(
+                    div()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(format!("New Key in db{}", self.db)),
+                )
+                .child(label("Type"))
+                .child(div().flex().flex_wrap().gap(px(6.0)).children(kinds))
+                .child(label("Name"))
+                .child(boxed(&form.name))
+                .child(label("TTL"))
+                .child(boxed(&form.ttl))
+                .child(label(first))
+                .child(boxed(&form.first))
+                .children(second.map(label))
+                .children(second.map(|_| boxed(&form.second)))
+                .children(
+                    form.error.clone().map(|it| div().text_color(theme.orange_text).child(it)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(6.0))
+                        .child(div().flex_1())
+                        .child(push("Cancel", false, &theme).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.creating = None;
+                                cx.notify();
+                            },
+                        )))
+                        .child(
+                            push("Add Key", true, &theme)
+                                .debug_selector(|| "add the key".into())
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.make_key(window, cx)),
+                                ),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     pub fn has_more(&self) -> bool {
@@ -269,8 +495,9 @@ impl RedisKeys {
             return cx.notify();
         };
         let (db, read_only, theme) = (self.db, self.read_only, self.theme);
+        let asking = (theme, self.connection.clone(), self.asker.clone());
         let page = cx
-            .new(|cx| RedisKey::new(key.name, key.kind, db, opened, read_only, theme, window, cx));
+            .new(|cx| RedisKey::new(key.name, key.kind, db, opened, read_only, asking, window, cx));
         let hears = cx.subscribe(&page, |this, _, event: &KeyEvent, cx| match event {
             KeyEvent::Back => {
                 this.key = None;
@@ -278,6 +505,12 @@ impl RedisKeys {
             }
             KeyEvent::Delete(name) => cx.emit(KeysEvent::Delete(name.clone())),
             KeyEvent::Console(name) => cx.emit(KeysEvent::View(name.clone())),
+            KeyEvent::Renamed { from, to } => {
+                if let Some(key) = this.keys.iter_mut().find(|it| it.name == *from) {
+                    key.name.clone_from(to);
+                }
+                cx.notify();
+            }
         });
         self.key = Some((page, hears));
         cx.notify();
@@ -305,6 +538,9 @@ impl Render for RedisKeys {
         if let Some((key, _)) = &self.key {
             return div().size_full().child(key.clone());
         }
+        if let Some(form) = self.new_key_view(cx) {
+            return div().size_full().child(form);
+        }
         let types = TYPES.into_iter().map(|kind| {
             push(kind.unwrap_or("All"), kind == self.kind, &theme)
                 .debug_selector(move || format!("keys of {}", kind.unwrap_or("all")))
@@ -327,6 +563,13 @@ impl Render for RedisKeys {
             )
             .children(types)
             .child(div().flex_1())
+            .when(!self.read_only, |it| {
+                it.child(
+                    push("New Key…", false, &theme).debug_selector(|| "new key".into()).on_click(
+                        cx.listener(|this, _, window, cx| this.begin_new_key(window, cx)),
+                    ),
+                )
+            })
             .child(
                 push(if self.folders { "List" } else { "Folders" }, false, &theme)
                     .debug_selector(|| "keys as folders".into())

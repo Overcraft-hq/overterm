@@ -369,8 +369,10 @@ impl Console {
         if self.shows_keys && self.keys.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let connection = self.connection.clone();
-            let view =
-                cx.new(|cx| crate::redis::RedisKeys::new(session, &connection, theme, window, cx));
+            let asker = crate::asker::Asker { workspace: self.window.clone(), handle: self.handle };
+            let view = cx.new(|cx| {
+                crate::redis::RedisKeys::new(session, &connection, (theme, asker), window, cx)
+            });
             let hears = here::subscribe(
                 &view,
                 window,
@@ -1439,7 +1441,14 @@ impl Console {
         // A bucket's files, read once it is first shown.
         if is_shown && self.connection.kind.is_storage() && self.storage.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
-            self.storage = Some(cx.new(|cx| crate::storage::StorageView::new(session, theme, cx)));
+            let asker =
+                crate::storage::Asker { workspace: self.window.clone(), handle: self.handle };
+            let home = self.hub.upgrade().and_then(|it| it.read(cx).home());
+            let downloads = home.map_or_else(std::env::temp_dir, |it| it.join("Downloads"));
+            self.storage =
+                Some(cx.new(|cx| {
+                    crate::storage::StorageView::new(session, theme, asker, downloads, cx)
+                }));
         }
         let was = self.is_shown;
         self.is_shown = is_shown;
