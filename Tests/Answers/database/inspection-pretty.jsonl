@@ -1,0 +1,9 @@
+{"answer":{"json":true,"pretty":"{\n  \"a\" : [\n    1,\n    2\n  ],\n  \"b\" : 1\n}"},"input":"{\"b\":1,\"a\":[1,2]}"}
+{"answer":{"json":true,"pretty":"[\n  1,\n  {\n    \"y\" : \"a/b\",\n    \"z\" : null\n  }\n]"},"input":"  [1, {\"z\": null, \"y\": \"a/b\"}]\n"}
+{"answer":{"json":false,"pretty":"plain"},"input":"plain"}
+{"answer":{"json":false,"pretty":"{not json"},"input":"{not json"}
+{"answer":{"json":true,"pretty":"[\n\n]"},"input":"[]"}
+{"answer":{"json":true,"pretty":"{\n\n}"},"input":"{}"}
+{"answer":{"json":true,"pretty":"{\n  \"n\" : 1.5,\n  \"t\" : true\n}"},"input":"{\"n\": 1.5, \"t\": true}"}
+{"answer":{"json":false,"pretty":"42"},"input":"42"}
+{"answer":{"json":true,"pretty":"{\n  \"a\" : {\n    \"b\" : {\n\n    },\n    \"c\" : [\n\n    ]\n  },\n  \"é\" : \"ü\"\n}"},"input":"{\"é\": \"ü\", \"a\": {\"c\": [], \"b\": {}}}"}
