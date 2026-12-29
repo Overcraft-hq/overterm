@@ -319,6 +319,8 @@ impl Host for Editing {
         let open =
             OpenFiles { opens, changes: Rc::new(change_open), reads: Rc::new(written_in_front) };
         let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
+        let reviews = review.clone();
+        notes.on_review(move |root, source, window, cx| reviews.open(root, source, window, cx), cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(

@@ -21,7 +21,7 @@
 //! | `sheet` | a name asked for over the window |
 //! | `quick` | the field a quick line is typed in |
 //! | `keeping` | what is put into a note from elsewhere in the window; a tab's branch note |
-//! | `about` | an agent asked about the note in front |
+//! | `about` | an agent asked about the note in front, and git for its history |
 //! | `checkout` | which branch a folder is on |
 //!
 //! **The vault is Obsidian's.** `.obsidian/` is read and never written, nothing

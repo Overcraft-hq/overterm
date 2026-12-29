@@ -11,11 +11,13 @@ use gpui::{
 };
 use jiff::ZonedDateTime;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
+use overterm_git::review::Source;
 use overterm_platform::{Folder, checkout_of};
 use overterm_window::{
     About, ChromeTheme, Front, Icon, Panel, PanelCommand, Selected, Stands, Workspace,
 };
 
+use crate::about::Reviews;
 use crate::book::Book;
 use crate::hub::{Notes, TagAsked};
 use crate::quick::{Choice, Quick};
@@ -41,6 +43,7 @@ pub static NOTES: About = About {
         PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
         PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
+        PanelCommand { id: HISTORY, title: "This Note’s Git History", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -53,6 +56,7 @@ const QUICK: &str = "notes.quickNote";
 const BRANCH: &str = "notes.branchNote";
 const OUTPUT: &str = "notes.outputToDaily";
 const ASK: &str = "notes.askAgent";
+const HISTORY: &str = "notes.gitHistory";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
@@ -97,6 +101,15 @@ impl NotesPanel {
         let workspace = cx.weak_entity();
         Self(cx.new(|cx| Shown::new(hub, files, workspace, window, cx)))
     }
+
+    /// Who shows what changed in a note's repository: the review page.
+    pub fn on_review(
+        &self,
+        opens: impl Fn(PathBuf, Source, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |it, _| it.reviews = Some(Rc::new(opens)));
+    }
 }
 
 impl Panel for NotesPanel {
@@ -136,6 +149,7 @@ impl Panel for NotesPanel {
                 BRANCH => it.open_branch_note(window, cx),
                 OUTPUT => it.keep_output(window, cx),
                 ASK => it.ask_about_note(window, cx),
+                HISTORY => it.show_history(window, cx),
                 NEW => it.ask_new_note(None, None, window, cx),
                 REVERT => it.ask_to_revert(window, cx),
                 _ => {}
@@ -166,6 +180,7 @@ pub(crate) struct Shown {
     pub hub: Entity<Notes>,
     pub window: WeakEntity<Workspace>,
     pub files: OpenFiles,
+    pub reviews: Option<Reviews>,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -225,6 +240,7 @@ impl Shown {
             hub,
             window: workspace,
             files,
+            reviews: None,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),

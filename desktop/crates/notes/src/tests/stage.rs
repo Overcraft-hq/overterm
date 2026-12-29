@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -15,9 +16,10 @@ use gpui::{
 };
 use overterm_agents::brief::Brief;
 use overterm_git::program::Git;
-use overterm_platform::Platform;
+use overterm_git::review::Source;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
+use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
@@ -95,6 +97,9 @@ pub type Texts = Rc<RefCell<HashMap<PathBuf, String>>>;
 /// What was handed to the window to ask an agent.
 type Briefs = Rc<RefCell<Vec<Brief>>>;
 
+/// What was handed to the review page.
+type Reviewed = Rc<RefCell<Vec<(PathBuf, Source)>>>;
+
 /// What the window asks of the app, with nothing of it but the panel.
 struct Scripted {
     hub: Entity<Notes>,
@@ -103,6 +108,7 @@ struct Scripted {
     open: Texts,
     selected: Rc<RefCell<String>>,
     briefs: Briefs,
+    reviews: Reviewed,
 }
 
 impl Host for Scripted {
@@ -148,7 +154,10 @@ impl Host for Scripted {
         };
         let files =
             OpenFiles { opens: Rc::new(opens), changes: Rc::new(changes), reads: Rc::new(reads) };
-        vec![Rc::new(NotesPanel::new(self.hub.clone(), files, window, cx))]
+        let panel = NotesPanel::new(self.hub.clone(), files, window, cx);
+        let reviews = self.reviews.clone();
+        panel.on_review(move |root, source, _, _| reviews.borrow_mut().push((root, source)), cx);
+        vec![Rc::new(panel)]
     }
 
     fn opener(&self, _: &App) -> Option<SharedString> {
@@ -182,6 +191,7 @@ pub struct Stage {
     /// What is selected in the file in front.
     pub selected: Rc<RefCell<String>>,
     pub briefs: Briefs,
+    pub reviews: Reviewed,
     folder: tempfile::TempDir,
 }
 
@@ -217,7 +227,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         hub
     });
     let (settings, lines, open) = (TerminalSettings::default(), Rc::default(), Texts::default());
-    let (selected, briefs) = (Rc::default(), Briefs::default());
+    let (selected, briefs, reviews) = (Rc::default(), Briefs::default(), Reviewed::default());
     let host = Rc::new(Scripted {
         hub: hub.clone(),
         settings: settings.clone(),
@@ -225,6 +235,7 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         open: open.clone(),
         selected: Rc::clone(&selected),
         briefs: Rc::clone(&briefs),
+        reviews: Rc::clone(&reviews),
     });
     let mut panel = None;
     let window = cx.open_window(size(px(900.), px(700.)), |window, cx| {
@@ -235,8 +246,19 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
     let root = window.root(cx).unwrap();
     let cx = VisualTestContext::from_window(*window, cx);
     let panel = panel.unwrap();
-    let mut stage =
-        Stage { cx, window: root, panel, hub, chosen, lines, open, selected, briefs, folder };
+    let mut stage = Stage {
+        cx,
+        window: root,
+        panel,
+        hub,
+        chosen,
+        lines,
+        open,
+        selected,
+        briefs,
+        reviews,
+        folder,
+    };
     stage.cx.update(|window, _| window.activate_window());
     stage.cx.run_until_parked();
     stage
@@ -262,6 +284,21 @@ pub fn put(top: &Path, path: &str, text: &str) {
 impl Stage {
     pub fn top(&self) -> &Path {
         self.folder.path()
+    }
+
+    /// Git in a folder, with nobody's settings of it.
+    pub fn git(&self, folder: &Path, arguments: &[&str]) {
+        let platform = self.hub.read_with(&self.cx, |it, _| it.platform.clone());
+        let home = platform.folders().path(Folder::Home);
+        let ended = Command::new("git")
+            .args(["-c", "user.name=Nobody", "-c", "user.email=nobody@example.invalid"])
+            .args(arguments)
+            .current_dir(folder)
+            .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", home)
+            .status();
+        assert!(ended.unwrap().success());
     }
 
     pub fn says(&self, path: &str) -> String {

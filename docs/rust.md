@@ -3304,6 +3304,9 @@ temporary folder. No test and no measurement opens a person's vault.
   vault's path of it. The sheet shows all that would go before it does, what looks like a
   secret masked and not to be put back, and of a long note the start. The person presses
   for this one note, so the folders open to agents have no say in it; nothing else goes.
+- **A note's history is a review of it**: what its last five commits changed, on the
+  review page (`NotesPanel::on_review`), where the vault is in a git repository. Git is
+  asked at the press and only read.
 - **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
   as the Swift app shows it, in the system's web view. The page loads one scheme,
   `overterm-note:`, which `serve.rs` answers with the app's files, held in the
@@ -3339,7 +3342,7 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, a note's history and printing.
+embedded too), `notes_draw` and printing.
 
 ## A cluster's lists
 

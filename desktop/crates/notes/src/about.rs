@@ -1,12 +1,26 @@
-//! What is asked about the note in front: an agent, by the window's own way to ask.
+//! What is asked about the note in front: an agent, by the window's own way to ask, and git,
+//! for its history.
 
-use gpui::{Context, Window};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use gpui::{App, Context, Window};
 use overterm_agents::brief::Brief;
+use overterm_git::program::{Git, GitError};
+use overterm_git::review::Source;
 use overterm_notes::vault::title;
+use overterm_platform::process::Cancel;
 
 use crate::panel::{Shown, Written};
 
 const NO_NOTE: &str = "Open a note first: it is about the one in front.";
+
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// So many of its commits are shown together.
+const COMMITS: &str = "5";
+
+/// Shows what changed in a checkout: the review page.
+pub type Reviews = Rc<dyn Fn(PathBuf, Source, &mut Window, &mut App)>;
 
 impl Shown {
     /// The note in front, by its vault's path: of the person's vault, or of a checkout's
@@ -14,6 +28,31 @@ impl Shown {
     fn front_note(&self, cx: &Context<Self>) -> Option<String> {
         let file = self.front.file.as_ref()?;
         self.hub.read(cx).book_of(file, cx)?.read(cx).path_of(file)
+    }
+
+    /// What the last commits changed in the note in front, on the review page. What isn't
+    /// committed isn't in it. Git is only read.
+    pub fn show_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let note = self.front_note(cx).zip(self.front.file.clone());
+        let Some((path, file)) = note else {
+            return self.tell(NO_NOTE.to_owned(), window, cx);
+        };
+        let Some(git) = self.hub.read(cx).git.clone() else {
+            return self.tell("There is no git here to ask.".to_owned(), window, cx);
+        };
+        let read = cx.background_executor().spawn(async move { history(&git, &file) });
+        cx.spawn_in(window, async move |this, cx| {
+            let read = read.await;
+            let _ = this.update_in(cx, |this, window, cx| match read {
+                Ok((root, source)) => {
+                    if let Some(reviews) = this.reviews.clone() {
+                        window.defer(cx, move |window, cx| reviews(root, source, window, cx));
+                    }
+                }
+                Err(why) => this.tell(why.about(title(&path)), window, cx),
+            });
+        })
+        .detach();
     }
 
     /// Hands the note in front to an agent, as it is on screen: what is selected of it, else
@@ -34,6 +73,52 @@ impl Shown {
         };
         self.ask(window, cx, move |it, window, cx| it.ask_agent(brief, window, cx));
     }
+}
+
+enum NoHistory {
+    NoRepository,
+    NotCommitted,
+    Failed(GitError),
+}
+
+impl NoHistory {
+    fn about(&self, name: &str) -> String {
+        match self {
+            Self::NoRepository => format!(
+                "“{name}” isn’t in a git repository, so it has no history here. Undo Overterm’s Last Note Change… puts back what Overterm wrote."
+            ),
+            Self::NotCommitted => {
+                format!("“{name}” isn’t committed yet: it has no history in git.")
+            }
+            Self::Failed(why) => why.to_string(),
+        }
+    }
+}
+
+/// From before the oldest of a file's last commits to the newest: its checkout, and what to
+/// show of it.
+fn history(git: &Git, file: &Path) -> Result<(PathBuf, Source), NoHistory> {
+    let (folder, name) = file.parent().zip(file.file_name()).ok_or(NoHistory::NoRepository)?;
+    let ask = |folder: &Path, asked: &[&str]| {
+        let said = git.run(folder, asked, &Cancel::new())?;
+        Ok::<_, GitError>(said.text.trim_end_matches(['\n', '\r']).to_owned())
+    };
+    let root = ask(folder, &["rev-parse", "--path-format=absolute", "--show-toplevel"]);
+    let root = PathBuf::from(root.map_err(|_| NoHistory::NoRepository)?);
+    // Its folder as git has it, which may be reached here through a link.
+    let within = ask(folder, &["rev-parse", "--show-prefix"]).map_err(NoHistory::Failed)?;
+    let path = format!("{within}{}", name.to_string_lossy());
+    let commit = |name: &str| ask(&root, &["rev-parse", "--verify", "--quiet", name]).ok();
+    if commit("HEAD").is_none() {
+        return Err(NoHistory::NotCommitted);
+    }
+    let log = ["--literal-pathspecs", "log", "--no-show-signature", "-n", COMMITS, "--format=%H"];
+    let log = ask(&root, &[&log[..], &["--", &path]].concat()).map_err(NoHistory::Failed)?;
+    let mut commits = log.lines();
+    let head = commits.next().ok_or(NoHistory::NotCommitted)?.to_owned();
+    let oldest = commits.next_back().unwrap_or(&head);
+    let base = commit(&format!("{oldest}^1")).unwrap_or_else(|| EMPTY_TREE.to_owned());
+    Ok((root, Source::Paths { base, head, paths: vec![path] }))
 }
 
 /// None of a note that says nothing.

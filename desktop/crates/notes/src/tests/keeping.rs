@@ -1,10 +1,8 @@
 //! What is put into a note from elsewhere, and a branch's note.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use gpui::{Modifiers, TestAppContext};
-use overterm_platform::Folder;
 use overterm_window::{Panel as _, Selected};
 
 use super::stage::{Stage, put, stage, unchosen, wishes};
@@ -21,7 +19,7 @@ impl Shop {
     fn new(stage: &mut Stage, branch: &str) -> Self {
         let it = Self(tempfile::tempdir().unwrap());
         put(it.0.path(), "shop/main.rs", "");
-        it.git(stage, &["init", "--quiet", &format!("--initial-branch={branch}")]);
+        stage.git(&it.top(), &["init", "--quiet", &format!("--initial-branch={branch}")]);
         let file = it.top().join("main.rs");
         stage.window(|it, window, cx| it.open_file(&file, window, cx));
         it
@@ -29,21 +27,6 @@ impl Shop {
 
     fn top(&self) -> PathBuf {
         self.0.path().canonicalize().unwrap().join("shop")
-    }
-
-    /// With nobody's settings of git.
-    fn git(&self, stage: &mut Stage, arguments: &[&str]) {
-        let platform = stage.hub.read_with(&stage.cx, |it, _| it.platform.clone());
-        let home = platform.folders().path(Folder::Home);
-        let ended = Command::new("git")
-            .args(["-c", "user.name=Nobody", "-c", "user.email=nobody@example.invalid"])
-            .args(arguments)
-            .current_dir(self.top())
-            .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("HOME", home)
-            .status();
-        assert!(ended.unwrap().success());
     }
 }
 
@@ -187,8 +170,8 @@ fn a_branchs_note_is_made_once_and_opened(cx: &mut TestAppContext) {
     assert_eq!(stage.says("Branches/shop/fix-tax.md"), "mine");
 
     back(&mut stage, &shop.top());
-    shop.git(&mut stage, &["commit", "--quiet", "--allow-empty", "--message=one"]);
-    shop.git(&mut stage, &["checkout", "--quiet", "--detach"]);
+    stage.git(&shop.top(), &["commit", "--quiet", "--allow-empty", "--message=one"]);
+    stage.git(&shop.top(), &["checkout", "--quiet", "--detach"]);
     stage.panel(|it, window, cx| it.open_branch_note(window, cx));
     stage.until("it is said", |it| it.panel(|it, _, _| it.failed.is_some()));
     let said = stage.panel(|it, _, _| it.failed.clone()).unwrap();

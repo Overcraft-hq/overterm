@@ -1,10 +1,13 @@
 //! What is asked about the note in front.
 
+use std::path::{Path, PathBuf};
+
 use gpui::TestAppContext;
 use overterm_agents::brief::With;
+use overterm_git::review::Source;
 use overterm_window::Panel as _;
 
-use super::stage::{Stage, put, stage};
+use super::stage::{Stage, put, stage, unchosen, wishes};
 use crate::panel::NotesPanel;
 
 impl Stage {
@@ -83,4 +86,58 @@ fn only_a_note_of_a_vault_is_asked_about(cx: &mut TestAppContext) {
     stage.runs("notes.askAgent");
     assert_eq!(stage.asked(), []);
     assert!(stage.failed().unwrap().starts_with("Open a note first"));
+}
+
+/// Over the last five commits of it, in a vault that is a folder of the repository.
+#[gpui::test]
+fn a_notes_history_is_its_last_commits(cx: &mut TestAppContext) {
+    let mut stage = unchosen(cx, &[("vault/Ideas/Plan.md", "0\n"), ("vault/New.md", "")]);
+    let top = stage.top().to_owned();
+    let commit = |stage: &Stage, message: &str| {
+        stage.git(&top, &["add", "vault/Ideas"]);
+        stage.git(&top, &["commit", "--quiet", "--allow-empty", "--message", message]);
+    };
+    stage.hub.clone().update(&mut stage.cx, |it, cx| it.set(wishes(&top.join("vault")), cx));
+
+    // No repository, then one with nothing in it, then a note that isn't in it.
+    let says = |stage: &mut Stage, path: &str, start: &str| {
+        stage.opens(path);
+        stage.runs("notes.gitHistory");
+        stage.until("it is said", |it| it.panel(|it, _, _| it.failed.is_some()));
+        let said = stage.failed().unwrap();
+        assert!(said.starts_with(start), "{said}");
+        assert!(stage.reviews.borrow().is_empty());
+    };
+    says(&mut stage, "vault/Ideas/Plan.md", "“Plan” isn’t in a git repository");
+    stage.git(&top, &["init", "--quiet"]);
+    says(&mut stage, "vault/Ideas/Plan.md", "“Plan” isn’t committed yet");
+    commit(&stage, "first");
+    says(&mut stage, "vault/New.md", "“New” isn’t committed yet");
+
+    let reviewed = |stage: &mut Stage| {
+        stage.opens("vault/Ideas/Plan.md");
+        stage.runs("notes.gitHistory");
+        stage.until("it is reviewed", |it| !it.reviews.borrow().is_empty());
+        let (root, source) = stage.reviews.borrow_mut().pop().unwrap();
+        assert_eq!(real(&root), real(&top));
+        let Source::Paths { base, head, paths } = source else { panic!("{source:?}") };
+        assert_eq!(paths, ["vault/Ideas/Plan.md"]);
+        (base, head)
+    };
+    let empty = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    let (base, first) = reviewed(&mut stage);
+    assert_eq!(base, empty);
+    for at in 1..=5 {
+        put(&top, "vault/Ideas/Plan.md", &format!("{at}\n"));
+        commit(&stage, "changed");
+        commit(&stage, "of another file");
+    }
+    let (base, head) = reviewed(&mut stage);
+    // The sixth is left out: it begins after the first.
+    assert_eq!(base, first);
+    assert_ne!(head, first);
+}
+
+fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap()
 }
