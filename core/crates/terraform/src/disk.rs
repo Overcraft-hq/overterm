@@ -506,6 +506,83 @@ impl Checkout {
         Some(risks::risks(code, &locked))
     }
 
+    /// The same with where each is: `""` for the root's own code and its providers, else the
+    /// module's folder from the top. The modules that the code calls in this checkout are
+    /// read too, whether an init has seen them or not.
+    pub fn risks_by_place(&self, folder: &Path) -> Option<BTreeMap<String, BTreeSet<Risk>>> {
+        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+        let mut found: BTreeMap<String, BTreeSet<Risk>> = BTreeMap::new();
+        let mut own = |risk: Risk| _ = found.entry(String::new()).or_default().insert(risk);
+        let mut next = vec![folder.clone()];
+        let manifest = self.file(&folder.join(MANIFEST), MODULES);
+        let listed = manifest.and_then(|json| match json {
+            None => Ok(Vec::new()),
+            Some(json) if is_as_written(&json) => installed(&json).map_err(|_| Unread),
+            Some(_) => Err(Unread),
+        });
+        match listed {
+            Err(Unread) => own(Risk::Unread(MANIFEST.to_owned())),
+            Ok(listed) => {
+                for module in listed {
+                    match self.below(&folder, &module.folder) {
+                        Some(there) => next.push(there),
+                        None => own(Risk::Unread(module.folder)),
+                    }
+                }
+            }
+        }
+        match self.file(&folder.join(LOCK), RECORD) {
+            Err(Unread) => own(Risk::Unread(LOCK.to_owned())),
+            Ok(lock) => {
+                let locked = locked(&String::from_utf8_lossy(&lock.unwrap_or_default()));
+                risks::risks([], &locked).into_iter().for_each(own);
+            }
+        }
+
+        let mut left = ALL_CONFIGS;
+        let mut seen = BTreeSet::new();
+        while let Some(place) = next.pop() {
+            if !seen.insert(place.clone()) {
+                continue;
+            }
+            let path = if place == folder { String::new() } else { self.path_of(&place) };
+            if seen.len() > MOST_MODULES {
+                found.entry(String::new()).or_default().insert(Risk::Unread(path));
+                break;
+            }
+            if names(&place).is_none() {
+                found.entry(path).or_default().insert(Risk::Unread(".".to_owned()));
+                continue;
+            }
+            let code = self.code(&place, "", &mut left);
+            let mut risks = risks::risks([&code], &[]);
+            let calls = code.files.iter().flat_map(|file| &file.modules);
+            for module in calls.filter(|module| is_path(&module.source)) {
+                match self.below(&place, &module.source) {
+                    Some(there) => next.push(there),
+                    None => _ = risks.insert(Risk::Unread(module.source.clone())),
+                }
+            }
+            if !risks.is_empty() {
+                found.entry(path).or_default().extend(risks);
+            }
+        }
+        Some(found)
+    }
+
+    /// The folder that `path` leads to from `place`, inside the checkout.
+    fn below(&self, place: &Path, path: &str) -> Option<PathBuf> {
+        let there = place.join(path).canonicalize().ok()?;
+        (there.starts_with(&self.top) && there.is_dir()).then_some(there)
+    }
+
+    /// From the top, `/` between its parts.
+    fn path_of(&self, place: &Path) -> String {
+        let path = place.strip_prefix(&self.top).unwrap_or(place);
+        let parts = path.components().map(|it| it.as_os_str().to_string_lossy());
+        parts.collect::<Vec<_>>().join("/")
+    }
+
     /// Opens a file at `path`, from the top, for whoever may have named another by it: an
     /// agent. What is read then is the file that was looked at, whatever becomes of the
     /// path meanwhile.

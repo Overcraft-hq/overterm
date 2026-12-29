@@ -404,3 +404,42 @@ fn picked_lines_become_notes_for_an_agent(cx: &mut TestAppContext) {
         assert!(!it.add_comment(cx));
     });
 }
+
+/// What the app hands in, which writes down what it is told.
+struct Told(gpui::AnyView, std::cell::RefCell<Vec<Option<crate::Reviewed>>>);
+
+impl crate::Section for Told {
+    fn view(&self) -> gpui::AnyView {
+        self.0.clone()
+    }
+
+    fn apply(&self, _: &ChromeTheme, _: &mut gpui::App) {}
+
+    fn look(&self, reviewed: Option<crate::Reviewed>, _: &mut gpui::App) {
+        self.1.borrow_mut().push(reviewed);
+    }
+}
+
+#[gpui::test]
+fn a_section_is_told_what_is_on_screen_and_read(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let view = stage.cx.update(|_, cx| gpui::AppContext::new(cx, |_| gpui::EmptyView));
+    let told = std::rc::Rc::new(Told(view.into(), std::cell::RefCell::default()));
+    stage.page.update(stage.cx, |it, _| it.section = Some(told.clone()));
+    let last = || told.1.borrow().last().cloned();
+    let shop = stage.home.shop();
+    let source = Source::Uncommitted { branch: Some("fix".into()) };
+    stage.page.update(stage.cx, |it, cx| it.open(shop.clone(), source.clone(), cx));
+    assert_eq!(last(), Some(None), "another one is read");
+    stage.until("its files", |it| it.phase == Phase::Loaded);
+    let changed = vec!["notes.txt".to_owned(), "README.md".to_owned()];
+    let read = crate::Reviewed { root: shop.clone(), source, changed };
+    assert_eq!(last(), Some(Some(read)));
+    // A renamed file is under both its names.
+    stage.page.update(stage.cx, |it, cx| it.review_branch(cx));
+    stage.until("the branch", |it| it.phase == Phase::Loaded && it.title() == "fix");
+    let changed = last().unwrap().unwrap().changed;
+    assert!(["old.txt", "new.txt"].iter().all(|it| changed.iter().any(|its| its == it)));
+    stage.page.update(stage.cx, |it, cx| it.set_shown(false, cx));
+    assert_eq!(last(), Some(None), "it isn't on screen");
+}

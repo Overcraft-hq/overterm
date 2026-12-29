@@ -38,6 +38,7 @@ use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
 use crate::reading::{Overview, Reading, name};
+use crate::reviewing::{self, ForReview, Stamp, Told};
 use crate::state::{self, StateLine, StateRead};
 use crate::unlocking::Unlocking;
 
@@ -115,6 +116,8 @@ pub(crate) struct Want {
     pub files: Vec<String>,
     /// For the state's lock.
     pub patience: Patience,
+    /// By whom it is wanted, where that isn't the root's own card.
+    pub review: Option<ForReview>,
 }
 
 pub(crate) enum Shows {
@@ -491,8 +494,12 @@ impl PlanView {
                 this.starting = None;
                 match started {
                     Err(why) => this.show(Shows::Refused(name(&want.path), why), cx),
-                    Ok(Started::Asks(question, carried)) => {
+                    Ok(Started::Asks(asks)) => {
+                        let (question, carried, told) = *asks;
                         this.shows = Shows::Nothing;
+                        let mut want = want;
+                        let was_told = want.review.as_ref().is_some_and(|it| it.told.is_some());
+                        let note = was_told.then_some("It is another by now than you were asked.");
                         let shared = this.app.read(cx).shared.clone();
                         let answered =
                             move |this: &mut Self,
@@ -503,10 +510,13 @@ impl PlanView {
                                     if let Some(carried) = &carried {
                                         shared.session.agreed().add(carried);
                                     }
+                                    if let Some(review) = &mut want.review {
+                                        review.told = told;
+                                    }
                                     this.start(want, true, window, cx);
                                 }
                             };
-                        this.question(&question, None, answered, window, cx);
+                        this.question(&question, note, answered, window, cx);
                     }
                     Ok(Started::Is(run)) => {
                         let begun = Begun { id: run.id().to_owned(), overview: want.overview };
@@ -790,7 +800,7 @@ pub(crate) fn scope(judged: &Judged, place: &Place) -> String {
 enum Started {
     Is(PlanRun),
     /// First the person is asked, about these too.
-    Asks(Box<Question>, Option<Carried>),
+    Asks(Box<(Question, Option<Carried>, Option<Told>)>),
 }
 
 async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started, String> {
@@ -810,8 +820,12 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     let is_first = mark.is_production && plans.is_empty() && !is_agreed;
     // On every root, and each time that there are others.
     let carried = shared.carried(&folder, true);
-    if is_first || carried.is_some() {
-        let risks = want.overview.checkout.risks(&folder).ok_or_else(gone)?;
+    let told = want.review.as_ref().map(|review| {
+        reviewing::told(shared, want, review, &judged, &place).map(|told| (review, told))
+    });
+    let told = told.transpose()?;
+    let is_agreed_to = told.as_ref().is_none_or(|(it, told)| it.told.as_ref() == Some(told));
+    if is_first || carried.is_some() || !is_agreed_to {
         let mut lines = vec![
             "You plan it, not an agent. A plan changes nothing. It runs the root’s code and its \
              providers with your credentials, and takes the state’s lock."
@@ -820,7 +834,19 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
         let carries = |it| format!("{it} Your yes is for the tools of your agents too.");
         lines.extend(carried.as_ref().map(carries));
         lines.extend(judged.words());
-        lines.extend(risks.iter().map(|it| format!("  {it}")));
+        match &told {
+            Some((review, told)) => {
+                lines.insert(0, told.whose(review));
+                lines.extend(told.risks());
+            }
+            None => {
+                let risks = want.overview.checkout.risks(&folder).ok_or_else(gone)?;
+                lines.extend(risks.iter().map(|it| format!("  {it}")));
+            }
+        }
+        if !want.files.is_empty() {
+            lines.push(format!("With the values of {}.", name(&want.files.join(", "))));
+        }
         let question = Question {
             title: format!("Plan {}?", name(&want.path)),
             scope: scope(&judged, &place),
@@ -831,7 +857,7 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
             is_production: mark.is_production,
             is_destructive: false,
         };
-        return Ok(Started::Asks(Box::new(question), carried));
+        return Ok(Started::Asks(Box::new((question, carried, told.map(|(_, told)| told)))));
     }
     let program = shared.program(&folder, root.wanted.pin.is_some()).await?;
     let ask = Ask {
@@ -840,8 +866,15 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
         patience: want.patience,
         at_once: None,
     };
+    let top = want.overview.checkout.top();
+    let before = Stamp::now(shared, top);
     let run = shared.session.plan(&program, &root, place, mark, &ask).await;
-    run.map(Started::Is).map_err(|why| sentence(&why.to_string()))
+    let run = run.map_err(|why| sentence(&why.to_string()))?;
+    // Of a checkout that was switched meanwhile nobody can say.
+    if let Some(before) = before.filter(|it| Stamp::now(shared, top).as_ref() == Some(it)) {
+        shared.stamps().insert(run.id().to_owned(), before);
+    }
+    Ok(Started::Is(run))
 }
 
 /// The root of a plan, for its apply, and for the lock that stopped it.

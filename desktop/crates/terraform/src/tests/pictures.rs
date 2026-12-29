@@ -17,6 +17,7 @@ use super::support::{Asked, Desk, Scripted, Views, production};
 use crate::ROOTS;
 use crate::jobs::Job;
 use crate::plan::{PlanView, Shows};
+use crate::reviewed::Section;
 
 #[cfg(target_os = "macos")]
 fn headless() -> Option<HeadlessAppContext> {
@@ -63,6 +64,7 @@ fn picture(dark: bool, wide: bool) {
     }
     let app = cx.update(|cx| desk.app(Some(production("envs/dev")), cx));
     let views = Views::default();
+    let reviewed = Rc::<std::cell::RefCell<Option<crate::ReviewedRoots>>>::default();
     let host = Rc::new(Scripted {
         settings: settings.clone(),
         platform: desk.platform.clone(),
@@ -70,6 +72,8 @@ fn picture(dark: bool, wide: bool) {
         typed: Rc::default(),
         asked: Asked::default(),
         views: views.clone(),
+        gh: (desk.gh(), desk.processes.clone()),
+        reviewed: reviewed.clone(),
     });
     let opened =
         cx.open_window(size(px(if wide { 1_400.0 } else { 940.0 }), px(820.0)), |window, cx| {
@@ -302,6 +306,44 @@ fn picture(dark: bool, wide: bool) {
         std::thread::sleep(Duration::from_millis(25));
     }
     shoot(&mut cx, "switcher");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+    })
+    .unwrap();
+
+    desk.says("plan.stdout", "");
+    desk.says("plan.exit", "2");
+    desk.git(&["init", "--quiet", "--initial-branch=fix"]);
+    desk.git(&["add", "--all"]);
+    desk.git(&["commit", "--quiet", "--message=one"]);
+    super::reviewed::is_pull_request(&desk, &desk.git(&["rev-parse", "HEAD"]), false);
+    let reviewed = reviewed.take().unwrap();
+    let look = crate::Reviewed {
+        root: desk.top.clone(),
+        source: overterm_git::review::Source::PullRequest(4),
+        changed: vec!["modules/net/main.tf".to_owned(), "envs/new/main.tf".to_owned()],
+    };
+    tell(&mut cx, &mut |it, window, cx| {
+        it.show_page(super::support::REVIEW.id, window, cx);
+        reviewed.look(Some(look.clone()), cx);
+    });
+    until(&mut cx, "the review is read", &|cx| reviewed.0.read(cx).found.is_some());
+    shoot(&mut cx, "review");
+    let does = |cx: &mut HeadlessAppContext,
+                does: &dyn Fn(&mut Section, &mut Window, &mut Context<Section>)| {
+        cx.update_window(window.into(), |_, window, cx| {
+            reviewed.0.update(cx, |it, cx| does(it, window, cx));
+        })
+        .unwrap();
+    };
+    does(&mut cx, &|it, window, cx| it.plan("envs/dev", window, cx));
+    asks(&mut cx);
+    shoot(&mut cx, "asks-to-plan-a-review");
+    yes(&mut cx);
+    until(&mut cx, "its plan", &|cx| matches!(&plans.read(cx).shows, Shows::Plan(_, Some(_))));
+    does(&mut cx, &|it, window, cx| it.post(window, cx));
+    asks(&mut cx);
+    shoot(&mut cx, "asks-to-post");
 }
 
 /// Two that write in a terminal, one of which nobody could place.

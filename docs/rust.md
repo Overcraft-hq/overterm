@@ -2788,6 +2788,10 @@ into files, its rows side by side, its file list and filter are `overterm-git`'s
   …/pulls/N/reviews --method POST --input -`, the body Swift's to the byte), then
   reads the threads again. The tests' gh is a stand-in that records what is posted.
 
+- **Another feature's section** may stand over the files (`Review::with_section`): its own
+  view, told what is on screen each time that its files are read, and `None` once it isn't.
+  Terraform's is one, put together in the app (`terraform/reviewed.rs`).
+
 Still to come: the pull request's header (title, author, checks), replies to a
 thread, unified layout, the dividers dragged and kept, `?`'s sheet, agents'
 `ui_open_review`.
@@ -4588,6 +4592,34 @@ thread that draws, and shown.
   commands too.
 - **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
   Accept writes the state alone, through all that an apply is checked by.
+
+#### In a review
+
+`ReviewedRoots` is a section over a review's files: the roots that would do something else
+for it, production first, each with why (a file of its own, or a module that it calls,
+through others too). The rules are `terraform::review`'s.
+
+- **It reads while its review is on screen**, and `gh` is asked nothing where neither a file
+  of Terraform's nor one in a root or a module has changed.
+- **A plan is of the review's head or there is none.** The checkout at its commit is looked
+  for among the repository's worktrees; one that has only the branch is said to be at
+  another commit, and nothing is planned there. The branch of a pull request counts only
+  where `gh` says that it is this repository's. Just before the plan the commit is read
+  again, and a file that isn't as it was committed refuses it, by name. What git ignores
+  isn't among those. A branch's own review plans what is there.
+- **Each plan is asked about**, on any root: whose code it is, and all that it runs and
+  gets, with the module that does. The yes is to that: it is read again after it, and where it
+  is another by then the person is asked again.
+- **Post to Pull Request…** shows the comment to the letter and what is left out of it, with
+  why, and runs `gh pr comment N --body-file -` only after a press on Post. Return is a no. Only
+  whole plans that were begun by the person at the pull request's commit, with nothing
+  uncommitted, are in it; which commit a plan is of is written down as it begins
+  (`Shared::stamps`), so an agent's isn't posted. After the yes all is read again, `gh` too.
+- The comment is the masked summary, in a fence longer than any run of backticks in it, with
+  nothing outside it that GitHub acts on, and cut to its size, which is said.
+
+*Not there:* Check Out in a New Worktree…, and an apply's result as a comment. *Not tried:* a
+real `gh`, or a real pull request.
 
 ### In the editor
 
