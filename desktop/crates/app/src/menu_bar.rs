@@ -189,6 +189,9 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         line::<SearchTerminalAndFiles>(),
         or(),
         line::<AskSelection>(),
+        line::<CopyLastOutput>(),
+        line::<RerunLastCommand>(),
+        line::<PaneCommands>(),
     ]);
     let groups = Menu::new("Groups").items([
         line::<GoToGroup1>(),
