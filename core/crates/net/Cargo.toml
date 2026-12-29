@@ -24,7 +24,7 @@ tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 
 [target.'cfg(windows)'.dependencies]
 # What tokio makes its sockets with: neither it nor the standard library has a unix one there.
-socket2 = "0.6"
+socket2.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
