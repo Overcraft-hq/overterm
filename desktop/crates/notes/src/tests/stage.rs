@@ -13,6 +13,7 @@ use gpui::{
     AnyView, App, Context, Entity, FocusHandle, Render, SharedString, Task, TestAppContext,
     VisualTestContext, Window, div, prelude::*, px, size,
 };
+use overterm_agents::brief::Brief;
 use overterm_git::program::Git;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
@@ -21,7 +22,7 @@ use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
 use crate::hub::{Ground, Notes, Wishes};
-use crate::panel::{NotesPanel, Shown};
+use crate::panel::{NotesPanel, OpenFiles, Shown, Written};
 use crate::rows::Line;
 
 pub const APP: overterm_platform::App = overterm_platform::App {
@@ -91,12 +92,17 @@ impl Item for Open {
 /// The texts of what is open with changes, by their real paths: an editor's.
 pub type Texts = Rc<RefCell<HashMap<PathBuf, String>>>;
 
+/// What was handed to the window to ask an agent.
+type Briefs = Rc<RefCell<Vec<Brief>>>;
+
 /// What the window asks of the app, with nothing of it but the panel.
 struct Scripted {
     hub: Entity<Notes>,
     settings: TerminalSettings,
     lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     open: Texts,
+    selected: Rc<RefCell<String>>,
+    briefs: Briefs,
 }
 
 impl Host for Scripted {
@@ -133,8 +139,16 @@ impl Host for Scripted {
             *text = change(text);
             true
         };
-        let (opens, changes) = (Rc::new(opens), Rc::new(changes));
-        vec![Rc::new(NotesPanel::new(self.hub.clone(), opens, changes, window, cx))]
+        let (open, selected) = (self.open.clone(), self.selected.clone());
+        let reads = move |workspace: &Workspace, cx: &App| {
+            let file = workspace.front_item()?.file(cx).canonicalize().ok()?;
+            let typed = open.borrow().get(&file).cloned();
+            let text = typed.or_else(|| fs::read_to_string(&file).ok())?;
+            Some(Written { text, selected: selected.borrow().clone() })
+        };
+        let files =
+            OpenFiles { opens: Rc::new(opens), changes: Rc::new(changes), reads: Rc::new(reads) };
+        vec![Rc::new(NotesPanel::new(self.hub.clone(), files, window, cx))]
     }
 
     fn opener(&self, _: &App) -> Option<SharedString> {
@@ -142,6 +156,16 @@ impl Host for Scripted {
     }
 
     fn open_elsewhere(&self, _: &Path, _: bool, _: &mut Window, _: &mut Context<Workspace>) {}
+
+    fn ask_agent(
+        &self,
+        brief: Brief,
+        _: &mut Workspace,
+        _: &mut Window,
+        _: &mut Context<Workspace>,
+    ) {
+        self.briefs.borrow_mut().push(brief);
+    }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut App) {}
 }
@@ -155,6 +179,9 @@ pub struct Stage {
     pub chosen: Rc<RefCell<Vec<PathBuf>>>,
     pub lines: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     pub open: Texts,
+    /// What is selected in the file in front.
+    pub selected: Rc<RefCell<String>>,
+    pub briefs: Briefs,
     folder: tempfile::TempDir,
 }
 
@@ -190,11 +217,14 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
         hub
     });
     let (settings, lines, open) = (TerminalSettings::default(), Rc::default(), Texts::default());
+    let (selected, briefs) = (Rc::default(), Briefs::default());
     let host = Rc::new(Scripted {
         hub: hub.clone(),
         settings: settings.clone(),
         lines: Rc::clone(&lines),
         open: open.clone(),
+        selected: Rc::clone(&selected),
+        briefs: Rc::clone(&briefs),
     });
     let mut panel = None;
     let window = cx.open_window(size(px(900.), px(700.)), |window, cx| {
@@ -205,7 +235,8 @@ pub fn unchosen(cx: &mut TestAppContext, files: &[(&str, &str)]) -> Stage {
     let root = window.root(cx).unwrap();
     let cx = VisualTestContext::from_window(*window, cx);
     let panel = panel.unwrap();
-    let mut stage = Stage { cx, window: root, panel, hub, chosen, lines, open, folder };
+    let mut stage =
+        Stage { cx, window: root, panel, hub, chosen, lines, open, selected, briefs, folder };
     stage.cx.update(|window, _| window.activate_window());
     stage.cx.run_until_parked();
     stage

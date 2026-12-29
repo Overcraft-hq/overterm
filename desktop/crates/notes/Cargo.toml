@@ -12,6 +12,7 @@ futures.workspace = true
 gpui.workspace = true
 gpui-base.workspace = true
 jiff.workspace = true
+overterm-agents = { path = "../../../core/crates/agents" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-field = { path = "../field" }

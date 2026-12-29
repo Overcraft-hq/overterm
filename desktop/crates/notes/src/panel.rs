@@ -40,6 +40,7 @@ pub static NOTES: About = About {
         PanelCommand { id: QUICK, title: "Quick Note…", key: None },
         PanelCommand { id: BRANCH, title: "Note for This Branch", key: None },
         PanelCommand { id: OUTPUT, title: "Last Command’s Output to Today’s Note", key: None },
+        PanelCommand { id: ASK, title: "Ask an Agent About This Note…", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -51,6 +52,7 @@ const NEW: &str = "notes.new";
 const QUICK: &str = "notes.quickNote";
 const BRANCH: &str = "notes.branchNote";
 const OUTPUT: &str = "notes.outputToDaily";
+const ASK: &str = "notes.askAgent";
 const REVERT: &str = "notes.revertLastChange";
 
 /// Opens a file at a line, from 0, wherever it is open already.
@@ -61,6 +63,26 @@ pub type OpensAt = Rc<dyn Fn(&Path, usize, &mut Window, &mut App)>;
 /// while no window is at work.
 pub type ChangesOpen = Rc<dyn Fn(&Path, &dyn Fn(&str) -> String, &mut App) -> bool>;
 
+/// What is open in front of a window, as it is there now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    pub text: String,
+    /// What is selected of it; empty where nothing is.
+    pub selected: String,
+}
+
+/// The text of the file in front, saved or not. None where it isn't one with a text, or
+/// that isn't read yet.
+pub type ReadsFront = Rc<dyn Fn(&Workspace, &App) -> Option<Written>>;
+
+/// What only the app can do with the files that are open.
+#[derive(Clone)]
+pub struct OpenFiles {
+    pub opens: OpensAt,
+    pub changes: ChangesOpen,
+    pub reads: ReadsFront,
+}
+
 /// The panel as a window has it.
 #[derive(Clone)]
 pub struct NotesPanel(pub(crate) Entity<Shown>);
@@ -68,13 +90,12 @@ pub struct NotesPanel(pub(crate) Entity<Shown>);
 impl NotesPanel {
     pub fn new(
         hub: Entity<Notes>,
-        opens: OpensAt,
-        changes: ChangesOpen,
+        files: OpenFiles,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| Shown::new(hub, (opens, changes), workspace, window, cx)))
+        Self(cx.new(|cx| Shown::new(hub, files, workspace, window, cx)))
     }
 }
 
@@ -114,6 +135,7 @@ impl Panel for NotesPanel {
                 QUICK => it.ask_quick(window, cx),
                 BRANCH => it.open_branch_note(window, cx),
                 OUTPUT => it.keep_output(window, cx),
+                ASK => it.ask_about_note(window, cx),
                 NEW => it.ask_new_note(None, None, window, cx),
                 REVERT => it.ask_to_revert(window, cx),
                 _ => {}
@@ -143,8 +165,7 @@ struct Showing {
 pub(crate) struct Shown {
     pub hub: Entity<Notes>,
     pub window: WeakEntity<Workspace>,
-    pub opens: OpensAt,
-    pub changes: ChangesOpen,
+    pub files: OpenFiles,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -182,7 +203,7 @@ pub(crate) struct Shown {
 impl Shown {
     fn new(
         hub: Entity<Notes>,
-        (opens, changes): (OpensAt, ChangesOpen),
+        files: OpenFiles,
         workspace: WeakEntity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -203,8 +224,7 @@ impl Shown {
         Self {
             hub,
             window: workspace,
-            opens,
-            changes,
+            files,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),

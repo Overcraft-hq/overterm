@@ -35,7 +35,7 @@ use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
 use overterm_kubernetes::{KUBERNETES, KUBERNETES_RAIL, Kubernetes, KubernetesRail, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
-use overterm_notes_view::{NOTES, NotesPanel};
+use overterm_notes_view::{NOTES, NotesPanel, OpenFiles, Written};
 use overterm_overgit::{OVERGIT, Overgit};
 use overterm_platform::Folder;
 use overterm_pullrequests::{PULL_REQUEST, PullRequests};
@@ -316,7 +316,9 @@ impl Host for Editing {
             // Which window has it is looked for in all of them, this one too.
             cx.defer(move |cx| go_to(&target, here, cx));
         });
-        let notes = NotesPanel::new(self.notes.clone(), opens, Rc::new(change_open), window, cx);
+        let open =
+            OpenFiles { opens, changes: Rc::new(change_open), reads: Rc::new(written_in_front) };
+        let notes = NotesPanel::new(self.notes.clone(), open, window, cx);
         let around = Rc::new(crate::terraform::Beside(self.settings.clone()));
         let plans = Plans::new(&self.terraform, around, cx);
         let types = Rc::new(
@@ -1077,6 +1079,11 @@ pub fn read_at(
     go_to_and(&Target::File(file.to_owned()), here, cx, |document, window, cx| {
         document.read_at(anchor, window, cx);
     });
+}
+
+/// The text in front of a window, saved or not, and what is selected of it.
+fn written_in_front(workspace: &Workspace, cx: &App) -> Option<Written> {
+    document_of(workspace.front_item()?)?.read(cx).written(cx)
 }
 
 /// Changes the text of a file as an edit of it where it is open, in whatever window:

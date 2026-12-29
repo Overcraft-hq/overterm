@@ -154,7 +154,7 @@ impl Shown {
     pub fn open_at(&self, path: &str, line: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(book) = self.book() else { return };
         let file = book.read(cx).root().join(path);
-        let opens = self.opens.clone();
+        let opens = self.files.opens.clone();
         window.defer(cx, move |window, cx| opens(&file, line, window, cx));
     }
 
@@ -728,7 +728,7 @@ impl Shown {
             unsaved.filter(|it| matches!(Kind::of(it), Kind::Note | Kind::Drawing)).collect();
         let canvases = rename.canvases().len();
         let (from, to) = (from.to_owned(), to.to_owned());
-        let (kept, changes) = (self.kept(cx), self.changes.clone());
+        let (kept, changes) = (self.kept(cx), self.files.changes.clone());
         cx.spawn_in(window, async move |this, cx| {
             let ran = cx.background_executor().spawn({
                 let (vault, unsaved) = (vault.clone(), unsaved.clone());

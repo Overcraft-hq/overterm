@@ -12,7 +12,7 @@ use gpui::{
 use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory, Whereabouts};
 use overterm_field::{chosen, here};
 use overterm_layout::FilePlace;
-use overterm_notes_view::{Notes, Reader, ReaderEvent, ReaderLook};
+use overterm_notes_view::{Notes, Reader, ReaderEvent, ReaderLook, Written};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -463,6 +463,21 @@ impl Document {
             self.tell_reader(cx);
         }
         true
+    }
+
+    /// Its text as it is now, and what is selected of it where that is what is seen. None
+    /// where there is none, or not yet.
+    pub fn written(&self, cx: &App) -> Option<Written> {
+        let editor = self.editor.as_ref()?.read(cx);
+        if editor.is_reading() {
+            return None;
+        }
+        let text = editor.text();
+        let mut selections = editor.selections(cx);
+        selections.retain(|it| self.shows_text && !it.is_empty());
+        let selected: Vec<_> =
+            selections.into_iter().map(|it| text.slice(it).to_string()).collect();
+        Some(Written { text: text.to_string(), selected: selected.join("\n") })
     }
 
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {

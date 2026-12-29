@@ -4,9 +4,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{TestAppContext, VisualTestContext};
+use overterm_notes_view::Written;
 use overterm_window::{AskPanel, ShowPanel};
 
-use super::super::change_open;
+use super::super::{change_open, written_in_front};
 use super::{front, is_read, open_of};
 use crate::editing::Editing;
 
@@ -110,6 +111,29 @@ fn a_base_opens_as_what_it_lists(cx: &mut TestAppContext) {
 
 fn is_same(one: &Path, other: &Path) -> bool {
     one.canonicalize().ok() == other.canonicalize().ok()
+}
+
+/// What is handed to an agent is what is open, saved or not.
+#[gpui::test]
+fn the_text_in_front_is_read_as_it_is_there(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("Idea.md");
+    std::fs::write(&file, "one\ntwo\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    let written = |cx: &mut TestAppContext| {
+        window.update(cx, |it, _, cx| written_in_front(it, cx)).unwrap().unwrap()
+    };
+    assert_eq!(written(cx), Written { text: "one\ntwo\n".into(), selected: String::new() });
+    let typed = "one\nzwei\n";
+    window.update(cx, |_, w, cx| editor.update(cx, |it, cx| it.set_text(typed, w, cx))).unwrap();
+    editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(4..8)), cx));
+    cx.run_until_parked();
+    assert_eq!(written(cx), Written { text: typed.into(), selected: "zwei".into() });
 }
 
 fn until(cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {

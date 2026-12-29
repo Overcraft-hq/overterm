@@ -3299,6 +3299,11 @@ temporary folder. No test and no measurement opens a person's vault.
   (`Panel::takes_text`), and names no command where an agent is what runs. Which
   branch it is, git is asked at the press (`checkout.rs`), as for the
   agents' tool, so both name the same note.
+- **An agent is asked about the note in front** (`about.rs`) as about anything else, by
+  `Workspace::ask_agent`: its text as it is open, or what is selected of it, under the
+  vault's path of it. The sheet shows all that would go before it does, what looks like a
+  secret masked and not to be put back, and of a long note the start. The person presses
+  for this one note, so the folders open to agents have no say in it; nothing else goes.
 - **The reading view is a page of the app's own** (`Reader`): `Resources/notes`,
   as the Swift app shows it, in the system's web view. The page loads one scheme,
   `overterm-note:`, which `serve.rs` answers with the app's files, held in the
@@ -3334,8 +3339,7 @@ note, an embed, a diagram, a formula and a picture, runs nothing that the note
 brings, and says what is pressed.
 
 Not here yet: Live Preview, the graph, canvases, drawings (a drawing that is
-embedded too) and `notes_draw`, asking an agent about a note, a note's history
-and printing.
+embedded too) and `notes_draw`, a note's history and printing.
 
 ## A cluster's lists
 

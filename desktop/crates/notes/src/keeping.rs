@@ -96,7 +96,7 @@ fn branch_note(
 
 impl Shown {
     /// Said where it is seen: in the panel, else in the window's corner.
-    fn tell(&mut self, why: String, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn tell(&mut self, why: String, window: &Window, cx: &mut Context<Self>) {
         if self.is_shown() {
             return self.fail(why, cx);
         }
@@ -118,7 +118,7 @@ impl Shown {
             }
             return None;
         };
-        let (changes, kept) = (self.changes.clone(), self.kept(cx));
+        let (changes, kept) = (self.files.changes.clone(), self.kept(cx));
         let read = book.read(cx);
         let (known, root) = (read.vault.clone(), read.root().to_owned());
         Some(move || {
