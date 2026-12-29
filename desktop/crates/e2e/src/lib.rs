@@ -24,10 +24,10 @@
 //! seconds each. Those that need what only a real window shows (a picture, the
 //! system's drag, full screen) say [`Needs::Window`].
 //!
-//! **What the window has to give** for any of it to run is [`Drive`]: the
-//! window crate (issue-tracker#160) implements it over its own test window and
-//! over the real one. Until it does, the runner is tried here against a stand-in
-//! (`tests/`).
+//! **What the window has to give** for any of it to run is [`Drive`]: the app
+//! implements it over GPUI's test window (`overterm-app`'s `e2e.rs`) and over a
+//! real one (its `e2e_window.rs`, a process a scenario). The runner alone is
+//! tried here against a stand-in (`tests/`).
 //!
 //! **What it needs before the app opens** — a fake Docker engine, a settings
 //! file — is its [`Scenario::given`]: the runner makes the run's folder, the

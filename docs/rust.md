@@ -7572,15 +7572,35 @@ page's engine line `docker.engine`, its sections `docker.section.<title>`, its r
 a right press and a ⌘-press. Every window is a root, the front one `[front]`:
 the driver takes a new window as the front one, as the system does, and
 advances the app's clock with the real one while it settles, so that what
-waits a second (the session's write) waits one. A real window's driver, and
-with it the scenarios that say `.window()`, is still to come; the runner's
-stand-in (`tests/runner.rs`) stays.
+waits a second (the session's write) waits one. The runner's stand-in
+(`tests/runner.rs`) tries the runner alone.
+
+**In a real window it is the app itself** (`desktop/crates/app/src/e2e_window.rs`,
+the `e2e` feature, never in what ships): `cargo test -p overterm-app --features
+e2e --test window` starts the app once a scenario, `OVERTERM_E2E_ONE=<area::name>`
+naming it and `OVERTERM_E2E_ROOT` an empty folder of the test's, which it removes
+once the app has gone. The app makes the scenario's ground in that folder (its
+fakes in the app's process, beside the steps), starts as a person starts it
+(`open`: its menus, its keys, its first window on the screen), and runs the
+steps on a thread of their own once the window is there: everything they ask
+goes to the app's thread and is waited for, a key is `Window::dispatch_keystroke`
+outside the window's own update, and after each the driver reads the window
+again until it stays the same a while (what the test window's
+`run_until_parked` is). What the system would ask in a dialog is asked in the
+window (`set_prompt_builder`) and answered as `prompt.<label>`. By default it
+runs those that say `.window()` (`app::real`); `OVERTERM_E2E` picks others, the
+ones without a screen too, which then run in a real window — every one of them
+passes there but `window_more::spotlight`, which types before the shell is up.
+On Linux it needs a screen: `xvfb-run --auto-servernum` (CI installs `xvfb` and
+Mesa's Vulkan drivers).
 
 ## CI
 
 `.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
 it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
-the tests and the app's build on macOS, Linux and Windows, DuckDB's pinned
+the tests (the scenarios without a screen among them), the scenarios in a real
+window (`app`, `docker::page`, `docker::engine`; on Linux on a virtual screen) and
+the app's build on macOS, Linux and Windows, DuckDB's pinned
 library fetched first for its crate (Building, DuckDB). A push builds the
 app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
 `main` alone and doesn't run for `rust`.
