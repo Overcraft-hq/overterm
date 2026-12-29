@@ -29,12 +29,6 @@ use crate::system::held::{self, Held, Limits};
 use crate::system::{Computer, Files, Os};
 use crate::text;
 
-/// Whether a folder that a scan listed goes on a system, a checkout's build output
-/// too. The tools' caches go on all of them.
-pub fn moves_folders(os: Os) -> bool {
-    os == Os::Mac
-}
-
 /// What goes on in a folder now, by its path. `None`: it couldn't be read.
 pub type Watch<'a> = &'a dyn Fn(&Path) -> Option<Live>;
 
@@ -141,8 +135,6 @@ pub struct Cleaner {
     trash: Trash,
     /// The only folders that a run of its own reaches; `None`: the person's.
     own: Option<Vec<PathBuf>>,
-    /// Whether what a scan listed goes.
-    moves_folders: bool,
     #[cfg(test)]
     meanwhile: Option<Meanwhile>,
 }
@@ -164,33 +156,8 @@ impl Cleaner {
             os: Os::HERE,
             trash: platform.trash(),
             own: platform.is_isolated().then(own),
-            moves_folders: moves_folders(Os::HERE),
             #[cfg(test)]
             meanwhile: None,
-        }
-    }
-
-    /// On every system, for a test: it only reaches the test's own folders.
-    #[cfg(test)]
-    pub(crate) fn switched_on(platform: &Platform) -> Self {
-        assert!(platform.is_isolated());
-        Self { moves_folders: true, ..Self::new(platform) }
-    }
-
-    /// Why a folder that a scan listed stays, whatever it is; `None`: it may go.
-    pub fn folders_stay(&self) -> Option<String> {
-        (!self.moves_folders).then(|| {
-            format!(
-                "On {} Overterm cleans only the tools’ caches so far: folders stay.",
-                self.os.name()
-            )
-        })
-    }
-
-    fn is_off(&self, source: &Source) -> Option<String> {
-        match source {
-            Source::Caches => None,
-            Source::Folders { .. } => self.folders_stay(),
         }
     }
 
@@ -207,7 +174,7 @@ impl Cleaner {
         let policy = Policy { os: self.os, known, source };
         let facts = Facts::read(&Computer, &item.path, &known.home);
         let refusal = if is_forever { Policy::delete_refusal } else { Policy::refusal };
-        self.is_off(source).or_else(|| refusal(&policy, item, &facts))
+        refusal(&policy, item, &facts)
     }
 
     /// Looks at each again and puts the question about those that may go, in
@@ -310,9 +277,6 @@ impl Cleaner {
         Around { known, git, watch }: Around<'_>,
         is_forever: bool,
     ) -> Result<Facts, String> {
-        if let Some(why) = self.is_off(source) {
-            return Err(why);
-        }
         if !is_fresh(item.listed, Timestamp::now(), LISTED_FOR) {
             return Err("The scan that listed it is older than 10 minutes: Measure Again.".into());
         }

@@ -109,7 +109,6 @@ fn the_tools_are_the_ones_that_swift_has() {
         "disk_worktrees",
         "disk_trash",
     ];
-    let names = &names[..names.len() - usize::from(!desk.may_move)];
     assert_eq!(ours.iter().map(|it| it["name"].as_str().unwrap()).collect::<Vec<_>>(), names);
     let swift = overterm_answers::load("bridge", "tools");
     let plain = |it: &Value| {
@@ -120,6 +119,7 @@ fn the_tools_are_the_ones_that_swift_has() {
             // Nothing is production that nobody has marked.
             .replace("it isn't production", "it isn’t marked as production");
         let text = text.replace("macOS", "the system").replace("This Mac", "This computer");
+        let text = text.replace("to the Recycle Bin", "to the Trash");
         // Read again: in which order an object is written depends on what else is built.
         serde_json::from_str::<Value>(&text.replace('’', "'")).unwrap()
     };
@@ -179,8 +179,6 @@ fn a_pane_that_no_window_has_reads_nothing() {
 
 struct Desk {
     feature: Feature,
-    /// Folders go to the trash on this system.
-    may_move: bool,
     top: tempfile::TempDir,
     /// Whose home the checkout is in.
     _platform: Platform,
@@ -241,14 +239,13 @@ impl Desk {
         let cleaner = Cleaner::new(&platform);
         let git: Option<Arc<dyn Git>> = Some(Arc::new(Ignores));
         let agents = Agents::new(read, git, cleaner, scene, &home, str::to_owned);
-        let may_move = agents.may_move();
         let at = top.path().to_owned();
         let place = move |pane: &str| {
             let checkout = Some(at.clone());
             (pane == "trial").then_some(Place { checkout, note: Some("nothing is known.".into()) })
         };
         let feature = disk::feature(Arc::new(agents), place, || true);
-        Self { feature, may_move, top, _platform: platform }
+        Self { feature, top, _platform: platform }
     }
 }
 
@@ -273,12 +270,7 @@ fn an_agent_reads_what_its_checkout_takes_and_no_path_of_the_computer() {
 
 #[test]
 fn a_folder_goes_to_the_trash_only_after_a_yes_and_each_is_asked_about() {
-    let Desk { feature, may_move, top, _platform } = Desk::new();
-    if !may_move {
-        let trial = trial(feature);
-        assert!(trial.call("disk_trash", json!({"paths": ["target"]})).is_err());
-        return;
-    }
+    let Desk { feature, top, _platform } = Desk::new();
     let (asked, says_yes) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
     let (heard, yes) = (asked.clone(), says_yes.clone());
     let trial = Trial::new(vec![feature], move |request| {
@@ -309,10 +301,7 @@ fn a_folder_goes_to_the_trash_only_after_a_yes_and_each_is_asked_about() {
 
 #[test]
 fn a_yes_moves_it() {
-    let Desk { feature, may_move, top, _platform } = Desk::new();
-    if !may_move {
-        return;
-    }
+    let Desk { feature, top, _platform } = Desk::new();
     let trial = Trial::new(vec![feature], |_| Reply::Yes(String::new())).unwrap();
     let said = trial.call("disk_trash", json!({"paths": ["target"]})).unwrap();
     assert!(said.contains("• target/"), "{said}");

@@ -6078,7 +6078,7 @@ cleaned.
 | in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
 | room | with what macOS would clear, said "available" | what this user may have | the same |
 | told when a disk gets full | yes | no | no |
-| cleaning | the tools' caches, a checkout's folders | the tools' caches | the tools' caches |
+| cleaning | the tools' caches, a checkout's folders | the same | the same, but no folder while Docker runs |
 
 **The tools' caches are cleaned on all three systems** (`caches/tools.rs`), each
 by its own command or into the trash, and always asked about first. The lists are
@@ -6086,9 +6086,20 @@ agreed to with the owner: one more tool on a list is asked about too. Hugging
 Face's models, Go's modules and the installers in Downloads have the stronger
 question everywhere; Downloads are only read once somebody presses for it.
 
-**Folders of a checkout go on macOS alone** (`cleaner::moves_folders`), build
-output too: on Linux and Windows they are read and measured, each says why it
-stays, and no agent is offered `disk_trash` there.
+**Folders of a checkout go on all three systems**: build output and dependencies, by the
+same checks everywhere, and an agent may ask for them with `disk_trash`, each time anew.
+Who works in a folder is told in another way on each system:
+
+- macOS and Linux say where a process works and what it has open.
+- Windows says what a process has open, and its folder is among that
+  (`activity/src/system/windows/files.rs`). Each thing is held for a moment with no right to read or change it.
+  One that doesn't say within 250 ms whether it is on a disk is taken for a pipe that
+  somebody waits at. A few processes of Windows' own say nothing, and are passed over.
+- A program that was built in the folder counts as running in it, wherever it works.
+- What another user or an administrator runs isn't seen on any of them.
+- Docker's engine behind Windows' pipe isn't asked yet. While it runs, nobody knows what
+  its containers mount, so folders stay there, and the reason says to quit Docker. Without
+  the pipe there is no engine.
 
 A tool that was told to keep its cache elsewhere is found there (`caches/places.rs`):
 by `XDG_CACHE_HOME`, `XDG_DATA_HOME` and each tool's own variable, `CARGO_HOME` for

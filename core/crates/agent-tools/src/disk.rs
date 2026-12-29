@@ -33,10 +33,9 @@ pub fn feature(
     place: impl Fn(&str) -> Option<Place> + Send + Sync + 'static,
     on: impl Fn() -> bool + Send + Sync + 'static,
 ) -> Feature {
-    let may_move = agents.may_move();
-    let feature = Feature::new("Disk", on, OFF).instructions(tools::instructions(may_move));
+    let feature = Feature::new("Disk", on, OFF).instructions(tools::instructions());
     let place = Arc::new(place);
-    worded(tools::list(may_move)).fold(feature, |feature, (name, description, schema)| {
+    worded(tools::list()).fold(feature, |feature, (name, description, schema)| {
         let (agents, place) = (agents.clone(), place.clone());
         feature.tool(if name == TRASH {
             Tool::destroys(name, description, schema, move |call| moves(&agents, &*place, call))

@@ -26,10 +26,10 @@ use super::TrashError;
 use crate::win32::plain;
 
 pub(super) fn put(path: &Path) -> Result<PathBuf, TrashError> {
-    let failed = |why: String| TrashError::Failed { path: path.to_owned(), why };
     // The shell doesn't know the longer way of writing a path. What only that
     // one can name (`notes.`) would be another file to it: `notes`.
     let known = plain(path);
+    let failed = |why: String| TrashError::Failed { path: known.clone(), why };
     if std::path::absolute(&known).ok().as_ref() != Some(&known) {
         return Err(TrashError::Refused {
             path: path.to_owned(),
@@ -40,7 +40,7 @@ pub(super) fn put(path: &Path) -> Result<PathBuf, TrashError> {
     let (done, landed) = std::thread::scope(|scope| {
         let recycling = scope.spawn(|| {
             let landing = Rc::default();
-            let done = recycle(&known, &landing).map_err(|error| error.message());
+            let done = recycle(&known, &landing).map_err(|error| told(&error));
             (done, landing.take())
         });
         recycling.join().unwrap_or_else(|_| (Err("it broke off".to_owned()), Landing::default()))
@@ -55,6 +55,19 @@ pub(super) fn put(path: &Path) -> Result<PathBuf, TrashError> {
         (Ok(()), Landing::Unknown) => {
             Err(failed("the recycle bin didn't say where it went".to_owned()))
         }
+    }
+}
+
+/// The shell has codes of its own that Windows has no words for: it has them where a program
+/// uses something in the folder.
+fn told(error: &windows::core::Error) -> String {
+    let words = error.message();
+    match words.trim() {
+        "" => {
+            let code = error.code().0;
+            format!("Windows refused it ({code:#010x}): a program may be using something in it")
+        }
+        words => words.trim_end_matches('.').to_owned(),
     }
 }
 

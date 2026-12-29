@@ -125,7 +125,6 @@ struct Desk<'a> {
     stage: Stage<'a>,
     window: WindowHandle<Workspace>,
     hand: Hand,
-    #[cfg(target_os = "macos")]
     told: Told,
 }
 
@@ -161,13 +160,7 @@ fn desk_where(is_production: Production, cx: &mut TestAppContext) -> Desk<'_> {
     let mut stage = Stage { page, home, cx };
     stage.press(if cfg!(target_os = "macos") { "alt-cmd-v" } else { "ctrl-shift-x v" });
     stage.until_read();
-    Desk {
-        stage,
-        window,
-        hand,
-        #[cfg(target_os = "macos")]
-        told,
-    }
+    Desk { stage, window, hand, told }
 }
 
 impl Desk<'_> {
@@ -190,19 +183,6 @@ impl Desk<'_> {
         let is_there = |it: &mut Stage<'_>| it.names().iter().any(|it| it == "npm cache");
         self.stage.until(|it| is_there(it) && it.read(|it| !it.reads.meter.is_measuring()));
     }
-}
-
-/// Off the Mac a folder isn't asked about and stays.
-#[cfg(not(target_os = "macos"))]
-#[gpui::test]
-fn it_says_that_folders_stay_here(cx: &mut TestAppContext) {
-    let mut it = desk(cx);
-    it.folders();
-    it.stage.choose("target");
-    it.stage.press("backspace");
-    assert!(it.stage.said().is_some_and(|it| it.contains("folders stay")));
-    assert!(it.asked().is_none() && it.hand.typed.borrow().is_empty());
-    assert!(it.stage.home.path("code/shop/target/debug/shop").exists());
 }
 
 #[gpui::test]
@@ -395,7 +375,6 @@ mod going {
             cx.run_until_parked();
         }
 
-        #[cfg(target_os = "macos")]
         pub fn told(&mut self) -> (String, String) {
             self.stage.until(|it| it.cx.has_pending_prompt());
             self.stage.cx.pending_prompt().unwrap()
@@ -456,11 +435,10 @@ mod going {
     }
 }
 
-/// What a scan listed goes on a Mac alone.
-#[cfg(target_os = "macos")]
 mod folders_going {
     use super::*;
 
+    const BIN: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
     const TARGET: &str = "code/shop/target/debug/shop";
 
     #[gpui::test]
@@ -488,7 +466,7 @@ mod folders_going {
         assert!(!it.has("code/shop/target") && it.has("code/shop/src/main.rs"));
         assert_eq!(it.trash().len(), 1);
         let said = it.stage.said().unwrap();
-        assert!(said.starts_with("“target” moved to the Trash — 2.4 MB"), "{said}");
+        assert!(said.starts_with(&format!("“target” moved to the {BIN} — 2.4 MB")), "{said}");
         it.stage.until(|it| !it.names().contains(&"target".to_owned()));
     }
 
@@ -502,7 +480,7 @@ mod folders_going {
         it.told.0.lock().unwrap().0 = vec!["shop (pid 7)".into()];
         it.answer("say yes");
         let (title, why) = it.told();
-        assert_eq!(title, "Not moved to the Trash");
+        assert_eq!(title, format!("Not moved to the {BIN}"));
         assert!(why.contains("shop (pid 7)"), "{why}");
         it.rest();
         assert!(it.has(TARGET) && it.trash().is_empty());
@@ -555,7 +533,8 @@ mod folders_going {
         it.rest();
         assert!(!it.has("code/shop/target") && !it.has("code/shop/node_modules"));
         assert_eq!(it.trash().len(), 2);
-        assert!(it.stage.said().unwrap().starts_with("2 folders moved to the Trash"));
+        let said = it.stage.said().unwrap();
+        assert!(said.starts_with(&format!("2 folders moved to the {BIN}")), "{said}");
         assert!(it.stage.read(|it| it.ticked.rows.is_empty()));
     }
 

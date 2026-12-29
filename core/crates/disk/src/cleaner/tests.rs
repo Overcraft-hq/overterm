@@ -33,7 +33,7 @@ impl Desk {
         let home = shop.platform.folders().path(Folder::Home).to_owned();
         let known = Known::new(&Computer, &home, [shop.path().to_owned()]);
         let source = Source::Folders { root: home, volume: None, is_partial: false };
-        let cleaner = Cleaner::switched_on(&shop.platform);
+        let cleaner = Cleaner::new(&shop.platform);
         Self { shop, cleaner, known, source }
     }
 
@@ -148,27 +148,16 @@ fn a_row_says_at_once_why_it_isnt_offered() {
     assert!(nested.contains("inside “lib”, a git repository"), "{nested}");
 }
 
+/// By the list of the caches no folder of a checkout goes.
 #[test]
-fn folders_go_on_a_mac_alone_and_caches_everywhere() {
-    for (os, is_on) in [(Os::Mac, true), (Os::Linux, false), (Os::Windows, false)] {
-        assert_eq!(moves_folders(os), is_on);
-    }
+fn a_cache_goes_and_a_folder_isnt_one() {
     let desk = Desk::new(shop());
     let home = desk.known.home.clone();
     std::fs::create_dir_all(home.join(".gradle/caches/8")).unwrap();
-    let cleaner = Cleaner { moves_folders: false, ..Cleaner::new(&desk.shop.platform) };
-    let desk = Desk { cleaner, ..desk };
-    let dist = || desk.listed("dist", Class::Build);
-    let why = desk.why(dist(), &quiet);
-    assert!(why.contains("folders stay"), "{why}");
-    let is_refused =
-        |is_forever| desk.cleaner.refusal(&dist(), &desk.source, &desk.known, is_forever).is_some();
-    assert!(is_refused(false) && is_refused(true));
     let caches = desk.item(&home.join(".gradle/caches"), None);
     let desk = Desk { source: Source::Caches, ..desk };
     let outcome = desk.go(vec![caches], &quiet);
     assert_eq!(outcome.gone, [home.join(".gradle/caches")], "{outcome:?}");
-    // By the list of the caches no folder of a checkout goes.
     desk.why(desk.listed("dist", Class::Build), &quiet);
 }
 
@@ -268,11 +257,8 @@ fn swapped(at: Step) -> (Desk, PathBuf, Outcome) {
             std::os::unix::fs::symlink(from.join("b"), from.join("a")).unwrap();
         }
     };
-    let cleaner = Cleaner {
-        moves_folders: true,
-        meanwhile: Some(Box::new(meanwhile)),
-        ..Cleaner::new(&desk.shop.platform)
-    };
+    let cleaner =
+        Cleaner { meanwhile: Some(Box::new(meanwhile)), ..Cleaner::new(&desk.shop.platform) };
     let desk = Desk { cleaner, ..desk };
     let outcome = desk.go(items, &quiet);
     (desk, work, outcome)

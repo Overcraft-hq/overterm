@@ -49,8 +49,6 @@ fn what_is_switched_off_answers_nobody(cx: &mut TestAppContext) {
         "notes.enabled": false }"#;
     // The pane has tools: the agents' own stay on.
     let stage = Stage::with(Some(off), None, cx);
-    // Where nothing goes to the trash there is no tool for it, on or off.
-    let has_trash = Stage::new(cx).agent.tools().iter().any(|it| it == "disk_trash");
     for (tool, where_it_is) in [
         ("port_list", "Activity"),
         ("proc_mine", "Activity"),
@@ -60,9 +58,6 @@ fn what_is_switched_off_answers_nobody(cx: &mut TestAppContext) {
         ("tf_roots", "Terraform"),
         ("notes_search", "Notes"),
     ] {
-        if tool == "disk_trash" && !has_trash {
-            continue;
-        }
         let said = answer(stage.agent.calls(tool, json!({"paths": ["target"]})), cx);
         assert!(said.contains(where_it_is) && said.contains("Settings"), "{tool}: {said}");
     }

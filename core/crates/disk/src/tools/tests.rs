@@ -90,20 +90,14 @@ fn a_call_is_read_and_what_it_says_checked() {
 
 #[test]
 fn one_tool_asks_to_move_and_none_deletes() {
-    let names = |may_move| -> Vec<String> {
-        let list = list(may_move);
-        list.iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect()
-    };
-    let reading = ["disk_free", "disk_checkout", "disk_worktrees"];
-    assert_eq!(names(false), reading);
-    assert_eq!(names(true)[..3], reading);
-    assert_eq!(names(true)[3..], ["disk_trash"]);
-    for name in names(true) {
-        assert!(Request::is_named(&name));
-        assert!(Request::read(&name, &json!({"paths": ["dist"]})).is_ok(), "{name}");
+    let list = list();
+    let names: Vec<&str> = list.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["disk_free", "disk_checkout", "disk_worktrees", "disk_trash"]);
+    for name in names {
+        assert!(Request::is_named(name));
+        assert!(Request::read(name, &json!({"paths": ["dist"]})).is_ok(), "{name}");
     }
-    assert!(instructions(true).contains("disk_trash asks the person"));
-    assert!(!instructions(false).contains("disk_trash"));
+    assert!(instructions().contains("disk_trash asks the person"));
 }
 
 #[test]
@@ -350,7 +344,7 @@ impl Desk {
         let git: Arc<dyn Git> = Arc::new(shop.asked().clone());
         let census = Census::new(&home, Some(git.clone()), || {});
         let guard = Guard::new(&shop.platform, || {});
-        let cleaner = Cleaner::switched_on(&shop.platform);
+        let cleaner = Cleaner::new(&shop.platform);
         let hide = |text: &str| text.to_owned();
         let agents = Agents::new((census, guard), Some(git), cleaner, scene, &home, hide);
         Self { shop, agents, has_a_tab, is_busy, marked }
