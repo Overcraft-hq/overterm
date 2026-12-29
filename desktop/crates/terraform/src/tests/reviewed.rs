@@ -22,7 +22,8 @@ fn repository() -> Option<(Desk, PathBuf, String)> {
     desk.git(&["init", "--quiet", "--initial-branch=main"]);
     desk.git(&["add", "--all"]);
     desk.git(&["commit", "--quiet", "--message=one"]);
-    let tree = desk.top.with_file_name("shop-fix");
+    // As git takes it, which on Windows isn't with `\\?\`.
+    let tree = overterm_platform::real_path(&desk.top).unwrap().with_file_name("shop-fix");
     desk.git(&["worktree", "add", "--quiet", "-b", "fix", tree.to_str().unwrap()]);
     desk.has("../shop-fix/modules/net/who.tf", RUNS);
     let at = tree.to_str().unwrap();
