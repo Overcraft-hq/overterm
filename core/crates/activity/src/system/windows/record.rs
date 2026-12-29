@@ -43,6 +43,24 @@ impl Block<'_> {
     }
 }
 
+/// Something that a process has open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    pub number: u32,
+    /// Which kind of the system's things it is: a number that changes with the version.
+    pub kind: u32,
+}
+
+/// `PROCESS_HANDLE_SNAPSHOT_INFORMATION`: their count, and 40 bytes for each.
+pub fn handles(bytes: &[u8]) -> Vec<Held> {
+    const HEAD: usize = 16;
+    const ENTRY: usize = 40;
+    let count = usize::try_from(Record(bytes).u64(0)).unwrap_or(0);
+    let entries = bytes.get(HEAD..).unwrap_or_default().as_chunks::<ENTRY>().0;
+    let held = |it: &[u8; ENTRY]| Held { number: Record(it).u32(0), kind: Record(it).u32(28) };
+    entries.iter().take(count).map(held).collect()
+}
+
 /// A process as the list has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {

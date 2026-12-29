@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use super::Windows;
 use super::calls::{self, Rights};
+use super::files;
 use crate::command::Command;
 use crate::made::Bullets;
 use crate::process::{Id, Process, User};
@@ -15,7 +16,7 @@ use crate::signal::{Aim, Answer, Priority, Refusal, Signal};
 use crate::signals::{Signals, Started};
 use crate::sockets::Protocol;
 use crate::system::child::{Own, eventually};
-use crate::system::{System, Wants};
+use crate::system::{Holds, System, Wants};
 
 fn waits() -> Program {
     let mut program = Program::new("cmd.exe");
@@ -185,6 +186,77 @@ fn what_gits_shell_left_of_its_own_kind_doesnt_say_whose_it_is() {
     assert_eq!(windows.arguments(process.id, EVERY).markers, None, "{}", told());
     end(&windows, process.id);
     assert!(eventually(|| left().is_none()));
+}
+
+/// Whether it has `path` open, or something in it.
+fn has_open(windows: &Windows, id: Id, path: &Path) -> bool {
+    let path = path.to_str().unwrap().to_lowercase();
+    let open = windows.open(id, false).unwrap();
+    let files = open.iter().filter(|it| it.holds == Holds::File);
+    let mut paths = files.filter_map(|it| windows.open_path(id, it.number));
+    paths.any(|it| it.to_lowercase().starts_with(&path))
+}
+
+#[test]
+fn what_a_process_has_open_is_told_with_where_it_works() {
+    let windows = Windows::new();
+    let folder = tempfile::tempdir().unwrap();
+    let real = std::fs::canonicalize(folder.path()).unwrap();
+    let real = Path::new(real.to_str().unwrap().trim_start_matches(r"\\?\"));
+    let me = windows.process(std::process::id()).unwrap().id;
+    let file = std::fs::File::create(real.join("open.txt")).unwrap();
+    assert!(has_open(&windows, me, &real.join("open.txt")));
+    drop(file);
+    assert!(!has_open(&windows, me, real));
+
+    // One that waits at a pipe, for which nobody waits for long.
+    let works = real.join("works");
+    std::fs::create_dir(&works).unwrap();
+    let mut child = Own::start(waits().current_dir(&works));
+    child.says(5);
+    let id = child.process(&windows).id;
+    let begun = std::time::Instant::now();
+    assert!(has_open(&windows, id, &works));
+    assert!(!has_open(&windows, id, &real.join("other")));
+    let (took, waiting) = (begun.elapsed(), files::waiting());
+    eprintln!("both took {took:?}, {waiting} threads wait");
+    assert!(took.as_secs() < 5, "{took:?}");
+    // Nor can it be moved while somebody works there.
+    assert!(std::fs::rename(&works, real.join("moved")).is_err());
+    drop(child);
+    assert!(eventually(|| std::fs::rename(&works, real.join("moved")).is_ok()));
+    assert!(windows.open(id, false).is_none());
+}
+
+/// To be run by hand: how all of this user's processes answer.
+#[test]
+#[ignore = "it looks at everything that runs"]
+fn everything_that_runs_says_what_it_has_open() {
+    let windows = Windows::new();
+    let begun = std::time::Instant::now();
+    let (mut silent, mut processes, mut all, mut placed) = (Vec::new(), 0, 0, 0);
+    for listed in windows.processes().unwrap() {
+        let process = listed.process;
+        if !process.is_own(User::ME) || process.is_zombie() {
+            continue;
+        }
+        processes += 1;
+        let Some(open) = windows.open(process.id, false) else {
+            silent.push(process.short_name.clone());
+            continue;
+        };
+        let files = open.iter().filter(|it| it.holds == Holds::File);
+        for file in files {
+            all += 1;
+            placed += usize::from(windows.open_path(process.id, file.number).is_some());
+        }
+    }
+    let waiting = files::waiting();
+    println!(
+        "{processes} processes, {all} files, {placed} with a path, silent {silent:?}, {waiting} \
+         threads wait, {:?}",
+        begun.elapsed()
+    );
 }
 
 fn signals() -> Signals {

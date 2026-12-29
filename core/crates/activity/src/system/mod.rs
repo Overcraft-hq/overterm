@@ -123,6 +123,11 @@ pub trait System: Send + Sync {
         true
     }
 
+    /// Whether what works in a folder, or has a file open there, can be found.
+    fn tells_who_is_inside(&self) -> bool {
+        self.tells_folders()
+    }
+
     /// Everything it has open, in the order of the numbers. `None` where that
     /// can't be known, or it is gone. `ends`: what its sockets are connected
     /// to is wanted too.
