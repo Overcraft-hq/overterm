@@ -11,7 +11,7 @@ use gpui::{
     actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
-use overterm_field::edit::Save;
+use overterm_field::edit::{Redo, Save, Undo};
 use overterm_field::{chosen, here};
 use overterm_layout::FilePlace;
 use overterm_notes_view::{Goes, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
@@ -676,6 +676,19 @@ impl Document {
         }
     }
 
+    /// Undo and Redo over a note that is read are its text's: a tick is an edit of that.
+    fn take_back(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |it, cx| it.take_back(redo, window, cx));
+            self.tell_reader(cx);
+        }
+    }
+
+    fn takes_back(&self, redo: bool, cx: &App) -> bool {
+        let is_page = !self.shows_text && self.reader.is_some() && !self.is_drawing;
+        is_page && self.editor.as_ref().is_some_and(|it| it.read(cx).takes_back(redo))
+    }
+
     /// What was drawn is an edit of the text like any other, and saved by itself. Where it was
     /// drawn on another text than there is by now, both are kept: ours in the editor, the
     /// other's in the file until the person says.
@@ -986,6 +999,16 @@ impl Render for Document {
             .on_action(cx.listener(|document, _: &SwitchView, window, cx| {
                 document.switch(window, cx);
             }))
+            .when(self.takes_back(false, cx), |document| {
+                document.on_action(cx.listener(|it, _: &Undo, window, cx| {
+                    it.take_back(false, window, cx);
+                }))
+            })
+            .when(self.takes_back(true, cx), |document| {
+                document.on_action(cx.listener(|it, _: &Redo, window, cx| {
+                    it.take_back(true, window, cx);
+                }))
+            })
             .when(self.is_drawing && !self.shows_text, |document| {
                 document.on_action(cx.listener(|document, _: &Save, window, cx| {
                     document.save_drawing(window, cx);
@@ -1022,6 +1045,7 @@ mod tests {
         cx.update(|cx| {
             overterm_editor::init(cx);
             overterm_preview::bind_keys(cx);
+            overterm_notes_view::bind_keys(cx);
             bind_keys(cx);
         });
         let window = cx.add_window(|window, cx| {
@@ -1118,11 +1142,23 @@ mod tests {
         assert_eq!(tick(2, "one", cx), ("# A\n\n- [x] one\n".to_owned(), true));
         assert_eq!(tick(2, "gone", cx).0, "# A\n\n- [x] one\n");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "# A\n\n- [ ] one\n");
-        cx.simulate_keystrokes(SWITCH);
-        let undo = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
-        cx.simulate_keystrokes(undo);
+        // It is taken back where it was ticked, and again in the text.
         let editor = document.read_with(cx, |it, _| it.editor.clone().unwrap());
-        assert!(!editor.read_with(cx, |it, _| it.is_unsaved()));
+        let is_ticked = |cx: &mut VisualTestContext| {
+            editor.read_with(cx, |it, _| (it.text().to_string().contains("[x]"), it.is_unsaved()))
+        };
+        let [undo, redo] = match cfg!(target_os = "macos") {
+            true => ["cmd-z", "cmd-shift-z"],
+            false => ["ctrl-z", "ctrl-y"],
+        };
+        cx.run_until_parked();
+        cx.simulate_keystrokes(undo);
+        assert_eq!((is_ticked(cx), is_read(cx)), ((false, false), (false, true)));
+        cx.simulate_keystrokes(redo);
+        assert_eq!((is_ticked(cx), is_read(cx)), ((true, true), (false, true)));
+        cx.simulate_keystrokes(SWITCH);
+        cx.simulate_keystrokes(undo);
+        assert_eq!(is_ticked(cx), (false, false));
 
         // A link in another note's reading view: read, not written.
         document.update_in(cx, |it, window, cx| it.read_at(Some("A".into()), window, cx));

@@ -257,6 +257,20 @@ impl EditorPane {
         }
     }
 
+    /// Whether [`take_back`](Self::take_back) has something to do.
+    pub fn takes_back(&self, redo: bool) -> bool {
+        let buffer = self.document.buffer();
+        self.can_edit() && if redo { buffer.can_redo() } else { buffer.can_undo() }
+    }
+
+    /// The last edit, for who shows the text in another way: as Undo and Redo do it.
+    pub fn take_back(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match redo {
+            true => self.redo(&view::Redo, window, cx),
+            false => self.undo(&view::Undo, window, cx),
+        }
+    }
+
     // Each key's
 
     pub(crate) fn undo(&mut self, _: &view::Undo, window: &mut Window, cx: &mut Context<Self>) {

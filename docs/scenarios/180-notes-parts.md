@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 46 · there otherwise 5 · missing 11 · not yet 0 · left out 0 · dropped 0
+Lines: there 47 · there otherwise 5 · missing 10 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -79,7 +79,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | words found in it | `notes-view src/tests/reader.rs::words_are_found_in_it` |
 |  | there | a picture of elsewhere is fetched by the app, at a press or by the setting, with nothing of the person's sent | `notes-view src/remote.rs::only_an_image_is_taken_and_nothing_of_the_person_is_sent`, `notes-view src/remote.rs::where_a_request_goes` |
 |  | there | printed, and as a PDF | `notes-view src/tests/reader.rs::it_is_printed_as_it_is_now`, `app src/host/tests/notes.rs::a_printed_note_is_brought_as_it_is_read` |
-|  | missing | ⌘Z in the page takes a tick back | the edit is the editor's; its undo is asked there, not from the page |
+|  | there | ⌘Z in the page takes a tick back, and ⇧⌘Z puts it again | `app src/document.rs::a_note_is_read_and_a_task_in_it_is_ticked` |
 | Bases and queries | there | Dataview's tables and lists, Obsidian's bases with their views, filters, formulas, groups and sums | `notes tests/tables.rs::a_query_makes_a_table_of_the_notes`, `notes tests/tables.rs::an_expression_gives_what_obsidian_gives`, `notes tests/tables.rs::every_view_and_its_options_are_read`, `notes tests/tables.rs::what_cant_be_run_is_said_and_never_guessed`, `notes-view src/tests/reader.rs::a_base_is_what_it_lists` |
 | Canvas | there | a `.canvas` as its cards, never written | `notes-view src/tests/reader.rs::a_canvas_is_its_cards`, `notes tests/drawings.rs::every_kind_of_card_and_edge_is_read` |
 | On Windows and Linux | missing | the reading view, bases, canvases and drawings as pages | there is no web view for them there yet: each opens as its text and says so |

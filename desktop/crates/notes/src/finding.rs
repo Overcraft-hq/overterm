@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, KeyBinding, KeyBindingContextPredicate,
     Subscription, Window, actions, div, prelude::*, px,
 };
-use overterm_field::edit::Find;
+use overterm_field::edit::{Find, Redo, Undo};
 use overterm_field::{Field, FieldColors, FieldEvent, chosen, here};
 use overterm_notes::vault::Kind;
 use overterm_webview::quoted;
@@ -23,21 +23,29 @@ pub(crate) const PLACE: &str = "OvertermNote";
 
 /// The editor's, where the same command is.
 #[cfg(target_os = "macos")]
-const KEYS: [&[&str]; 3] = [&["cmd-f"], &["cmd-g", "f3"], &["cmd-shift-g", "shift-f3"]];
+const KEYS: [&[&str]; 5] =
+    [&["cmd-f"], &["cmd-g", "f3"], &["cmd-shift-g", "shift-f3"], &["cmd-z"], &["cmd-shift-z"]];
 #[cfg(not(target_os = "macos"))]
-const KEYS: [&[&str]; 3] = [&["ctrl-f"], &["f3"], &["shift-f3"]];
+const KEYS: [&[&str]; 5] =
+    [&["ctrl-f"], &["f3"], &["shift-f3"], &["ctrl-z"], &["ctrl-y", "ctrl-shift-z"]];
+
+/// Undo and Redo are the text's behind the page: who has both answers them.
+const COMMANDS: [&str; 5] =
+    ["edit.find", "editor.findNext", "editor.findPrevious", "edit.undo", "edit.redo"];
 
 /// The keys of the reading view, ours or those the person chose. The app calls it again
 /// after it has cleared all of them.
 pub fn bind_keys(cx: &mut App) {
     let place = Rc::new(KeyBindingContextPredicate::parse(PLACE).expect("a name"));
     let mut all = Vec::new();
-    for (id, keys) in ["edit.find", "editor.findNext", "editor.findPrevious"].iter().zip(KEYS) {
+    for (id, keys) in COMMANDS.iter().zip(KEYS) {
         for key in chosen::keys(id, keys, cx) {
             let key = chosen::heard(&key, cx);
             let action: Box<dyn gpui::Action> = match *id {
                 "edit.find" => Box::new(Find),
                 "editor.findNext" => Box::new(FindNext),
+                "edit.undo" => Box::new(Undo),
+                "edit.redo" => Box::new(Redo),
                 _ => Box::new(FindPrevious),
             };
             all.extend(KeyBinding::load(&key, action, Some(place.clone()), true, None, cx));

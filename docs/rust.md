@@ -3372,7 +3372,9 @@ temporary folder. No test and no measurement opens a person's vault.
   program, and the vault's, no path or link leading out of it. It goes nowhere:
   a link is a message to the app. A note's HTML reaches the page through
   DOMPurify alone. What the page is handed is made in `render.rs`: the text, what
-  each link means, the notes embedded in it, its queries' and bases' tables.
+  each link means, the notes embedded in it, its queries' and bases' tables. A
+  tick there is an edit of the text behind the page: Undo and Redo pressed over the page
+  are the text's, and it is saved as any.
 - **A base opens as what it lists** (`base.html`, in the same `Reader`), run over
   the vault from its text as the editor has it, and anew when a note changes; its
   text is a press away. Nothing here writes one. A row opens its note.
