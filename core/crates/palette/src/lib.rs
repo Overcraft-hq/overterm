@@ -8,6 +8,7 @@
 //! draws these; the rules need no window, and are tested without one.
 
 pub mod history;
+pub mod history_file;
 pub mod rank;
 pub mod rows;
 pub mod words;

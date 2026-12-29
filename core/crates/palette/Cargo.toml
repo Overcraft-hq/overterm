@@ -10,6 +10,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# history.json as Foundation's `JSONEncoder` writes it.
+overterm-foundation = { path = "../foundation" }
+# history.json written whole, the user's alone; one that can't be read set aside.
+overterm-platform = { path = "../platform" }
 # A history line is split into words as the shell splits it.
 overterm-command-line = { path = "../command-line" }
 # What a history line must not carry.
@@ -19,7 +23,8 @@ overterm-search = { path = "../search" }
 # The commands, their keys, the settings.
 overterm-settings = { path = "../settings" }
 regex.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
-serde_json.workspace = true
+tempfile.workspace = true

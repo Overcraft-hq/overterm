@@ -17,10 +17,15 @@ pub struct Record {
     next: i64,
     /// The shell marked a prompt: it has its integration.
     reported: bool,
+    /// The one running was typed with a space first: the shells' way to keep a
+    /// line out of history.
+    quiet: bool,
 }
 
 impl Record {
-    pub fn step(&mut self, step: &CommandStep, now: SystemTime) {
+    /// One more step the shell said; the command it ended, if it did one that may
+    /// go into the history.
+    pub fn step(&mut self, step: &CommandStep, now: SystemTime) -> Option<CommandBlock> {
         match step {
             CommandStep::Prompt(PromptKind::Primary) => self.reported = true,
             CommandStep::Output { command: Some(line) } if !line.trim().is_empty() => {
@@ -29,20 +34,21 @@ impl Record {
                     last.seconds = Some(0.0);
                 }
                 self.next += 1;
+                self.quiet = line.starts_with(' ');
                 self.blocks.push(CommandBlock::new(self.next, line.trim(), 0, 0));
                 let over = self.blocks.len().saturating_sub(MOST);
                 self.blocks.drain(..over);
             }
             CommandStep::End { exit_code, ran } => {
-                let Some(last) = self.blocks.last_mut().filter(|it| it.is_running()) else {
-                    return;
-                };
+                let last = self.blocks.last_mut().filter(|it| it.is_running())?;
                 last.exit = exit_code.map(i64::from);
                 last.seconds = Some(ran.map_or(0.0, |it| it.as_secs_f64()));
                 last.finished_at = Some(now);
+                return (!self.quiet).then(|| last.clone());
             }
             _ => {}
         }
+        None
     }
 
     /// The oldest first.

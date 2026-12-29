@@ -270,7 +270,8 @@ fn what_is_typed_makes_rows(cx: &mut TestAppContext) {
         } else {
             vec![entry]
         };
-        let more = told.borrow_mut().take().map(|told| {
+        // Asked as it opens too, with nothing typed: the wait is the first letter's.
+        let more = (!text.is_empty()).then(|| told.borrow_mut().take()).flatten().map(|told| {
             cx.background_executor().spawn(async move {
                 let _ = told.await;
             })
@@ -342,4 +343,57 @@ fn a_setting_is_turned_or_chosen_in_place_and_a_guarded_one_never(cx: &mut TestA
     let Does::Run(run) = &other.does else { panic!("a choice is done") };
     window.update(|window, cx| run(window, cx));
     assert_eq!(said.borrow()[1].0, key);
+}
+
+/// What ran is a row of its own, ranked as it is typed: Return types it into the
+/// terminal in front and runs it, ⌥Return only types it; the same command again
+/// is one row; a secret never one.
+#[gpui::test]
+fn what_ran_is_run_again_from_the_list(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("history.json");
+    let mut stage = Stage::new(cx);
+    let history = stage.cx.update(|_, cx| crate::history::History::open(file.clone(), None, cx));
+    for _ in 0..50 {
+        stage.cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    stage.cx.update(|_, cx| {
+        history.update(cx, |it, cx| {
+            it.record("cargo test -p overterm-palette", None, Some(1), Some(3.0), cx);
+            it.record("git status", None, Some(0), Some(0.1), cx);
+            it.record("git status", None, Some(0), Some(0.1), cx);
+            it.record(" git push --force", None, Some(0), None, cx);
+            it.record("export GITHUB_TOKEN=ghp_abc123", None, Some(0), None, cx);
+        });
+    });
+    let kept: Vec<String> = stage
+        .cx
+        .update(|_, cx| history.read(cx).entries().iter().map(|it| it.command.clone()).collect());
+    assert_eq!(kept, ["git status", "cargo test -p overterm-palette"]);
+    stage.open();
+    let lines = stage.lines();
+    assert!(lines.iter().any(|it| it.ends_with("git status")), "before typing: {lines:?}");
+    assert!(lines.iter().any(|it| it.ends_with("Clear Command History…")), "{lines:?}");
+    stage.typed("cargo tst");
+    assert_eq!(stage.lines().first().map(String::as_str), Some("> cargo test -p overterm-palette"));
+    let terminal = stage.update(|it, _, _| it.front_terminal().cloned().unwrap());
+    stage.keys("alt-enter");
+    let written = stage.cx.update(|_, cx| terminal.read(cx).written());
+    let text = String::from_utf8_lossy(&written).into_owned();
+    assert!(text.contains("cargo test -p overterm-palette"), "{text:?}");
+    assert!(!text.ends_with('\r'), "⌥Return only types it: {text:?}");
+    stage.open();
+    stage.typed("git sta");
+    stage.keys("enter");
+    let written = stage.cx.update(|_, cx| terminal.read(cx).written());
+    assert!(String::from_utf8_lossy(&written).ends_with('\r'), "Return runs it");
+
+    stage.cx.update(|_, cx| history.update(cx, |it, _| it.save_now())).unwrap();
+    let saved = overterm_palette::history_file::decode(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(saved.len(), 2);
+    stage.cx.update(|_, cx| history.update(cx, |it, cx| it.forget("git status", cx)));
+    let left = stage.cx.update(|_, cx| history.read(cx).entries().len());
+    assert_eq!(left, 1);
 }

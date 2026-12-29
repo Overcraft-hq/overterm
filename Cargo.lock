@@ -6496,11 +6496,14 @@ version = "0.0.0"
 dependencies = [
  "overterm-answers",
  "overterm-command-line",
+ "overterm-foundation",
  "overterm-masking",
+ "overterm-platform",
  "overterm-search",
  "overterm-settings",
  "regex",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -6509,6 +6512,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "ghostty-config",
+ "ghostty-vt",
  "gpui",
  "overterm-field",
  "overterm-layout",
@@ -6517,6 +6521,7 @@ dependencies = [
  "overterm-terminal",
  "overterm-themes",
  "overterm-window",
+ "tempfile",
 ]
 
 [[package]]
