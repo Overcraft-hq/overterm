@@ -4314,8 +4314,9 @@ cluster, kind and namespaces it looks at.
   in Overterm's folder in the shipped app's files (`filters.json`, `health-ignores.json`), one
   that can't be read is laid aside, and how many findings are ignored is always said.
 - **What was read is handed on**: lines of a log that were picked (a click, ⇧ click for all as
-  far as there) go to an agent by ⌘L, and what an agent would be told of an object goes into
-  today's note from its row's menu, asked first and masked as it is for an agent.
+  far as there) go to an agent by ⌘L, which asks why with none picked, and what an agent would
+  be told of an object goes into today's note from its row's menu, asked first and masked as it
+  is for an agent.
 - **A saved command runs on a row**: one of the Snippets that names `${pod}`, `${container}`,
   `${namespace}`, `${context}`, `${name}` or `${kind}` is in the menu of the rows it fits, filled
   from the row and quoted as the terminal's own shell has it (`overterm-kube-detail`'s

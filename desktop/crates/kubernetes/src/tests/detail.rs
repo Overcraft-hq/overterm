@@ -462,11 +462,14 @@ fn an_agent_is_asked_about_the_row_that_is_chosen(cx: &mut TestAppContext) {
 fn picked_lines_go_to_an_agent(cx: &mut TestAppContext) {
     use overterm_window::commands::AskSelection;
     let mut stage = Stage::spoken(cx);
+    stage.cx.dispatch_action(AskSelection);
+    assert_eq!(stage.says(), "Nothing is selected.");
     stage.keys("down enter");
     stage.until("its log", |it| it.log().lines().count() == 4);
     stage.cx.run_until_parked();
+    // With no line picked it is about the object, as `a` is.
     stage.cx.dispatch_action(AskSelection);
-    assert!(stage.says().starts_with("Pick lines of a log first"));
+    assert!(stage.told().question.starts_with("What is wrong with pod shop/cart-7f9"));
     let pick = |stage: &mut Stage, at: usize, is_as_far| {
         stage.update(|it, _, cx| {
             let id = it.opened_detail().unwrap().picked.rows[at].id;

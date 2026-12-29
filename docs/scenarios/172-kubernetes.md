@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 153 · there otherwise 22 · missing 32 · not yet 8 · left out 3 · dropped 10
+Lines: there 154 · there otherwise 22 · missing 31 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -56,7 +56,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | a checkout's manifest: its bar, its difference with the cluster, Apply after one question | `manifest::a_file_is_compared_asked_about_and_applied`, `manifest::a_fault_keeps_all_of_it`, `manifest::what_isnt_a_bound_manifest_is_left_alone`, `manifest::a_context_that_is_read_only_isnt_asked`, `manifest::on_production_it_is_typed`, `kube src/ways/written/tests.rs::a_file_is_tried_as_a_whole_and_applied_after_one_yes`, `kube src/ways/written/tests.rs::what_the_file_makes_first_is_waited_for`, `kube src/ways/written/tests.rs::one_that_somebody_made_meanwhile_ends_it`, `kube src/ways/written/tests.rs::after_one_that_is_refused_none_is_sent` |
 |  |  | missing | a checkout's kustomization | `kubectl kustomize` can't be kept from fetching what one names from elsewhere; the bar says so |
 | `kubernetesAskWhy` | 30 | there | `a`, the menu, the detail's button: the whole question shown first, masked, GETs alone, production said, what is well not asked about | `detail::an_agent_is_asked_about_the_row_that_is_chosen`, `kube-agents src/tests/why.rs::a_failing_pod_is_told_with_its_log_and_without_its_passwords`, `kube-detail src/detail/tests.rs::an_agent_is_told_once_the_events_are_there`, `kube-detail src/detail/tests.rs::what_nothing_is_wrong_with_isnt_asked_about` |
-|  |  | missing | ⌘L over the page asks why | ⌘L takes the log's picked lines; `a` asks why |
+|  |  | there | ⌘L over the page asks why, and takes the log's lines where some are picked | `detail::picked_lines_go_to_an_agent` |
 | `kubernetesAttention` | 24 | there | a bound checkout's pods and Deployments watched while the page is away, by the binding's labels, and nothing else read: its tab alone is marked, once, and the mark goes with what failed; it ends with the tab and with the setting | `watches::a_bound_checkouts_tab_is_marked_when_a_pod_fails`, `watches::it_ends_with_the_tab_and_the_setting`, `watches::there_are_only_so_many_and_a_rollout_takes_a_place`, `kube-gitops src/watching.rs::only_what_is_new_is_told_and_once` |
 |  |  | there | Ask Why on the mark and in the Inbox | `watches::an_agent_is_asked_why_from_the_mark`, `inbox src/tests.rs::why_something_of_a_cluster_fails_is_asked` |
 | `kubernetesAttentionSlot` | 6 | there otherwise | those watches give their place up for the page, which is said in the checkout's panel | by the rules of the places: `kube-rows src/slots.rs::a_page_always_gets_a_way`; why one isn't watched: `watches::why_one_isnt_watched_is_said` |
