@@ -15,6 +15,7 @@ use gpui::{
 use overterm_browser::access::{self, Origin, Start};
 use overterm_browser::actions::AgentActions;
 use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
+use overterm_browser::device;
 use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
@@ -145,6 +146,15 @@ pub(crate) struct Column {
     pub(crate) running_downloads: HashMap<u64, crate::downloads::Running>,
     pub(crate) next_download: u64,
     pub(crate) asking_download: Option<u64>,
+    /// The profiles there are, the one new pages open in, and whether the
+    /// profile chip's list shows.
+    pub(crate) profiles: Option<crate::device::Profiles>,
+    pub(crate) new_page_profile: String,
+    pub(crate) profile_menu: bool,
+    /// The installed Safari's version, for the user agents.
+    pub(crate) safari: String,
+    /// The scale the device in sight was last laid at.
+    pub(crate) device_scale: Rc<std::cell::Cell<Option<f64>>>,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
 }
@@ -213,6 +223,11 @@ impl Column {
             running_downloads: HashMap::new(),
             next_download: 0,
             asking_download: None,
+            profiles: None,
+            new_page_profile: overterm_browser::profiles::DEFAULT_ID.to_owned(),
+            profile_menu: false,
+            safari: overterm_webview::safari_version(),
+            device_scale: Rc::default(),
             reading: None,
             _heard: vec![field, left],
         }
@@ -324,11 +339,11 @@ impl Column {
         }
     }
 
-    fn pages(&self) -> Option<&Pages> {
+    pub(crate) fn pages(&self) -> Option<&Pages> {
         self.tabs.get(&self.front?)
     }
 
-    fn pages_mut(&mut self) -> Option<&mut Pages> {
+    pub(crate) fn pages_mut(&mut self) -> Option<&mut Pages> {
         let front = self.front?;
         Some(self.tabs.entry(front).or_default())
     }
@@ -391,8 +406,15 @@ impl Column {
 
     fn make_views_of(&mut self, tab: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pages) = tab.and_then(|it| self.tabs.get(&it)) else { return };
-        let missing: Vec<u64> = pages.ids().filter(|it| !self.views.contains_key(it)).collect();
-        for id in missing {
+        let missing: Vec<(u64, String)> = pages
+            .list()
+            .iter()
+            .filter(|it| !self.views.contains_key(&it.id))
+            .map(|it| (it.id, it.profile.clone()))
+            .collect();
+        let wishes = (self.wishes)(cx);
+        let list = self.profile_list(cx);
+        for (id, profile) in missing {
             let (tell, mut events) = mpsc::unbounded();
             let heard = cx.spawn_in(window, async move |this, cx| {
                 while let Some(event) = events.next().await {
@@ -403,7 +425,14 @@ impl Column {
                     }
                 }
             });
-            let config = Config { store: self.store, ..Config::default() };
+            let profile = overterm_browser::profiles::profile(Some(&profile), &list);
+            let config = Config {
+                store: self.store,
+                user_agent: device::fallback(wishes.user_agent, &wishes.user_agent_custom),
+                application_name: device::application_name(wishes.user_agent, &self.safari),
+                profile: profile.store().map(str::to_owned),
+                ..Config::default()
+            };
             let view = WebView::new(window, &config, tell).map(Rc::new);
             let shown = Shown {
                 view,
@@ -516,6 +545,13 @@ impl Column {
                     guard.opened(new);
                     let origin = if by_agent { Origin::Agent } else { Origin::Tab };
                     self.mark_new(tab, new, origin, cx);
+                    // A popup is its opener's: the same profile, so the same store.
+                    let pages = self.tabs.entry(tab).or_default();
+                    let opener =
+                        pages.list().iter().find(|it| it.id == id).map(|it| it.profile.clone());
+                    if let (Some(opener), Some(page)) = (opener, pages.get_mut(new)) {
+                        page.profile = opener;
+                    }
                     self.then_as(Some(tab), then, false, window, cx);
                 }
             }
@@ -1277,7 +1313,9 @@ impl Column {
     /// page was made.
     fn mark_new(&mut self, tab: TabId, id: u64, origin: Origin, cx: &App) {
         let setting = (self.wishes)(cx).new_page;
+        let profile = self.new_page_profile(cx);
         let Some(page) = self.tabs.get_mut(&tab).and_then(|it| it.get_mut(id)) else { return };
+        page.profile = profile;
         let start = access::start(setting, origin);
         page.locked = start == Start::Locked;
         page.ask_first = start == Start::AskFirst;
@@ -1376,7 +1414,7 @@ impl Column {
 
     // The keys.
 
-    fn new_page(&mut self, _: &NewPage, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn new_page(&mut self, _: &NewPage, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.next_id();
         if let Some(pages) = self.pages_mut() {
             let then = pages.open(id, "");
@@ -1536,6 +1574,12 @@ impl Column {
                 .child(if locked { "🔒" } else { "✦" })
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_lock(cx)))
         });
+        let on_device =
+            self.pages().and_then(|it| it.active()).is_some_and(|it| it.device.is_some());
+        let device = button("device mode", Icon::PHONE, size, "Device Mode", theme)
+            .when(on_device, |it| it.bg(theme.row_hovered))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_device(cx)));
+        let profile = self.profile_chip(cx);
         let history = button("history", Icon::BACK_IN_TIME, size, "History", theme)
             .when(self.shows_history(), |it| it.bg(theme.row_hovered))
             .on_click(cx.listener(|this, _, window, cx| this.toggle_history(window, cx)));
@@ -1557,6 +1601,8 @@ impl Column {
             .child(again)
             .child(address)
             .children(access)
+            .children(profile)
+            .child(device)
             .child(history)
             .child(new)
             .child(close)
@@ -1644,18 +1690,32 @@ impl Column {
             });
         };
         let _ = cx;
+        let device = page.device.clone();
+        let scale = self.device_scale.clone();
+        let backdrop = self.theme.tab;
         canvas(
-            move |bounds, _, _| {
-                view.place(Some(Place {
-                    x: f64::from(bounds.origin.x),
-                    y: f64::from(bounds.origin.y),
-                    width: f64::from(bounds.size.width),
-                    height: f64::from(bounds.size.height),
-                }));
+            move |bounds, _, _| match &device {
+                Some(mode) => {
+                    let (place, fitted) =
+                        crate::device::device_place(mode, bounds, view.can_emulate().scale);
+                    view.place(Some(place));
+                    view.emulate(Some(crate::device::emulation(mode, fitted)));
+                    scale.set(Some(fitted));
+                }
+                None => {
+                    scale.set(None);
+                    view.place(Some(Place {
+                        x: f64::from(bounds.origin.x),
+                        y: f64::from(bounds.origin.y),
+                        width: f64::from(bounds.size.width),
+                        height: f64::from(bounds.size.height),
+                    }));
+                }
             },
             |_, _, _, _| {},
         )
         .size_full()
+        .bg(backdrop)
         .into_any_element()
     }
 
@@ -2048,13 +2108,18 @@ impl Render for Column {
             .on_action(cx.listener(|this, _: &crate::keys::History, window, cx| {
                 this.toggle_history(window, cx);
             }))
+            .on_action(
+                cx.listener(|this, _: &crate::keys::DeviceMode, _, cx| this.toggle_device(cx)),
+            )
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.card)
             .text_color(theme.text)
             .child(self.toolbar(&state, cx))
+            .children(self.profile_strip(cx))
             .children(self.chips(cx))
+            .children(self.device_bar(cx))
             .children(self.driving_band(cx))
             .children(self.dialog_band(cx))
             .children(self.permission_band(cx))

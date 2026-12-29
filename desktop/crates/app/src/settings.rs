@@ -528,7 +528,24 @@ impl Settings {
             history: self.is_on("browser.enabled") && self.is_on("browser.history"),
             history_days: self.number("browser.historyDays").max(1.0) as i64,
             downloads_ask: self.is_on("browser.downloadsAsk"),
+            user_agent: overterm_browser_column::UserAgentChoice::from_name(
+                &self.word("browser.userAgent"),
+            )
+            .unwrap_or_default(),
+            // Its own text, untrimmed: the browser reads it as a header line.
+            user_agent_custom: self
+                .value("browser.userAgentCustom")
+                .and_then(|it| it.as_str().map(str::to_owned))
+                .unwrap_or_default(),
         }
+    }
+
+    /// The browser's profiles, Default first.
+    pub fn browser_profiles(&self) -> Vec<overterm_browser_column::Profile> {
+        // Its entries as JSON: the text the settings file holds.
+        let entries = self.value("browser.profiles").map(|it| it.json()).unwrap_or_default();
+        let entries = serde_json::from_str(&entries).unwrap_or_default();
+        overterm_browser_column::profiles(&entries)
     }
 
     /// Which disk is almost full, and whether the person is told.

@@ -14,6 +14,7 @@
 
 mod agents;
 mod column;
+mod device;
 mod downloads;
 mod history;
 mod keys;
@@ -37,9 +38,12 @@ pub use crate::agents::{
     AgentWishes, Ask, Asked, Browse, GIVEN, PageNow, Reply, feature, feature_over,
 };
 use crate::column::Column;
+pub use crate::device::Profiles;
 pub use crate::downloads::Files;
 pub use crate::history::History;
 pub use crate::keys::bind_keys;
+pub use overterm_browser::device::Choice as UserAgentChoice;
+pub use overterm_browser::profiles::{Profile, list as profiles};
 
 pub static BROWSER: About = About {
     id: "browser",
@@ -77,7 +81,7 @@ pub struct Server {
 pub type Servers = Rc<dyn Fn(Option<TabId>, &mut App) -> Vec<Server>>;
 
 /// What the person set, read when it is used.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wishes {
     /// What the address searches with when it isn't an address.
     pub engine: SearchEngine,
@@ -89,6 +93,10 @@ pub struct Wishes {
     pub history_days: i64,
     /// `browser.downloadsAsk`: each download's place is asked.
     pub downloads_ask: bool,
+    /// `browser.userAgent` and `browser.userAgentCustom`: what a new page
+    /// says it is when nothing else says.
+    pub user_agent: UserAgentChoice,
+    pub user_agent_custom: String,
 }
 
 impl Default for Wishes {
@@ -99,6 +107,8 @@ impl Default for Wishes {
             history: true,
             history_days: 90,
             downloads_ask: false,
+            user_agent: UserAgentChoice::default(),
+            user_agent_custom: String::new(),
         }
     }
 }
@@ -172,6 +182,12 @@ impl BrowserPanel {
             it.history = Some(history);
             it.files = Some(files);
         });
+        self
+    }
+
+    /// The same, its pages each in one of `profiles`: a store of its own.
+    pub fn with_profiles(self, profiles: Profiles, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.profiles = Some(profiles));
         self
     }
 

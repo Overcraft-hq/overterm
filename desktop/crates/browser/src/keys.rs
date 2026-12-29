@@ -23,6 +23,7 @@ actions!(
         NextPage,
         PreviousPage,
         History,
+        DeviceMode,
     ]
 );
 
@@ -51,7 +52,10 @@ const ALL: &[Command] = &[
 
 /// The window's commands the column answers while it has the keyboard: the
 /// History view is the column's own (Swift's is the rail's Browser panel).
-const ALSO: &[Command] = &[Command { id: "browser.history", action: || Box::new(History) }];
+const ALSO: &[Command] = &[
+    Command { id: "browser.history", action: || Box::new(History) },
+    Command { id: "browser.deviceMode", action: || Box::new(DeviceMode) },
+];
 
 /// The registry's key of a command on a system, as GPUI writes it.
 pub fn ours(id: &str, system: System) -> Option<String> {

@@ -473,6 +473,35 @@ mod mac {
         assert_eq!(std::fs::read_dir(folder.path()).expect("the folder").count(), 1);
     }
 
+    /// Device Mode beyond the size: the ratio the page reads, print media, the
+    /// colour scheme and what it says it is.
+    fn device(page: &WebView, address: &str) {
+        use overterm_webview::{Appearance, Emulation};
+        page.load(address);
+        arrives(page, "the page", address);
+        let read = |script: &str| wait(script, page.evaluate(script)).expect("an answer");
+        let emulation = Emulation { scale: 1.0, pixel_ratio: Some(3.0), print_media: true };
+        page.emulate(Some(emulation));
+        if page.can_emulate().pixel_ratio {
+            assert_eq!(read("window.devicePixelRatio"), "3");
+        }
+        assert_eq!(read("matchMedia('print').matches"), "true");
+        page.emulate(None);
+        assert_eq!(read("matchMedia('print').matches"), "false");
+        page.set_appearance(Some(Appearance::Dark));
+        pump_until("dark", || read("matchMedia('(prefers-color-scheme: dark)').matches") == "true");
+        page.set_appearance(Some(Appearance::Light));
+        pump_until("light", || {
+            read("matchMedia('(prefers-color-scheme: dark)').matches") == "false"
+        });
+        page.set_appearance(None);
+        assert!(page.set_user_agent(Some("Device/1.0")));
+        assert!(!page.set_user_agent(Some("Device/1.0")), "unchanged");
+        assert_eq!(read("navigator.userAgent"), "\"Device/1.0\"");
+        assert!(page.set_user_agent(None));
+        assert!(!overterm_webview::safari_version().is_empty());
+    }
+
     pub fn run() {
         let main = MainThreadMarker::new().expect("the first thread");
         let _app = NSApplication::sharedApplication(main);
@@ -553,6 +582,7 @@ mod mac {
         mask_scripts(&page, &address);
         devices(&page, &mut told, &address);
         downloads(&page, &mut told, &address);
+        device(&page, &address);
 
         // A port of the test's own, closed again: refused at once. Port 1 may
         // be filtered on a CI runner, where the load waits out its timeout.

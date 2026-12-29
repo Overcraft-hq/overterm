@@ -365,6 +365,9 @@ impl Host for Editing {
         let browser = BrowserPanel::new(wishes, store, window, cx)
             .with_servers(crate::browsing::servers(readings), cx)
             .with_files(browser_files, cx);
+        let settings = self.settings.clone();
+        let browser =
+            browser.with_profiles(Rc::new(move |cx| settings.read(cx).browser_profiles()), cx);
         let browser = Rc::new(browser);
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();

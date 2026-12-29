@@ -591,3 +591,57 @@ fn a_download_goes_to_the_downloads_folder(cx: &mut TestAppContext) {
         .update(|_, cx| column.read(cx).downloads().iter().map(|it| it.state.clone()).collect());
     assert_eq!(states, [State::Done, State::Cancelled]);
 }
+
+#[gpui::test]
+fn device_mode_and_profiles_are_each_pages_own(cx: &mut TestAppContext) {
+    use overterm_browser::profiles::{Color, Profile};
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let work = Profile {
+        id: "5F0C9B0E-2D3A-4B1C-9E8F-0A1B2C3D4E5F".into(),
+        name: "Work".into(),
+        color: Color::Green,
+    };
+    let listed = vec![Profile::default_profile(), work.clone()];
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, _| it.profiles = Some(Rc::new(move |_| listed.clone())))
+    });
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    let profile_of_page = |stage: &mut Stage| {
+        stage.cx.update(|_, cx| {
+            column.read(cx).pages().and_then(|it| it.active()).map(|it| it.profile.clone())
+        })
+    };
+    assert_eq!(profile_of_page(&mut stage).as_deref(), Some("default"));
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| {
+            it.new_page_profile = work.id.clone();
+            it.new_page(&crate::keys::NewPage, window, cx);
+        });
+    });
+    assert_eq!(profile_of_page(&mut stage), Some(work.id.clone()));
+    // A profile that went: Default.
+    stage.cx.update(|_, cx| column.update(cx, |it, _| it.profiles = None));
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    assert_eq!(profile_of_page(&mut stage).as_deref(), Some("default"));
+
+    // Device Mode: on with its defaults, turned, off — the page's alone.
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_device(cx)));
+    let device = stage.cx.update(|_, cx| column.read(cx).device()).expect("on");
+    assert_eq!(device.title(), "iPhone — 393 × 852");
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, cx| {
+            let id = it.active_page().unwrap();
+            let mut turned = device.clone();
+            turned.rotate();
+            it.set_device(id, Some(turned), cx);
+        });
+    });
+    let device = stage.cx.update(|_, cx| column.read(cx).device()).expect("still on");
+    assert_eq!(device.viewport(), (852, 393));
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    assert_eq!(stage.cx.update(|_, cx| column.read(cx).device()), None, "a new page has none");
+    stage.keys(&key("cmd-w", "ctrl-w"));
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_device(cx)));
+    assert_eq!(stage.cx.update(|_, cx| column.read(cx).device()), None);
+}

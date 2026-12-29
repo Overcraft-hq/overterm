@@ -1,0 +1,9 @@
+{"answer":{"frame":[203,74,393,852],"says":null,"scale":1},"input":{"area":[800,1000],"scale":true,"viewport":[393,852]}}
+{"answer":{"frame":[267,12,265,575],"says":"67% to fit","scale":0.67430000000000001},"input":{"area":[800,600],"scale":true,"viewport":[393,852]}}
+{"answer":{"frame":[203,-252,393,852],"says":null,"scale":1},"input":{"area":[800,600],"scale":false,"viewport":[393,852]}}
+{"answer":{"frame":[12,260,676,380],"says":"35% to fit","scale":0.35208299999999998},"input":{"area":[700,900],"scale":true,"viewport":[1920,1080]}}
+{"answer":{"frame":[0,-180,1920,1080],"says":null,"scale":1},"input":{"area":[700,900],"scale":false,"viewport":[1920,1080]}}
+{"answer":{"frame":[0,0,800,600],"says":null,"scale":1},"input":{"area":[800,600],"scale":true,"viewport":[0,852]}}
+{"answer":{"frame":[12,18,720,1096],"says":"97% to fit","scale":0.96774199999999999},"input":{"area":[744,1133],"scale":true,"viewport":[744,1133]}}
+{"answer":{"frame":[5,5,10,10],"says":"10% to fit","scale":0.10000000000000001},"input":{"area":[20,20],"scale":true,"viewport":[100,100]}}
+{"answer":{"frame":[0,145,500,10],"says":"10% to fit","scale":0.10000000000000001},"input":{"area":[300,300],"scale":true,"viewport":[5000,100]}}
