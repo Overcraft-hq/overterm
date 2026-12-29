@@ -49,6 +49,7 @@ mod setting;
 mod snippets;
 mod switcher;
 mod tasks;
+mod template;
 mod terminal;
 mod typed;
 mod used;

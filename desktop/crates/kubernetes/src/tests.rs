@@ -73,6 +73,7 @@ mod runs;
 mod scale;
 mod setting;
 mod switcher;
+mod template;
 mod terminal;
 mod typed;
 mod used;

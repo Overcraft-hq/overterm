@@ -382,6 +382,15 @@ impl Page {
                     if place.is_pod() { " The pod stops after its grace period." } else { "" };
                 (format!("Delete {object}?"), vec![format!("{goes}{pod}")], "Delete")
             }
+            Change::Apply { .. } if asked.is_new() => (
+                format!("Make {object}?"),
+                vec![
+                    "None of its name is there. The server tried the text just now; if one has \
+                     come since, nothing is done."
+                        .into(),
+                ],
+                "Make",
+            ),
             Change::Apply { forced } => {
                 let shown = self.edit.as_ref().and_then(|it| it.tried.as_ref());
                 let summed = shown.map(|it| it.summed()).unwrap_or_default();

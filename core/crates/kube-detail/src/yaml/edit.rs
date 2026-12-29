@@ -59,6 +59,11 @@ impl Buffer {
         Ok(Self { uid: uid.into(), version, base, now: Now::Same, awaits: false })
     }
 
+    /// The text of an object that isn't there yet.
+    pub fn of_new(text: String) -> Self {
+        Self { uid: String::new(), version: None, base: text, now: Now::Same, awaits: false }
+    }
+
     pub fn uid(&self) -> &str {
         &self.uid
     }

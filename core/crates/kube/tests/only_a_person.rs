@@ -50,6 +50,7 @@ fn a_yes_is_made_in_one_place() {
     };
     assert_eq!(uses("asks_of_several("), asks("changes.rs: 1", "changing.rs: 1"));
     assert_eq!(uses("asks_to_resize("), asks("resizing.rs: 1", "resizing.rs: 1"));
+    assert_eq!(uses("tries_new("), asks("written.rs: 1", "editing.rs: 1"));
     // Made nowhere but there.
     assert_eq!(uses("Confirmed("), ["core/crates/kube/src/change.rs: 2"]);
 }

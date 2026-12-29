@@ -383,6 +383,10 @@ impl Page {
 
     /// Whether there was one.
     pub fn close_detail(&mut self, window: &mut Window, cx: &mut Cx<Self>) -> bool {
+        if self.new_here().is_some() {
+            self.stop_editing(cx);
+            return true;
+        }
         let was_open = self.leave_detail(cx);
         if was_open {
             window.focus(&self.focus, cx);

@@ -26,6 +26,7 @@ use crate::page::{Page, Shows};
 use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
 use crate::setting::NO_SETTINGS;
+use crate::template;
 
 const SIDE: f32 = 230.0;
 
@@ -626,9 +627,18 @@ impl Page {
         controls.extend(pinned.map(IntoElement::into_any_element));
         controls.extend(scope.map(IntoElement::into_any_element));
         // Nothing else is made here yet.
-        if self.kind == "namespaces" {
-            let new = chip("new", "New", &theme).tooltip(tip("New namespace…  N", &theme));
-            let new = new.on_click(cx.listener(|this, _, window, cx| this.open_new(window, cx)));
+        let makes = match &*self.kind {
+            "namespaces" => Some("New namespace…  N"),
+            template::DEPLOYMENTS => Some("New Deployment from a template: its YAML  T"),
+            _ => None,
+        };
+        if let Some(words) = makes {
+            let new = chip("new", "New", &theme).debug_selector(|| "new".into());
+            let new = new.tooltip(tip(words, &theme));
+            let new = new.on_click(cx.listener(|this, _, window, cx| match &*this.kind {
+                "namespaces" => this.open_new(window, cx),
+                _ => this.new_deployment(cx),
+            }));
             controls.push(new.into_any_element());
         }
         let more = [filter.into_any_element(), kubectl.into_any_element()];
@@ -956,6 +966,7 @@ impl Render for Page {
                     }
                 };
                 let detail = self.detail_drawn(cx).or_else(|| match self.shows {
+                    Shows::List => self.new_here().map(|it| self.new_drawn(it, cx)),
                     Shows::Helm => self.helm_detail(cx),
                     Shows::GitOps => {
                         let gitops = self.gitops().cloned();

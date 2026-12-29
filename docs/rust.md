@@ -4883,6 +4883,21 @@ to be typed over; Sizing's Resize… opens the same card with what it suggests t
 - Done means that the pod's spec has the values. When the kubelet does it, or why it can't yet,
   is in the pod's `PodResizePending` and `PodResizeInProgress` conditions.
 
+**A new Deployment begins as a template** (`template`, `ways.tries_new`): `T`, or New over the
+list of Deployments, opens `Resources/kubernetes/templates/deployment.yaml` with the namespace
+that shows, in the detail's place. It is a text in memory, in the same editor and by the same
+Apply as an object that is edited: tried by the server, shown, asked about, sent once. No other
+kind is made so, and no Secret: its values would be typed.
+
+- The text has to be one Deployment. One of its name that is there is said and left alone, and
+  not even tried; it is looked for again after the yes, just before the request.
+- Between that look and the request somebody may still make one: server-side apply has no word
+  for "only if there is none". It is sent without `force`, so the server refuses it wherever a
+  value is another manager's and differs. A `POST` would close that gap, but its fields would
+  belong to an update by `overterm`, not to its apply, and the next edit of the same Deployment
+  would be refused on production as a take-over.
+- Once it is made the text goes, and the Deployment shows itself.
+
 One key does both of a pair: how the object is now is read before the question, which says what
 would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
 `spec.suspend` isn't among them: what a resume would apply isn't worked out yet.

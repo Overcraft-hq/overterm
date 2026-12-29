@@ -32,6 +32,11 @@ impl Page {
         self.has_text_apart && self.edit_here().is_some()
     }
 
+    /// One that is to be made is written on the page alone.
+    fn has_object_edited(&self) -> bool {
+        self.edit.as_ref().is_some_and(|it| !it.is_new())
+    }
+
     fn set_text_apart(&mut self, is_apart: bool, cx: &mut Cx<Self>) {
         if self.has_text_apart == is_apart {
             return;
@@ -162,7 +167,7 @@ impl KubernetesText {
             let _hears = cx.observe_in(&page, window, |this: &mut TextApart, page, window, cx| {
                 cx.notify();
                 // Nothing is edited any more: the place is given back.
-                if this.is_shown && page.read(cx).edit.is_none() {
+                if this.is_shown && !page.read(cx).has_object_edited() {
                     this.close(window, cx);
                 }
             });
@@ -191,7 +196,8 @@ impl Panel for KubernetesText {
     fn set_shown(&self, shown: bool, _: &mut Window, cx: &mut App) {
         self.0.update(cx, |it, cx| {
             it.is_shown = shown;
-            it.page.update(cx, |page, cx| page.set_text_apart(shown && page.edit.is_some(), cx));
+            it.page
+                .update(cx, |page, cx| page.set_text_apart(shown && page.has_object_edited(), cx));
             cx.notify();
         });
     }
@@ -208,6 +214,6 @@ impl Panel for KubernetesText {
 
     /// There is a text in it, or nothing to press for.
     fn is_offered(&self, cx: &App) -> bool {
-        self.0.read(cx).page.read(cx).edit.is_some()
+        self.0.read(cx).page.read(cx).has_object_edited()
     }
 }

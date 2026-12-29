@@ -89,7 +89,7 @@ impl Stage {
         self.update(|it, _, _| it.edit.as_ref().unwrap().why.clone().unwrap_or_default())
     }
 
-    fn asks_it(&mut self) -> Option<Confirmation> {
+    pub fn asks_it(&mut self) -> Option<Confirmation> {
         let window = self.window;
         window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
     }

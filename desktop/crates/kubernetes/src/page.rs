@@ -1668,6 +1668,7 @@ impl Page {
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
             "N" => self.open_new(window, cx),
+            "T" => self.new_deployment(cx),
             "e" | "A" | "t" | "E" | "D" => {
                 if let Some(inside) = keys::inside(sign) {
                     self.enter_chosen(inside, window, cx);
