@@ -39,6 +39,8 @@ mod grpc_view;
 mod hub;
 mod manage;
 mod marks;
+mod mock;
+mod mock_view;
 mod page;
 mod panel;
 mod request;
