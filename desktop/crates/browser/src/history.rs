@@ -227,6 +227,25 @@ impl Column {
         self.open_here(url, window, cx);
     }
 
+    /// What the History view lists now.
+    pub(crate) fn history_entries(&self) -> &[Entry] {
+        self.history_view.as_ref().map_or(&[], |it| it.entries.as_slice())
+    }
+
+    /// Clear History, as its question's button does.
+    pub(crate) fn clear_history_now(&mut self, range: Range, cx: &mut Context<Self>) {
+        self.clear_history(range, cx);
+    }
+
+    pub(crate) fn open_from_history_now(
+        &mut self,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_from_history(url, window, cx);
+    }
+
     /// The pages the History view lists now.
     #[cfg(test)]
     pub(crate) fn history_listed(&self) -> Vec<String> {

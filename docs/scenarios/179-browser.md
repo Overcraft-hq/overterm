@@ -18,13 +18,13 @@ Sorted: kept 901 · kept (window) 18 · unit 36 · unit, to write 0 · dropped 1
 | `browserCompactRowChecks` (E2ERunner+BrowserCompact) | 12 | kept | the rest: `browser::browser` |
 | `browserConsoleChecks` (E2ERunner+BrowserUX) | 8 | kept | `browser::browser` |
 | `browserDevelopChecks` (E2ERunner+BrowserDevelop) | 31 | kept | `browser::browser` |
-| `browserDeviceModeChecks` (E2ERunner+BrowserDeviceMode) | 34 | kept | `browser::browser` |
+| `browserDeviceModeChecks` (E2ERunner+BrowserDeviceMode) | 34 | kept | `browser::pages` (on, turned, another device, off); the page's ratio and media: `overterm-webview tests/page.rs` |
 | `browserElementPickerChecks` (E2ERunner+BrowserElementPicker) | 33 | kept | `browser::browser` |
 | `browserErrorAttentionChecks` (E2ERunner+BrowserAttention) | 31 | kept | `browser::browser` |
 | `browserExtensionChecks` (E2ERunner+BrowserExtensions) | 39 | kept | `browser::browser` |
 | `browserFindAndZoomChecks` (E2ERunner+BrowserUX) | 8 | kept | `browser::browser` |
 | `browserFocusAddressChecks` (E2ERunner+BrowserUX) | 9 | kept | `browser::browser` |
-| `browserHistoryChecks` (E2ERunner+BrowserHistory) | 8 | kept | `browser::browser` |
+| `browserHistoryChecks` (E2ERunner+BrowserHistory) | 8 | kept | `browser::pages` (the file's visits listed, opened, cleared), `browser::live` (a real page's visit by its title) |
 | `browserImportChecks` (E2ERunner+BrowserImport) | 8 | kept | `browser::browser` |
 | `browserInspectorChecks` (E2ERunner+BrowserInspector) | 32 | kept | `browser::browser` |
 | `browserKeepChecks` (E2ERunner+BrowserKeep) | 37 | kept | `browser::browser` |
@@ -51,7 +51,7 @@ Sorted: kept 901 · kept (window) 18 · unit 36 · unit, to write 0 · dropped 1
 | `inspectorSizeChecks` (E2ERunner+BrowserInspector) | 12 | kept | `browser::browser` |
 | `browserAuthChecks` (E2ERunner+BrowserPageBasics) | 10 | kept | `browser::browser` |
 | `browserClientCertificateChecks` (E2ERunner+BrowserPageBasics) | 11 | kept | `browser::browser` |
-| `browserDownloadChecks` (E2ERunner+BrowserPageBasics) | 9 | kept | `browser::browser` |
+| `browserDownloadChecks` (E2ERunner+BrowserPageBasics) | 9 | kept | `browser::live` (an attachment into the run's Downloads, said under the page) |
 | `browserMediaChecks` (E2ERunner+BrowserPageBasics) | 9 | kept | `browser::browser` |
 | `browserTrustChecks` (E2ERunner+BrowserPageBasics) | 8 | kept | `browser::browser` |
 

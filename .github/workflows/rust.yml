@@ -190,7 +190,7 @@ jobs:
       - name: Scenarios in a real window
         run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} cargo test --package overterm-app --features e2e --test window --locked
         env:
-          OVERTERM_E2E: app,docker::page,docker::engine
+          OVERTERM_E2E: app,docker::page,docker::engine,browser::live
 
       - name: Build the app
         run: cargo build --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins --locked ${{ github.event_name == 'push' && '--release' || '' }}
