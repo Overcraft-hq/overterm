@@ -270,6 +270,16 @@ fn what_cant_be_refused_or_found_isnt_started(cx: &mut TestAppContext) {
     assert_eq!(rig.refused(cx), "The shell knows no “pi”.");
 }
 
+/// As Ubuntu's does it, which looks for a package to name: slow, the first time.
+#[gpui::test]
+fn a_shell_may_think_about_what_it_doesnt_know(cx: &mut TestAppContext) {
+    let slow = "command_not_found_handle() { sleep 2.5; return 127; }\n\
+                command_not_found_handler() { sleep 2.5; return 127; }\n";
+    let rig = Rig::new(zsh(), "{}", slow, cx);
+    rig.does(NewPiTab, cx);
+    assert_eq!(rig.refused(cx), "The shell knows no “pi”.");
+}
+
 /// Without its files it would be one that nothing is refused to.
 #[gpui::test]
 fn nothing_is_started_without_its_files(cx: &mut TestAppContext) {
