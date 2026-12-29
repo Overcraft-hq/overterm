@@ -58,6 +58,8 @@ pub struct Answer {
     press: Press,
     /// So often the mark was seen to have moved to the choice.
     seen: u8,
+    /// So often it still was where it had been.
+    waited: u8,
 }
 
 impl Question {
@@ -80,11 +82,14 @@ impl Question {
             _ if choice.is_marked => Press::Return,
             _ => return None,
         };
-        Some(Answer { question: standing, number, press, seen: 0 })
+        Some(Answer { question: standing, number, press, seen: 0, waited: 0 })
     }
 }
 
 impl Answer {
+    /// So many looks a mark that didn't move yet is given.
+    const PATIENCE: u8 = 5;
+
     pub fn press(&self) -> Press {
         self.press
     }
@@ -103,8 +108,15 @@ impl Answer {
             return Next::Done;
         }
         let Asks::Question(standing) = now.asks() else { return Next::Done };
-        if !standing.is(&self.question) || standing.marked().number != self.number {
+        let marked = standing.marked().number;
+        if !standing.is(&self.question) {
             return Next::Done;
+        }
+        if marked != self.number {
+            // On a busy computer the agent may not have read the key yet.
+            let is_unread = self.seen == 0 && marked == self.question.marked().number;
+            self.waited += 1;
+            return if is_unread && self.waited < Self::PATIENCE { Next::Look } else { Next::Done };
         }
         self.seen += 1;
         if self.seen < 2 { Next::Look } else { Next::Return }

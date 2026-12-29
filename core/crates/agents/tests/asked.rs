@@ -281,3 +281,36 @@ proptest! {
         }
     }
 }
+
+/// As Claude Code's looks, with that choice marked.
+fn list(marked: u8) -> Screen {
+    let mark = |it| if it == marked { '❯' } else { ' ' };
+    let text = format!(
+        "{}\n Bash command\n\n   make test\n\n Do you want to proceed?\n {} 1. Yes\n {} 2. Yes, and \
+         don't ask again\n {} 3. No, tell Claude what to do instead\n\n Esc to cancel",
+        "─".repeat(80),
+        mark(1),
+        mark(2),
+        mark(3)
+    );
+    Screen::new(&text, 80)
+}
+
+#[test]
+fn a_mark_that_moves_late_is_waited_for_and_not_for_ever() {
+    let Asks::Question(question) = list(1).asks() else { panic!("it asks") };
+    let mut answer = question.answer(3, &list(1)).unwrap();
+    let looks = [1, 1, 3, 3].map(|marked| answer.look(&list(marked)));
+    assert_eq!(looks, [Next::Look, Next::Look, Next::Look, Next::Return]);
+    // One that never moves is left as it is.
+    let mut answer = question.answer(3, &list(1)).unwrap();
+    assert_eq!((0..).take_while(|_| answer.look(&list(1)) == Next::Look).count(), 4);
+    // Somebody else moved it, or it is gone: no Return.
+    for other in [list(2), Screen::new("working", 80)] {
+        let mut answer = question.answer(3, &list(1)).unwrap();
+        assert_eq!((answer.look(&list(1)), answer.look(&other)), (Next::Look, Next::Done));
+        assert_eq!(question.answer(3, &list(1)).unwrap().look(&other), Next::Done);
+    }
+    let mut answer = question.answer(3, &list(1)).unwrap();
+    assert_eq!((answer.look(&list(3)), answer.look(&list(1))), (Next::Look, Next::Done));
+}
