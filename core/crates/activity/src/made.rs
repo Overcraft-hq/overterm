@@ -507,6 +507,10 @@ impl System for Computer {
         .unwrap_or_default()
     }
 
+    fn computer(&self) -> usize {
+        Arc::as_ptr(&self.0).addr()
+    }
+
     fn folder(&self, id: Id) -> Option<String> {
         drop(self.ask("asked for a folder"));
         while self.state().holds_folders {

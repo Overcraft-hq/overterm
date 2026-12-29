@@ -49,6 +49,7 @@ pub mod secrets;
 pub mod secure_input;
 pub mod transfer;
 pub mod trash;
+mod unanswered;
 pub mod watch;
 #[cfg(windows)]
 mod win32;
@@ -62,3 +63,4 @@ pub use machine::{Machine, is_this_machine, this_boot, this_machine};
 pub use platform::{HANDED, ISOLATED, Platform};
 pub use private::is_ours_alone;
 pub use real::real_path;
+pub use unanswered::Unanswered;
