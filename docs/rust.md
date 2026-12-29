@@ -3408,6 +3408,11 @@ temporary folder. No test and no measurement opens a person's vault.
   place for its text and its reading view (`links.rs`); pressed in the text it opens the
   other note's text, at the heading. The vault is read for that where no panel has it
   read.
+- **A block of shell in a note is run where only a shell hears it** (`noted.rs` in the app):
+  ▶ in the reading view, or ⌘K's Run Code Block in Terminal with the caret in it. It is asked
+  every time, with the whole command and where it goes: at the prompt of a terminal beside the
+  note with nothing typed at it (`Workspace::free_terminals`), looked at again after the answer,
+  or else in a new terminal in the checkout that the note is about.
 - **A note is printed from its reading view**, which is brought first
   (`WebView::print`): in the system's own sheet, or as a PDF where the person says. It
   waits until the page has drawn the note as it is now.

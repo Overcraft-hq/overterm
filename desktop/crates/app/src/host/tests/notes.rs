@@ -393,6 +393,86 @@ fn the_palette_opens_a_note_and_makes_one(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read_to_string(vault.join("Qwxz plan.md")).unwrap(), "");
 }
 
+/// A block of shell is asked about, whole and with where it goes, and run by a real shell:
+/// in a new terminal while there is none beside the note, or else in that one.
+#[cfg(unix)]
+#[gpui::test]
+fn a_block_is_asked_about_and_run(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let vault = folder.path().canonicalize().unwrap();
+    let note = vault.join("Steps.md");
+    std::fs::write(&note, "# Steps\n\n```sh\necho one >> made\npwd >> made\n```\n").unwrap();
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/bash".into());
+    editing.notes.update(cx, |it, cx| it.choose(&vault, cx));
+    let window = open_of(&editing, note, cx);
+    let document = front(window, cx);
+    until(cx, |cx| document.read_with(cx, |it, _| it.editor().is_some()));
+    let editor = super::editor(window, cx);
+    is_read(&editor, cx);
+    until(cx, |cx| editor.read_with(cx, |it, _| it.is_note()));
+    let block = |at: usize, cx: &mut TestAppContext| {
+        editor.update(cx, |it, cx| it.select(std::slice::from_ref(&(at..at)), cx));
+        document.read_with(cx, |it, cx| it.block_at_caret(cx))
+    };
+    assert_eq!(block(0, cx), None, "the caret is in none");
+    let command = block(15, cx).unwrap();
+    assert_eq!(command, "echo one >> made\npwd >> made");
+    let ask = |cx: &mut TestAppContext| {
+        let asks = window.update(cx, |_, window, cx| {
+            document.update(cx, |it, cx| it.ask_to_run(command.clone(), window, cx));
+        });
+        asks.unwrap();
+        until(cx, |cx| cx.has_pending_prompt());
+        cx.pending_prompt().unwrap()
+    };
+    let made = vault.join("made");
+    let (question, detail) = ask(cx);
+    assert!(question.starts_with("Run this in a new terminal in "), "{question}");
+    assert!(question.contains(vault.file_name().unwrap().to_str().unwrap()), "{question}");
+    assert!(detail.contains("echo one >> made") && detail.contains("pwd >> made"), "{detail}");
+    super::answer("Cancel", cx);
+    let count =
+        |cx: &mut TestAppContext| window.read_with(cx, |it, _| it.tabs().iter().count()).unwrap();
+    assert_eq!((count(cx), made.exists()), (1, false));
+    ask(cx);
+    super::answer("Run", cx);
+    let ran = || std::fs::read_to_string(&made).unwrap_or_default();
+    let wanted = format!("one\n{}\n", vault.display());
+    until(cx, |_| ran() == wanted);
+    assert_eq!(count(cx), 2);
+
+    // With a prompt beside it, there; not once something is typed at that.
+    let first = window.update(cx, |it, window, cx| {
+        let id = it.tabs().iter().next().unwrap().id;
+        it.go_to(id, window, cx);
+    });
+    first.unwrap();
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.dispatch_action(overterm_window::commands::SplitRight);
+    let waits = |cx: &mut TestAppContext| {
+        window.read_with(cx, |it, cx| !it.free_terminals(cx).is_empty()).unwrap()
+    };
+    until(cx, waits);
+    std::fs::remove_file(&made).unwrap();
+    let (question, _) = ask(cx);
+    assert!(question.starts_with("Run this in “"), "{question}");
+    let terminal = window.read_with(cx, |it, cx| it.free_terminals(cx).remove(0).0).unwrap();
+    terminal.update(cx, |it, cx| it.paste_text("no", cx));
+    until(cx, |cx| !waits(cx));
+    super::answer("Run", cx);
+    cx.run_until_parked();
+    assert!(!made.exists(), "the line was the person's");
+    VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("ctrl-u");
+    until(cx, waits);
+    ask(cx);
+    super::answer("Run", cx);
+    until(cx, |_| ran().starts_with("one\n") && ran().lines().count() == 2);
+    assert_eq!(count(cx), 2);
+}
+
 /// Code that a note names opens at its line, from the checkout that a tab beside it is in.
 #[gpui::test]
 fn code_a_note_names_is_gone_to(cx: &mut TestAppContext) {

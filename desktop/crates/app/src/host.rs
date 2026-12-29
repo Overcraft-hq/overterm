@@ -155,11 +155,15 @@ impl Host for Editing {
             Rc::new(move |key, value, cx| own.update(cx, |it, cx| it.set(key, value, cx)));
         let settings = self.settings.read(cx);
         let open: rows::Open = Rc::new(overterm_settings_page::open_at);
-        let extra = rows::setting_entries(&|key| settings.value(key), &set, &open);
+        let mut extra = rows::setting_entries(&|key| settings.value(key), &set, &open);
         let now = settings.value(rows::THEME).and_then(|it| it.as_str().map(str::to_owned));
         let user = crate::config::places(&self.launch.platform).themes;
         let themes = rows::theme_entries(user, now, set, cx);
-        let front = workspace.front_item().map(|it| it.file(cx));
+        let front = workspace.front_item().cloned();
+        let block =
+            front.as_ref().and_then(document_of).and_then(|it| crate::noted::run_row(&it, cx));
+        extra.extend(block);
+        let front = front.map(|it| it.file(cx));
         let notes = crate::noted::palette_rows(&self.notes, front);
         overterm_palette_view::toggle(workspace, extra, vec![themes], Some(notes), window, cx);
     }

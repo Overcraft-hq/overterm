@@ -593,6 +593,7 @@ impl Document {
             ReaderEvent::Code { file, line, column } => {
                 go_to_code(file.clone(), *line, *column, here, cx);
             }
+            ReaderEvent::Run(command) => self.ask_to_run(command.clone(), window, cx),
             ReaderEvent::Tag(tag) => {
                 let (tag, notes) = (tag.clone(), self.notes.clone());
                 let id = window.window_handle().window_id();
@@ -609,6 +610,27 @@ impl Document {
                 });
             }
         }
+    }
+
+    /// The command of the shell's block that the caret is in, in a note.
+    pub fn block_at_caret(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.as_ref().filter(|_| self.is_written_note(cx))?.read(cx);
+        let (text, caret) = (editor.text().to_string(), editor.selections(cx).first()?.end);
+        let line = text.get(..caret)?.matches('\n').count();
+        overterm_notes_view::command_around(&text, line)
+    }
+
+    /// Has the window ask about it and run it in a terminal.
+    pub fn ask_to_run(&self, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (notes, file) = (self.notes.clone(), self.file.clone());
+        window.defer(cx, move |window, cx| {
+            if let Some(workspace) = window.root::<Workspace>().flatten() {
+                let run = |_: &mut Workspace, cx: &mut Context<Workspace>| {
+                    crate::noted::ask_to_run(&notes, &file, command, window, cx);
+                };
+                workspace.update(cx, run);
+            }
+        });
     }
 
     /// An edit of the text like any other: undone, and saved when the person

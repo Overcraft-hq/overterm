@@ -86,6 +86,11 @@ pub const fn can_draw() -> bool {
     overterm_webview::WebView::is_supported()
 }
 
+/// What running the shell's block that `line` is in, from 0, types into a terminal.
+pub fn command_around(text: &str, line: usize) -> Option<String> {
+    overterm_notes::code::command_around(text, line)
+}
+
 /// What ticks a note's task on `line`, or unticks it: the one nearest to it that
 /// says these words. In bytes of the text.
 pub fn tick(text: &str, line: usize, words: &str) -> Option<(std::ops::Range<usize>, String)> {

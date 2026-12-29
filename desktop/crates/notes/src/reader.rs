@@ -19,6 +19,7 @@ use gpui::{
 use jiff::ZonedDateTime;
 use overterm_field::edit::Find;
 use overterm_field::here;
+use overterm_notes::code;
 use overterm_notes::index::Index;
 use overterm_notes::live::To;
 use overterm_notes::mention::Mention;
@@ -56,6 +57,8 @@ pub enum ReaderEvent {
     Open(PathBuf),
     /// A place in a checkout's code is shown, counted from 1.
     Code { file: PathBuf, line: Option<usize>, column: Option<usize> },
+    /// A block's command is asked about, and run in a terminal.
+    Run(String),
     /// The notes that have it are listed.
     Tag(String),
     /// Something was drawn on the file's text `over`, which with that is `text`.
@@ -569,8 +572,12 @@ impl Reader {
                 self.follow(&To::Code(mention), cx);
             }
         }
-        if said.contains_key("runBlock") {
-            self.say("Running a note’s code in a terminal isn’t here yet.", cx);
+        if let Some(line) = line("runBlock").and_then(|it| usize::try_from(it).ok()) {
+            let text = self.text.as_deref().unwrap_or_default();
+            match code::command_opening_at(text, line) {
+                Some(command) => cx.emit(ReaderEvent::Run(command)),
+                None => self.say("That block has nothing to run.", cx),
+            }
         }
     }
 

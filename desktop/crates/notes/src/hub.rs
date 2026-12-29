@@ -210,36 +210,12 @@ impl Notes {
         mention: &Mention,
         cx: &mut Context<Self>,
     ) -> Task<Result<PathBuf, String>> {
-        let (file, mention) = (file.to_owned(), mention.clone());
-        // Its property is known once its vault is read.
-        let reading = self.book_of(&file, cx).map(|book| {
-            let looking = Looking::new(book.clone(), cx);
-            let known = book.update(cx, |it, cx| it.is_known(looking.entity_id(), cx));
-            (book, looking, known)
-        });
+        let mention = mention.clone();
         let home = self.platform.folders().path(Folder::Home).to_owned();
-        cx.spawn(async move |this, cx| {
-            let mut said = None;
-            if let Some((book, looking, known)) = reading {
-                let _ = known.await;
-                said = cx.update(|cx| {
-                    let (_, index, path) = links::known(&book, &file, cx)?;
-                    match index.note(&path)?.property("checkout")? {
-                        Value::Text(said) => Some(said.clone()),
-                        _ => None,
-                    }
-                });
-                drop(looking);
-            }
-            // Not while a window is being told of a press: it couldn't be read.
-            let open = this.read_with(cx, |it, cx| (it.checkouts)(cx)).unwrap_or_default();
+        let checkouts = self.checkouts_of(file, cx);
+        cx.spawn(async move |_, cx| {
+            let open = checkouts.await;
             let found = cx.background_executor().spawn(async move {
-                let own = said.and_then(|it| mention::checkout(&it, &home, &open));
-                let mut open: Vec<&Path> = match own {
-                    Some(own) => vec![own],
-                    None => open.iter().map(PathBuf::as_path).collect(),
-                };
-                open.sort_by_key(|it| !file.starts_with(it));
                 let found = open.iter().find_map(|it| mention.file(it));
                 found.ok_or_else(|| match &open[..] {
                     [] => format!(
@@ -262,6 +238,50 @@ impl Notes {
                 })
             });
             found.await
+        })
+    }
+
+    /// The checkout that the note at `file` is about, where one is open.
+    pub fn checkout_of(&self, file: &Path, cx: &mut Context<Self>) -> Task<Option<PathBuf>> {
+        let checkouts = self.checkouts_of(file, cx);
+        cx.background_executor().spawn(async move { checkouts.await.into_iter().next() })
+    }
+
+    /// The one that the note's `checkout` property says, where that is open, or else those
+    /// that are, the one the note itself is in first.
+    fn checkouts_of(&self, file: &Path, cx: &mut Context<Self>) -> Task<Vec<PathBuf>> {
+        let file = file.to_owned();
+        // Its property is known once its vault is read.
+        let reading = self.book_of(&file, cx).map(|book| {
+            let looking = Looking::new(book.clone(), cx);
+            let known = book.update(cx, |it, cx| it.is_known(looking.entity_id(), cx));
+            (book, looking, known)
+        });
+        let home = self.platform.folders().path(Folder::Home).to_owned();
+        cx.spawn(async move |this, cx| {
+            let mut said = None;
+            if let Some((book, looking, known)) = reading {
+                let _ = known.await;
+                said = cx.update(|cx| {
+                    let (_, index, path) = links::known(&book, &file, cx)?;
+                    match index.note(&path)?.property("checkout")? {
+                        Value::Text(said) => Some(said.clone()),
+                        _ => None,
+                    }
+                });
+                drop(looking);
+            }
+            // Not while a window is being told of a press: it couldn't be read.
+            let open = this.read_with(cx, |it, cx| (it.checkouts)(cx)).unwrap_or_default();
+            let sorted = cx.background_executor().spawn(async move {
+                if let Some(own) = said.and_then(|it| mention::checkout(&it, &home, &open)) {
+                    return vec![own.to_owned()];
+                }
+                let mut open = open;
+                open.sort_by_key(|it| !file.starts_with(it));
+                open
+            });
+            sorted.await
         })
     }
 
