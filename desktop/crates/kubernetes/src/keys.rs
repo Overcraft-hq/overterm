@@ -65,7 +65,7 @@ pub const KEYS: &[Key] = &[
     key("p", "Pause or resume a rollout or a schedule — asked first"),
     key("s", "Trigger a CronJob now — asked first"),
     key("u", "Cordon or uncordon a node — asked first"),
-    not("D", "Drain a node", NO_WRITES),
+    key("D", "Drain a node in a tab — asked first"),
     not("N", "New namespace", NO_WRITES),
     key("E", "Debug container in a tab — its image, then asked"),
     key("y", "Edit the YAML — tried by the server, then asked"),
@@ -89,6 +89,7 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Trigger Now…", "s", kind == "cronjobs.batch"),
         ("Suspend or Resume…", "p", kind == "cronjobs.batch"),
         ("Cordon or Uncordon…", "u", kind == "nodes"),
+        ("Drain in a Tab…", "D", kind == "nodes"),
         ("Edit YAML", "y", true),
         ("Delete…", "⌫", true),
     ];
@@ -109,13 +110,14 @@ pub fn act(sign: &str) -> Option<Act> {
     }
 }
 
-/// How a key goes into a pod.
+/// What a key has done by a `kubectl` in a terminal.
 pub fn inside(sign: &str) -> Option<Inside> {
     match sign {
         "e" => Some(Inside::Shell),
         "A" => Some(Inside::Attach),
         "t" => Some(Inside::Log),
         "E" => Some(Inside::Debug),
+        "D" => Some(Inside::Drain),
         _ => None,
     }
 }

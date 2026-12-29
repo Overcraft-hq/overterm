@@ -1,8 +1,11 @@
 //! Into a pod: what is asked before, and the words that the terminal gets.
 
 use gpui::{AppContext as _, TestAppContext};
+use overterm_kube::inside::Inside;
+use overterm_kube_detail::object::Place;
 use overterm_kube_fake::Reply;
 use overterm_kube_gitops::binding::Binding;
+use overterm_kube_rows::kind::Kind;
 use overterm_layout::SavedPin;
 use overterm_window::{Confirmation, WordIs};
 use serde_json::{Value, json};
@@ -347,6 +350,47 @@ fn on_production_a_debug_container_wants_the_pods_name(cx: &mut TestAppContext) 
     assert!(stage.host.typed.borrow().is_empty());
     stage.types("E");
     assert_eq!(stage.says(), overterm_kube::change::READ_ONLY);
+}
+
+impl Stage {
+    fn drains(&mut self, name: &'static str) -> Confirmation {
+        self.until("it is shown", |it| it.update(|it, _, _| it.changing.is_none()));
+        self.update(|it, window, cx| {
+            let node = Place::new(Kind::new("", "v1", "nodes", false), "Node", None, name);
+            it.enter_these(Inside::Drain, vec![node], window, cx);
+        });
+        self.until("it asks", |it| it.question_of().is_some());
+        self.question_of().unwrap()
+    }
+}
+
+#[gpui::test]
+fn a_node_is_drained_in_a_terminal(cx: &mut TestAppContext) {
+    for (context, class) in [("fake-dev", None), ("fake-prod", Some("one"))] {
+        let mut stage = Stage::on_pod(context, options(), &["web"], cx);
+        let node = json!({ "kind": "Node", "metadata": { "name": "one", "uid": "n-1" } });
+        stage.fake.says("/api/v1/nodes/one", Some(Reply::json(200, node.to_string())));
+        let asks = stage.drains("one");
+        assert_eq!((&*asks.title, &*asks.button), ("Drain node one?", "Drain in a Tab"));
+        assert_eq!(asks.typed.as_deref(), class, "production wants its name");
+        assert!(asks.scope.unwrap().ends_with("cluster-wide"));
+        let line = format!("drain one --ignore-daemonsets --context {context}");
+        assert!(asks.lines[1].ends_with(&format!("kubectl {line}")), "{}", asks.lines[1]);
+        assert!(stage.host.typed.borrow().is_empty());
+        if class.is_some() {
+            stage.types("one");
+        }
+        // Return alone says no.
+        stage.press("say yes");
+        assert_eq!(stage.enters(1), (context.to_owned(), line));
+        let sent = stage.fake.requests();
+        let bodies = sent.iter().filter(|it| it.method != "GET");
+        let bodies: Vec<_> = bodies.map(|it| String::from_utf8_lossy(&it.body)).collect();
+        assert!(bodies.iter().any(|it| it.contains("\"nodes\"") && it.contains("\"patch\"")));
+        // Of whichever pods are on it.
+        let evicts = bodies.iter().find(|it| it.contains("\"eviction\"")).unwrap();
+        assert!(!evicts.contains("namespace") && evicts.contains("\"name\":\"\""), "{evicts}");
+    }
 }
 
 #[gpui::test]

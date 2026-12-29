@@ -23,6 +23,7 @@ use crate::panel::Typed;
 use crate::picker::Picker;
 
 const NO_POD: &str = "Only a pod has a terminal of its own: open one of its pods.";
+const NO_NODE: &str = "Only a node is drained: choose one under Nodes.";
 const NO_DEBUG: &str = "This cluster's pods take no debug container.";
 const NO_IMAGE: &str = "That names no image: name[:tag][@digest].";
 const MOVED: &str = "Nothing was opened: the page went elsewhere while it was checked.";
@@ -260,6 +261,10 @@ impl Page {
         let looks = self.looks.as_ref()?;
         match places {
             [] => return Some("Nothing is selected.".into()),
+            [one] if inside == Inside::Drain => match one.is("", "nodes") {
+                true => {}
+                false => return Some(NO_NODE.into()),
+            },
             [one] if one.is_pod() => {}
             [_] => return Some(NO_POD.into()),
             _ => return Some(ONE.into()),
@@ -275,7 +280,7 @@ impl Page {
         ways.refused_inside(&looks.context, inside, &places[0])
     }
 
-    /// `e`, `A`, `t` and `E`: into the open pod, or the one that is selected.
+    /// `e`, `A`, `t` and `E`: into the open pod, or the one that is selected; `D`: of a node.
     pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
         match self.target() {
             Ok(places) => self.enter_these(inside, places, window, cx),
@@ -301,7 +306,7 @@ impl Page {
         let ways = self.clusters.read(cx).ways().cloned();
         let (Some(looks), Some(ways)) = (&self.looks, ways) else { return self.say(OFF, cx) };
         let asks = cx.background_executor().spawn(ways.enters(&looks.context, inside, &place));
-        self.say(format!("Checking… pod {}", place.name), cx);
+        self.say(format!("Checking… {}", spoken(&place)), cx);
         self.changing = Some(cx.spawn_in(window, async move |this, cx| {
             let entry = asks.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -561,6 +566,23 @@ impl Prompt {
 fn question_of_change(entry: &Entry, container: Option<&str>) -> Confirmation {
     let Entry { context, place, image, note, .. } = entry;
     let words: Vec<_> = entry.words(container).iter().map(|it| quoted(it)).collect();
+    let ends =
+        format!("Runs in a new tab pinned to {}: kubectl {}", context.title(), words.join(" "));
+    let at = place.namespace.as_ref().map_or("cluster-wide".into(), |it| format!("namespace {it}"));
+    let asks = |title: String, does: String, button: &'static str| Confirmation {
+        title: title.into(),
+        lines: [does, ends].into_iter().chain(note.clone()).map(Into::into).collect(),
+        typed: context.is_as_production().then(|| place.name.clone().into()),
+        button: button.into(),
+        is_destructive: entry.inside == Inside::Drain,
+        ..in_context(context, &at)
+    };
+    if entry.inside == Inside::Drain {
+        let does = "It is cordoned, then its pods are evicted — DaemonSets' stay — each only as \
+                    its PodDisruptionBudgets allow: the tab shows what is evicted and what blocks \
+                    it. Uncordon it after.";
+        return asks(format!("Drain {}?", spoken(place)), does.into(), "Drain in a Tab");
+    }
     let sees = container.map(|it| format!(", seeing container {it}'s processes"));
     let does = format!(
         "An ephemeral container running {} joins the pod{}, and the tab attaches to it. It stays \
@@ -568,19 +590,7 @@ fn question_of_change(entry: &Entry, container: Option<&str>) -> Confirmation {
         image.as_deref().unwrap_or_default(),
         sees.unwrap_or_default()
     );
-    let mut lines = vec![
-        does,
-        format!("Runs in a new tab pinned to {}: kubectl {}", context.title(), words.join(" ")),
-    ];
-    lines.extend(note.clone());
-    let at = place.namespace.as_ref().map_or("cluster-wide".into(), |it| format!("namespace {it}"));
-    Confirmation {
-        title: format!("Add a debug container to {}?", spoken(place)).into(),
-        lines: lines.into_iter().map(Into::into).collect(),
-        typed: context.is_as_production().then(|| place.name.clone().into()),
-        button: "Debug in a Tab".into(),
-        ..in_context(context, &at)
-    }
+    asks(format!("Add a debug container to {}?", spoken(place)), does, "Debug in a Tab")
 }
 
 fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
@@ -600,7 +610,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             ("Attach to a production pod?", "attach to", format!("Attach in {title}"))
         }
-        Inside::Log | Inside::Debug => (
+        Inside::Log | Inside::Debug | Inside::Drain => (
             "Follow a production pod's log in a tab?",
             "follow the log of",
             format!("Follow in {title}"),
@@ -613,7 +623,7 @@ fn question(entry: &Entry, container: Option<&str>) -> Confirmation {
         Inside::Attach => {
             "What you type goes to the container's own program, and an interrupt may end it."
         }
-        Inside::Log | Inside::Debug => {
+        Inside::Log | Inside::Debug | Inside::Drain => {
             "It only reads. Once it ends, or is interrupted, the tab is a plain shell there."
         }
     };

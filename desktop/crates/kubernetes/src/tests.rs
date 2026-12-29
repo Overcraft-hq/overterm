@@ -633,11 +633,10 @@ fn a_name_is_typed_where_they_may_not_be_listed(cx: &mut TestAppContext) {
 fn what_would_change_something_says_why_it_doesnt(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     stage.keys("down");
-    for sign in ["D", "d"] {
-        stage.types(sign);
-        let why = crate::keys::find(sign).unwrap().why.unwrap();
-        assert_eq!(stage.says(), why, "{sign}");
-    }
+    stage.types("d");
+    assert_eq!(stage.says(), crate::keys::find("d").unwrap().why.unwrap());
+    stage.types("D");
+    assert!(stage.says().starts_with("Only a node is drained"));
     stage.types("k");
     assert_eq!(stage.says(), "Copied as kubectl.");
     let line = stage.update(|it, _, _| it.as_kubectl()).unwrap();

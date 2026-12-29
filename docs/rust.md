@@ -4199,6 +4199,12 @@ cluster, kind and namespaces it looks at.
     asked for `patch pods/ephemeralcontainers` and `create pods/attach`. The image is typed
     before the question; the context's `debugImage`, else `kubernetes.debugImage`, stands there
     to begin with, and what names no image goes no further.
+  - `D` drains a node the same way (`kubectl drain … --ignore-daemonsets`): the tab shows what
+    is evicted and what a PodDisruptionBudget blocks, and ⌃C ends it. It is asked everywhere
+    and each time, on production with the node's name typed, after reviews of `patch nodes` and
+    of `create pods/eviction` in the whole cluster. No flag that forces anything is given
+    (`--force`, `--delete-emptydir-data`): `kubectl` says so where it needs one, and the person
+    may type it there.
   - No agent has a tool for it. On Windows it can't be reached, since the page lists no pods
     there; `kubectl exec` needs no socket and the line is quoted for PowerShell too.
 - **A port of a cluster is brought here by a `kubectl port-forward` of the app's own**

@@ -1,4 +1,4 @@
-//! Whether a person may go into a pod, asked before they do.
+//! Whether a person may go into a pod, or drain a node, asked before they do.
 
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::ask::Ask;
@@ -21,7 +21,8 @@ impl Ways {
         inside: Inside,
         place: &Place,
     ) -> Option<String> {
-        inside.accesses().iter().find_map(|it| self.refused_access(context, it, place))
+        let all = inside.accesses(place);
+        all.iter().find_map(|(access, of)| self.refused_access(context, access, of))
     }
 
     /// Everything before the question: whether it may be done, by the settings and by the
@@ -40,10 +41,10 @@ impl Ways {
             }
             ways.still(&context, since)?;
             let mut note = None;
-            for access in inside.accesses() {
-                let at = std::slice::from_ref(&place);
+            for (access, of) in inside.accesses(&place) {
+                let at = std::slice::from_ref(&of);
                 match ways.reviews(&context, &access, at).await.pop() {
-                    Some(May::No(why)) => return Err(access.refused(&place, why.as_deref())),
+                    Some(May::No(why)) => return Err(access.refused(&of, why.as_deref())),
                     may => note = note.or(may.and_then(|it| it.note(&access))),
                 }
             }
@@ -53,6 +54,7 @@ impl Ways {
             let answer = answer
                 .map_err(|why| format!("Couldn't read {name}: {}", why.said(&context.name)))?;
             let containers = match answer.code {
+                200..300 if inside == Inside::Drain => Vec::new(),
                 200..300 => {
                     let pod = serde_json::from_slice(&answer.body);
                     enterable(&pod.map_err(|_| format!("{name} can't be read."))?, inside)

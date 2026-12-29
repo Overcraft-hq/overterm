@@ -4,10 +4,13 @@
 //!
 //! These change no object, so a context that is read-only has them; `shells: false` in its
 //! settings takes the first two away. A debug container is another thing: it is put into the
-//! pod and stays there, so it needs both, and a person's yes each time.
+//! pod and stays there, so it needs both, and a person's yes each time. So does a node that is
+//! drained, which is here for it is done by a `kubectl` in a terminal too: who drains a node
+//! wants to see what blocks it, and to end it.
 
 use overterm_kube_detail::log::{Role, containers, default_container};
 use overterm_kube_detail::object::Place;
+use overterm_kube_rows::kind::Kind;
 use serde_json::Value;
 
 use crate::Context;
@@ -25,6 +28,8 @@ pub enum Inside {
     Log,
     /// A container that is put in beside the others, to look at one of them from there.
     Debug,
+    /// A node is cordoned, and its pods are evicted.
+    Drain,
 }
 
 /// So many lines of a log are there at once.
@@ -51,29 +56,37 @@ impl Inside {
         if self.writes() && !context.is_writable() {
             return Some(READ_ONLY);
         }
-        (self != Self::Log && context.settings.shells == Some(false)).then_some(NO_SHELLS)
+        let is_shell = !matches!(self, Self::Log | Self::Drain);
+        (is_shell && context.settings.shells == Some(false)).then_some(NO_SHELLS)
     }
 
     /// Whether the cluster is another after it: then it is asked about each time.
     pub fn writes(self) -> bool {
-        self == Self::Debug
+        matches!(self, Self::Debug | Self::Drain)
     }
 
-    /// All that the cluster has to allow for it.
-    pub(crate) fn accesses(self) -> Vec<Access> {
+    /// All that the cluster has to allow for it, each with what it is asked of: whose pods
+    /// are on a node isn't known before.
+    pub(crate) fn accesses(self, place: &Place) -> Vec<(Access, Place)> {
         let all: &[_] = match self {
             Self::Shell => &[("create", "exec")],
             Self::Attach => &[("create", "attach")],
             Self::Log => &[("get", "log")],
             Self::Debug => &[("patch", "ephemeralcontainers"), ("create", "attach")],
+            Self::Drain => &[("create", "eviction")],
         };
-        let of = |&(verb, subresource): &(&'static str, &'static str)| Access {
+        let any = Place::new(Kind::pods(), "Pod", None, "");
+        let of = |verb, resource: &str, subresource| Access {
             verb,
             group: String::new(),
-            resource: "pods".into(),
-            subresource: Some(subresource),
+            resource: resource.into(),
+            subresource,
         };
-        all.iter().map(of).collect()
+        let is_drain = self == Self::Drain;
+        let node = is_drain.then(|| (of("patch", "nodes", None), place.clone()));
+        let on = if is_drain { &any } else { place };
+        let pods = all.iter().map(|it| (of(it.0, "pods", Some(it.1)), on.clone()));
+        node.into_iter().chain(pods).collect()
     }
 }
 
@@ -86,6 +99,7 @@ impl Entry {
             Inside::Attach => vec!["attach", "-it"],
             Inside::Log => vec!["logs", "-f", TAIL],
             Inside::Debug => vec!["debug", "-it"],
+            Inside::Drain => vec!["drain"],
         };
         let mut words: Vec<String> = words.into_iter().map(ToOwned::to_owned).collect();
         words.push(self.place.name.clone());
@@ -94,6 +108,9 @@ impl Entry {
             words.extend(container.map(|it| format!("--target={it}")));
         } else {
             words.extend(container.into_iter().flat_map(|it| ["-c".into(), it.to_owned()]));
+        }
+        if self.inside == Inside::Drain {
+            words.push("--ignore-daemonsets".into());
         }
         words.extend(["--context".into(), self.context.name.clone()]);
         words.extend(self.place.namespace.iter().flat_map(|it| ["-n".into(), it.clone()]));
@@ -167,7 +184,6 @@ pub(crate) fn enterable(pod: &Value, inside: Inside) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use overterm_kube_rows::kind::Kind;
     use serde_json::json;
 
     use super::*;
@@ -202,6 +218,9 @@ mod tests {
         let words = entry(Inside::Debug, "dev").words(Some("web")).join(" ");
         let wanted = "debug -it cart-0 --image=busybox:1.36 --target=web --context dev -n shop";
         assert_eq!(words, wanted);
+        let place = Place::new(Kind::new("", "v1", "nodes", false), "Node", None, "one");
+        let words = Entry { place, ..entry(Inside::Drain, "dev") }.words(None).join(" ");
+        assert_eq!(words, "drain one --ignore-daemonsets --context dev");
     }
 
     #[test]
@@ -211,8 +230,10 @@ mod tests {
         context.settings.shells = Some(false);
         assert_eq!(Inside::Debug.refused(&context), Some(NO_SHELLS));
         assert_eq!(Inside::Log.refused(&context), None);
+        assert_eq!(Inside::Drain.refused(&context), None);
         context.settings.writable = Some(false);
         assert_eq!(Inside::Debug.refused(&context), Some(READ_ONLY));
+        assert_eq!(Inside::Drain.refused(&context), Some(READ_ONLY));
         context.settings.shells = None;
         assert_eq!(Inside::Shell.refused(&context), None);
     }

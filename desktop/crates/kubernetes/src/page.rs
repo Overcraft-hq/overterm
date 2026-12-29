@@ -1551,7 +1551,7 @@ impl Page {
             "s" => self.wants(Wish::Trigger, window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
-            "e" | "A" | "t" | "E" => {
+            "e" | "A" | "t" | "E" | "D" => {
                 if let Some(inside) = keys::inside(sign) {
                     self.enter_chosen(inside, window, cx);
                 }
