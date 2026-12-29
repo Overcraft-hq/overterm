@@ -21,9 +21,11 @@ overterm-database-kafka = { path = "../../../core/crates/database-kafka" }
 overterm-database-mongo = { path = "../../../core/crates/database-mongo" }
 overterm-database-redis = { path = "../../../core/crates/database-redis" }
 overterm-editor = { path = "../editor" }
+overterm-e2e = { path = "../e2e" }
 overterm-field = { path = "../field" }
 overterm-log-pane = { path = "../logs" }
 overterm-logs = { path = "../../../core/crates/logs" }
+overterm-masking = { path = "../../../core/crates/masking" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
