@@ -33,6 +33,7 @@ mod leading;
 mod list;
 mod manifest;
 mod mending;
+mod namespaces;
 mod numbers;
 mod over;
 mod page;

@@ -41,26 +41,48 @@ pub fn compare(old: Option<&Revision>, new: &Revision) -> Vec<Line> {
 
 /// What names one copy of an object, and is another wherever it is.
 const OWN: [&str; 5] = ["uid", "creationTimestamp", "generation", "selfLink", "namespace"];
+/// How often a Deployment was rolled out where it is.
+const REVISION: &str = "deployment.kubernetes.io/revision";
+/// A Service's, each cluster's own.
+const GIVEN: [&str; 3] = ["clusterIP", "clusterIPs", "healthCheckNodePort"];
 
 /// The same object at two places, without what differs wherever one is: its state, and
 /// what names the copy. None where they are the same.
 pub fn elsewhere(here: &Object, there: &Object) -> Vec<Line> {
-    let meant = |it: &Object| {
-        let mut it = it.json().clone();
-        if let Some(whole) = it.as_object_mut() {
-            whole.remove("status");
+    values(&meant(here), &meant(there))
+}
+
+/// What somebody meant one to be: all of it but its state and what its cluster gave it.
+pub(crate) fn meant(it: &Object) -> Value {
+    let mut it = it.json().clone();
+    if let Some(whole) = it.as_object_mut() {
+        whole.remove("status");
+    }
+    if let Some(metadata) = it.get_mut("metadata").and_then(Value::as_object_mut) {
+        metadata.retain(|key, _| key != "resourceVersion" && !OWN.contains(&&**key));
+        if let Some(Value::Array(owners)) = metadata.get_mut("ownerReferences") {
+            owners.iter_mut().filter_map(Value::as_object_mut).for_each(|it| {
+                it.remove("uid");
+            });
         }
-        if let Some(metadata) = it["metadata"].as_object_mut() {
-            metadata.retain(|key, _| key != "resourceVersion" && !OWN.contains(&&**key));
-            if let Some(Value::Array(owners)) = metadata.get_mut("ownerReferences") {
-                owners.iter_mut().filter_map(Value::as_object_mut).for_each(|it| {
-                    it.remove("uid");
-                });
+        if let Some(Value::Object(notes)) = metadata.get_mut("annotations") {
+            notes.remove(REVISION);
+            if notes.is_empty() {
+                metadata.remove("annotations");
             }
         }
-        it
-    };
-    values(&meant(here), &meant(there))
+    }
+    if it["kind"] == "Service"
+        && let Some(spec) = it.get_mut("spec").and_then(Value::as_object_mut)
+    {
+        spec.retain(|key, _| !GIVEN.contains(&&**key));
+        if let Some(Value::Array(ports)) = spec.get_mut("ports") {
+            ports.iter_mut().filter_map(Value::as_object_mut).for_each(|it| {
+                it.remove("nodePort");
+            });
+        }
+    }
+    it
 }
 
 /// Two values as they are written, line by line.

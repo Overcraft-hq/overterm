@@ -4268,6 +4268,10 @@ cluster, kind and namespaces it looks at.
   on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
   saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
   mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.
+- **`C` on a namespace compares all of it** with another one, beside it or in another context:
+  one page of seven lists a side, workloads, Services and autoscalers kept as a number each,
+  ConfigMaps and Secrets by their rows alone (a name, how many keys), so no value is read. Where
+  either side is production it is asked first. ↩ sets one of them side by side.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

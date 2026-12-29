@@ -76,3 +76,104 @@ fn the_same_object_in_another_namespace_and_context(cx: &mut TestAppContext) {
     let said = of(&mut stage).unwrap().1.unwrap_err();
     assert_eq!(said, "fake-dev/nowhere has no deployment/cart.");
 }
+
+/// A list of rows as a server gives them.
+fn rows(columns: &[&str], rows: &[&[&str]]) -> Reply {
+    let columns = columns.iter().map(|it| json!({ "name": it, "type": "string", "priority": 0 }));
+    let columns: Vec<_> = columns.collect();
+    let rows: Vec<_> = rows.iter().map(|it| json!({ "cells": it, "object": null })).collect();
+    let table = json!({ "kind": "Table", "apiVersion": "meta.k8s.io/v1", "metadata": {},
+        "columnDefinitions": columns, "rows": rows });
+    Reply::json(200, table.to_string())
+}
+
+#[gpui::test]
+fn all_of_a_namespace_against_another_one(cx: &mut TestAppContext) {
+    let mut stage = Stage::shown(cx);
+    carts(&stage.fake);
+    let of = |name: &str, image: &str| json!({ "metadata": { "name": name }, "spec": { "template": { "image": image } } });
+    for (namespace, items) in [
+        ("shop", json!([of("cart", "a:1"), of("web", "w:1"), of("mine", "m")])),
+        ("payments", json!([of("cart", "a:2"), of("web", "w:1")])),
+    ] {
+        let list = json!({ "metadata": {}, "items": items }).to_string();
+        let path = format!("/apis/apps/v1/namespaces/{namespace}/deployments?limit");
+        stage.fake.says(&path, Some(Reply::json(200, list)));
+        for kind in ["secrets", "configmaps"] {
+            let path = format!("/api/v1/namespaces/{namespace}/{kind}?limit");
+            let keys = if namespace == "shop" { "2" } else { "3" };
+            let all = rows(&["Name", "Data"], &[&["db", keys], &["tls", "1"]]);
+            stage.fake.says(&path, Some(all));
+        }
+    }
+    let path = "/apis/apps/v1/namespaces/payments/daemonsets";
+    stage.fake.says(path, Some(Reply::json(403, "{}")));
+    let of = |it: &mut Stage| {
+        it.update(|it, _, _| {
+            let Some(Over::Namespaces(it)) = &it.over else { return None };
+            let row = |(at, item): (usize, &overterm_kube_detail::namespaces::Item)| {
+                let kind = it.parts[at].compares.title;
+                format!("{kind} {} {}", item.name, item.stands.said())
+            };
+            let rows: Vec<_> = it.shown().into_iter().map(row).collect();
+            (!it.is_reading).then(|| (it.title(), rows))
+        })
+    };
+    stage.update(|it, _, cx| it.show_kind("namespaces", cx));
+    stage.until("its namespaces", |it| it.names().contains(&"shop".to_owned()));
+    let at = stage.names().iter().position(|it| it == "shop").unwrap();
+    (0..=at).for_each(|_| stage.keys("down"));
+    stage.types("C");
+    stage.types("payments");
+    stage.keys("enter");
+    stage.until("both were read", |it| of(it).is_some());
+    let (title, lines) = of(&mut stage).unwrap();
+    assert_eq!(title, "fake-dev/shop ↔ fake-dev/payments");
+    let wanted = [
+        "Deployments cart differs",
+        "Deployments mine only here",
+        "ConfigMaps db differs",
+        "Secrets db differs",
+    ];
+    assert_eq!(lines, wanted);
+    let notes = stage.update(|it, _, _| {
+        let Some(Over::Namespaces(it)) = &it.over else { return Vec::new() };
+        it.parts.iter().flat_map(|it| it.notes.clone()).collect::<Vec<_>>()
+    });
+    assert!(notes.iter().any(|it| it.starts_with("fake-dev/payments: ")), "{notes:?}");
+    // Neither was asked for by itself, nor with anything of what it holds.
+    let asked = stage.fake.asked();
+    let held = asked.iter().filter(|it| it.contains("/secrets") || it.contains("/configmaps"));
+    assert!(held.clone().count() == 4 && held.clone().all(|it| it.contains("includeObject=None")));
+
+    stage.keys("s");
+    assert_eq!(of(&mut stage).unwrap().1.len(), 7);
+    stage.keys("s");
+    // One of them line by line, and back.
+    stage.keys("enter");
+    stage.until("line by line", |it| it.update(|it, _, _| compared(it)).is_some());
+    let (title, _) = stage.update(|it, _, _| compared(it)).unwrap();
+    assert_eq!(title, "deployment/cart: shop ↔ payments");
+    stage.keys("x");
+    assert_eq!(of(&mut stage).unwrap().1, wanted);
+    for _ in 0..3 {
+        stage.keys("down");
+    }
+    stage.keys("enter");
+    assert!(of(&mut stage).is_some(), "a Secret isn't opened");
+    stage.keys("escape");
+    assert!(stage.update(|it, _, _| it.over.is_none()));
+
+    // Production is asked about first.
+    stage.types("C");
+    stage.types("prod");
+    stage.keys("enter");
+    let question = stage.question_of().unwrap();
+    assert_eq!(question.scope.as_deref(), Some("fake-prod/shop"));
+    let before = stage.fake.asked().len();
+    assert!(stage.update(|it, _, _| it.over.is_none()));
+    stage.keys("enter");
+    stage.until("they were read", |it| of(it).is_some());
+    assert!(stage.fake.asked().len() > before);
+    assert_eq!(of(&mut stage).unwrap().1, [""; 0], "the made-up server is that of both");
+}

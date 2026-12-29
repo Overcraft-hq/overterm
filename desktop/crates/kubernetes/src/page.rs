@@ -88,6 +88,7 @@ pub enum Over {
     Keys,
     Quick(crate::quick::Card),
     Compared(crate::compare::Compared),
+    Namespaces(Box<crate::namespaces::Compared>),
     Access(Box<crate::access::Access>),
     Setting(Box<crate::setting::Setting>),
     /// Those of several that weren't changed, and why.
@@ -1339,7 +1340,9 @@ impl Page {
         match choice {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
-            Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
+            Choice::Elsewhere { context, namespace } => {
+                self.compare(context, namespace, window, cx)
+            }
             Choice::Here(what, it) => self.container_here(what, *it, window, cx),
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);
@@ -1613,10 +1616,16 @@ impl Page {
         cx: &mut Cx<Self>,
     ) {
         let key = &event.keystroke;
-        let is_done = match &self.over {
+        let is_done = match &mut self.over {
             None => false,
-            Some(Over::Keys | Over::Compared(_)) => {
+            Some(Over::Keys) => {
                 self.over = None;
+                cx.notify();
+                true
+            }
+            Some(Over::Namespaces(_)) => self.namespaces_key(&key.key, cx),
+            Some(Over::Compared(it)) => {
+                self.over = it.under.take().map(|it| *it);
                 cx.notify();
                 true
             }

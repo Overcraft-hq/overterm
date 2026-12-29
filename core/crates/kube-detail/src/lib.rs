@@ -26,6 +26,7 @@ pub mod health;
 pub mod helm;
 pub mod history;
 pub mod log;
+pub mod namespaces;
 pub mod object;
 pub mod outside;
 pub mod overview;

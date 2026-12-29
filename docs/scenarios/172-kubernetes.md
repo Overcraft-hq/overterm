@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 138 · there otherwise 22 · missing 45 · not yet 8 · left out 3 · dropped 10
+Lines: there 140 · there otherwise 22 · missing 44 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -167,7 +167,8 @@ opens a terminal is tried there only up to the line that it runs.
 | `kubernetesVersionMap` | 11 | missing | which version runs in each context | Compare with… sets two beside each other |
 | `kubernetesCompare` | 18 | there | the same object in another context or namespace, without what differs wherever one is, masked | `compare::the_same_object_in_another_namespace_and_context`, `kube-detail src/history/tests.rs::the_same_object_elsewhere_differs_in_what_is_meant_only`, `kubernetes src/picker.rs::an_object_is_compared_with_one_that_isnt_itself` |
 |  |  | left out | two Secrets by their keys and hashes | no value of a Secret is read here |
-| `kubernetesNamespaceCompare` | 14 | missing | all of two namespaces compared | one object at a time |
+| `kubernetesNamespaceCompare` | 14 | there | all of two namespaces compared: what differs, what only one has, one of them line by line; asked first on production | `compare::all_of_a_namespace_against_another_one`, `kube-detail src/namespaces.rs::what_each_cluster_gave_its_copy_is_no_difference` |
+|  |  | there | ConfigMaps and Secrets by name and number of keys, neither read | `kube-detail src/namespaces.rs::a_secret_is_a_name_and_a_number_of_keys` |
 | `kubernetesCopyAndExport` | 11 | there | `k`, and the list as a file | `kubernetes src/kubectl.rs::a_line_goes_where_the_page_looks`, `switcher::a_list_is_exported_only_where_one_is`, `kube-rows tests/showing.rs::a_list_is_written_as_it_is_shown` |
 |  |  | missing | Copy Rows as TSV or CSV; the page's rows and commands in ⌘K | names and `kubectl`'s lines can be copied; ⌃⌘J finds the rows |
 | `kubernetesNewTaskPinned` | 11 | missing | New Task with a context | a preset's context is kept and said not to be used: `overterm-tasks tests/setup.rs` |
