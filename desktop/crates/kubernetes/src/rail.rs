@@ -801,7 +801,7 @@ impl Rail {
     fn asks_of(&self, name: &view::Name) -> Option<To> {
         match self.leads_to(name)? {
             To::Object(kind, link) => Some(To::Why(kind, link)),
-            To::Deploys(goes) => Some(To::WhyDeploys(goes)),
+            To::Deploys(goes) => Some(To::WhyDeploys(goes, Vec::new())),
             _ => None,
         }
     }
@@ -837,8 +837,10 @@ impl Rail {
                 self.open(Some(to), window, cx);
             }
             "a" => {
-                let Some(to) = self.keyed.as_ref().and_then(|it| self.asks_of(it)) else { return };
-                self.open(Some(to), window, cx);
+                let Some(name) = self.keyed.clone().filter(|it| self.asks_of(it).is_some()) else {
+                    return;
+                };
+                self.ask_agent(&name, window, cx);
             }
             _ => return,
         }

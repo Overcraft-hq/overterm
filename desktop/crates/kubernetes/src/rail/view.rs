@@ -42,6 +42,17 @@ fn of_warning(it: &Warning) -> Name {
     Name::Warning(format!("{} {}", it.reason, it.object))
 }
 
+/// A menu's line does it to the panel, while there is one.
+fn listens(
+    does: impl Fn(&mut Rail, &mut Window, &mut Cx<Rail>) + 'static,
+    cx: &Cx<Rail>,
+) -> impl Fn(&mut Window, &mut gpui::App) + 'static {
+    let this = cx.weak_entity();
+    move |window, cx| {
+        let _ = this.update(cx, |it, cx| does(it, window, cx));
+    }
+}
+
 impl Rail {
     /// The keyboard is on the line of that name.
     #[cfg(test)]
@@ -159,17 +170,20 @@ impl Rail {
         window: &mut Window,
         cx: &mut Cx<Self>,
     ) {
-        let entry = |words: &'static str, key: &'static str, to: Option<To>| {
-            let this = cx.weak_entity();
-            let item = MenuItem::new(words, move |window, cx| {
-                let to = to.clone();
-                let _ = this.update(cx, |it, cx| it.open(to, window, cx));
-            });
-            Entry::from(item.detail(Some(key.into())))
+        let why = self.asks_of(name).map(|_| {
+            let name = name.clone();
+            let does = move |it: &mut Self, window: &mut Window, cx: &mut Cx<Self>| {
+                it.ask_agent(&name, window, cx);
+            };
+            MenuItem::new("Ask an Agent Why…", listens(does, cx)).detail(Some("a".into()))
+        });
+        let to = self.leads_to(name);
+        let opens = move |it: &mut Self, window: &mut Window, cx: &mut Cx<Self>| {
+            it.open(to.clone(), window, cx);
         };
-        let why = self.asks_of(name).map(|to| entry("Ask an Agent Why…", "a", Some(to)));
-        let open = entry("Open on the Kubernetes Page", "↩", self.leads_to(name));
-        let entries: Vec<_> = std::iter::once(open).chain(why).collect();
+        let open = MenuItem::new("Open on the Kubernetes Page", listens(opens, cx));
+        let open = open.detail(Some("↩".into()));
+        let entries: Vec<_> = std::iter::once(open).chain(why).map(Entry::from).collect();
         let workspace = self.workspace.clone();
         window.defer(cx, move |window, cx| {
             let _ = workspace.update(cx, |it, cx| it.open_menu(entries, at, window, cx));

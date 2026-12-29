@@ -435,6 +435,18 @@ fn whether_this_branch_has_got_there_is_asked_of_git_alone(cx: &mut TestAppConte
         "{said:?}"
     );
     assert_eq!(said.last().unwrap(), "as of the last fetch");
+    // An agent that is asked why hears it, and which commits lie between.
+    stage.asks_on("Kustomization flux-system/shop");
+    stage.until("it is asked", |it| it.has_told());
+    let told = stage.told();
+    let part = |name: &str| {
+        let part = told.parts.iter().find(|it| it.title == name);
+        part.unwrap_or_else(|| panic!("no {name}")).text.clone()
+    };
+    assert!(part("Checkout").contains("this branch is 1 commit ahead"), "{}", part("Checkout"));
+    let commits = part("Commits");
+    assert!(commits.starts_with(&format!("From {short}, which is applied, to {tried}")));
+    assert_eq!(commits.lines().skip(1).collect::<Vec<_>>(), [format!("{tried} more")]);
     // While nothing that git reads is another, it isn't asked again.
     let answered = stage.rail(|it| it.reaches.answered);
     for _ in 0..20 {

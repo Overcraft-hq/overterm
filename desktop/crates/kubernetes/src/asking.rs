@@ -71,27 +71,40 @@ impl Page {
         }
     }
 
+    /// Of the object that is open, with what somebody else knows of it.
+    pub fn ask_with(&mut self, besides: Vec<overterm_kube_gitops::brief::Part>, cx: &mut Cx<Self>) {
+        if let Some(place) = self.opened_detail().map(|it| it.place.clone()) {
+            self.read_for_telling(place, false, besides, cx);
+        }
+    }
+
     /// What an agent would be told of it is put into today's note, once the person said so.
     pub fn ask_for_snapshot(&mut self, place: Place, cx: &mut Cx<Self>) {
         let may = self.window.upgrade().is_some_and(|it| it.read(cx).may_keep_text(cx));
         if !may {
             return self.say(NO_NOTES, cx);
         }
-        self.read_for_telling(place, true, cx);
+        self.read_for_telling(place, true, Vec::new(), cx);
     }
 
     fn ask_about(&mut self, place: Place, cx: &mut Cx<Self>) {
-        self.read_for_telling(place, false, cx);
+        self.read_for_telling(place, false, Vec::new(), cx);
     }
 
     /// It is read where the person sees it.
-    fn read_for_telling(&mut self, place: Place, is_kept: bool, cx: &mut Cx<Self>) {
+    fn read_for_telling(
+        &mut self,
+        place: Place,
+        is_kept: bool,
+        besides: Vec<overterm_kube_gitops::brief::Part>,
+        cx: &mut Cx<Self>,
+    ) {
         if self.opened_detail().is_none_or(|it| it.place != place) {
             self.open_place(place, From::List, cx);
         }
         let Some(opened) = self.opened_detail() else { return };
         opened.kept.with(|it, _| it.ask());
-        self.told_is_kept = is_kept;
+        (self.told_is_kept, self.told_besides) = (is_kept, besides);
         self.say(if is_kept { "Reading it for the note…" } else { "Reading it for an agent…" }, cx);
         self.tell_agent(cx);
     }
@@ -105,6 +118,7 @@ impl Page {
         self.says = None;
         match told {
             Ok(mut told) => {
+                told.parts.append(&mut self.told_besides);
                 if let Some(line) = self.detail_as_kubectl() {
                     told.text += &format!("\nRead more of it with: {line}");
                 }

@@ -226,6 +226,8 @@ pub struct Page {
     pub snippets: Entity<overterm_snippets_view::Kept>,
     /// What is read for an agent goes into a note instead.
     pub told_is_kept: bool,
+    /// What the checkout says of it.
+    pub told_besides: Vec<overterm_kube_gitops::brief::Part>,
     /// One kind of all pinned contexts, while that shows.
     pub everywhere: Option<Everywhere>,
     /// What the last key came to, until the next.
@@ -335,6 +337,7 @@ impl Page {
             volumes: Volumes::default(),
             snippets,
             told_is_kept: false,
+            told_besides: Vec::new(),
             everywhere: None,
             listing: Listing::new(Vec::new()),
             says: None,

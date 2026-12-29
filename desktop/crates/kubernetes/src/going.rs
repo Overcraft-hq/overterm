@@ -5,6 +5,7 @@ use gpui::{App, Context as Cx};
 use overterm_kube_detail::object::{Link, Place};
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_gitops::binding::{From as Points, Point};
+use overterm_kube_gitops::brief::Part;
 use overterm_kube_gitops::checkout::deploys::Goes;
 use overterm_kube_gitops::section::Of;
 use overterm_kube_rows::row::RowId;
@@ -41,7 +42,7 @@ pub enum To {
     /// One that deploys, in the GitOps section.
     Deploys(Goes),
     /// The same, and an agent is asked why it isn't well.
-    WhyDeploys(Goes),
+    WhyDeploys(Goes, Vec<Part>),
 }
 
 impl Page {
@@ -109,12 +110,13 @@ impl Page {
                     self.ask_about_shown(cx);
                 }
             }
-            To::Deploys(goes) => self.arrive_at(goes, false, cx),
-            To::WhyDeploys(goes) => self.arrive_at(goes, true, cx),
+            To::Deploys(goes) => self.arrive_at(goes, None, cx),
+            To::WhyDeploys(goes, besides) => self.arrive_at(goes, Some(besides), cx),
         }
     }
 
-    fn arrive_at(&mut self, goes: Goes, asks_why: bool, cx: &mut Cx<Self>) {
+    /// `asks_why`: an agent is asked, with this beside.
+    fn arrive_at(&mut self, goes: Goes, asks_why: Option<Vec<Part>>, cx: &mut Cx<Self>) {
         self.show_section(Section::GitOps, cx);
         self.leave_detail(cx);
         match goes {
@@ -122,15 +124,15 @@ impl Page {
                 if let Some(place) = self.place_of_gitops(&Of::Object(key)) {
                     self.open_place(place, From::Link, cx);
                 }
-                if asks_why && self.opened_detail().is_some() {
-                    self.ask_about_shown(cx);
+                if let Some(besides) = asks_why.filter(|_| self.opened_detail().is_some()) {
+                    self.ask_with(besides, cx);
                 }
             }
             Goes::App(key) => {
                 let Some(gitops) = self.gitops().cloned() else { return };
                 gitops.update(cx, |it, cx| {
                     it.open_app(key, cx);
-                    if asks_why {
+                    if asks_why.is_some() {
                         it.ask_app(cx);
                     }
                 });
