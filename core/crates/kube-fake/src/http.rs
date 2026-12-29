@@ -43,6 +43,9 @@ struct Shared {
 /// Makes an answer to a path, with all that is asked behind its `?`.
 type Makes = Arc<dyn Fn(&str) -> Reply + Send + Sync>;
 
+/// What a log that is followed says next, by how often it did before.
+type Tells = Arc<dyn Fn(usize) -> Vec<u8> + Send + Sync>;
+
 /// What a request that isn't a GET comes to: an answer, or none and the end of its connection.
 type Takes = Arc<dyn Fn(&Asked) -> Option<Reply> + Send + Sync>;
 
@@ -53,6 +56,7 @@ struct State {
     says: Vec<(String, Reply)>,
     makes: Vec<(String, Makes)>,
     takes: Vec<(String, String, Takes)>,
+    tells: Vec<(String, Duration, Tells)>,
     asked: Vec<Asked>,
     is_holding: bool,
     /// How often all connections were cut.
@@ -125,6 +129,17 @@ impl Fake {
     /// [said](Self::says) of.
     pub fn makes(&self, path: &str, makes: impl Fn(&str) -> Reply + Send + Sync + 'static) {
         self.shared.change(|state| state.makes.push((path.to_owned(), Arc::new(makes))));
+    }
+
+    /// Goes on with every log at a path that begins with `path` and is followed: `tells` says
+    /// what comes next, a time `every`.
+    pub fn tells(
+        &self,
+        path: &str,
+        every: Duration,
+        tells: impl Fn(usize) -> Vec<u8> + Send + Sync + 'static,
+    ) {
+        self.shared.change(|state| state.tells.push((path.to_owned(), every, Arc::new(tells))));
     }
 
     /// Takes every `method` that isn't GET at just this `path`, whatever is asked behind its
@@ -221,6 +236,33 @@ impl Shared {
             match came {
                 Came::Reply(reply) => write(stream, &reply)?,
                 Came::Watch(list, watch) => return self.watch(stream, &list, watch, cuts),
+                Came::Log(every, tells) => return self.log(stream, every, &*tells, cuts),
+            }
+        }
+        Ok(())
+    }
+
+    fn log(
+        &self,
+        stream: &mut TcpStream,
+        every: Duration,
+        tells: &(dyn Fn(usize) -> Vec<u8> + Send + Sync),
+        cuts: u64,
+    ) -> io::Result<()> {
+        stream.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n",
+        )?;
+        for many in 0.. {
+            let said = tells(many);
+            if !said.is_empty() {
+                write!(stream, "{:x}\r\n", said.len())?;
+                stream.write_all(&said)?;
+                stream.write_all(b"\r\n")?;
+            }
+            std::thread::sleep(every);
+            let state = self.lock();
+            if state.is_over || state.cuts != cuts || is_gone(stream) {
+                break;
             }
         }
         Ok(())
@@ -282,6 +324,7 @@ enum Came {
     Reply(Reply),
     /// Of the list at this path.
     Watch(String, Watch),
+    Log(Duration, Tells),
 }
 
 impl State {
@@ -295,6 +338,12 @@ impl State {
     fn answer(&self, asked: &Asked) -> Came {
         if asked.method != "GET" {
             return Came::Reply(Reply::json(405, refusal(405, "MethodNotAllowed")));
+        }
+        let mut tells = self.tells.iter().rev();
+        if asked.path.contains("follow=true")
+            && let Some(it) = tells.find(|it| asked.path.starts_with(&it.0))
+        {
+            return Came::Log(it.1, it.2.clone());
         }
         if let Some((_, reply)) =
             self.says.iter().rev().find(|(path, _)| asked.path.starts_with(path))

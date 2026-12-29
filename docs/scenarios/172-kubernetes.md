@@ -279,3 +279,47 @@ all three.
 | `detailRead` | 2 | there | an app's page is read | `kube-gitops tests/opened.rs::its_objects_are_read_and_then_what_is_under_them` |
 | `checkDetailReads` | 10 | there | what is read for it, once | `kube-gitops tests/opened.rs::its_objects_are_read_and_then_what_is_under_them`, `kube-gitops tests/opened.rs::each_workload_is_asked_for_its_own`, `kube-gitops tests/opened.rs::what_was_read_just_now_is_not_read_again` |
 | `type` | 1 | dropped | the Swift harness's own key-code guard | no such keys here |
+
+## Measured
+
+By `desktop/crates/kubernetes/src/tests/scale.rs`, in release, on an Apple silicon Mac, against
+the made-up server in the same process:
+`cargo test --release -p overterm-kubernetes scale -- --ignored --nocapture --test-threads=1`.
+It takes less than a minute; `OVERTERM_SCALE_SECONDS` watches a cluster that changes for longer
+than five seconds at a time.
+
+The two apps aren't measured in the same way. The Swift app's numbers are of the whole app: what
+its main thread computed, drawing with it. Those here are of the page without a window on a
+screen: how long a turn of the only thread took, with the layout and the work that the app does
+beside the main thread, and without the picture's way to the screen. So a small difference says
+nothing.
+
+| | Swift app, as written down | here |
+|---|---|---|
+| 10,000 pods, until the list is there | ~0.5 s | 0.1–0.2 s |
+| 150 changes a second, the list open: how busy | 14 % (53 % before it was mended) | 8 % |
+| — the longest that nothing else could be done | 90 ms (204 ms before that) | 12 ms |
+| — the same with a pod open beside it | | 7 %, 10 ms |
+| — the same with a filter | | 7 %, 13 ms |
+| nothing changes, the list open | | 1 % |
+| a page further in the list, one of twenty is slower than | ~15 ms | 3 ms |
+| sorted by another column | under 250 ms (5,000 pods) | 3 ms |
+| the Overview's health checks | ~0.5 s | 0.3 s, with the Overview |
+| 1,000 Applications, until GitOps is there | ~0.7 s | 0.3 s |
+| ten pods' logs in one, 50 lines a second each | | 9 % busy, 11 ms at the longest |
+
+Memory, the made-up server's objects with it:
+
+| | Swift app, as written down | here |
+|---|---|---|
+| 10,000 pods listed | ~310 MB | 80 MB, of which the list is about 15 |
+| — the Overview left open over 12,000 changes, all read anew 12 times | | 143 → 148 MB |
+| a log left open: 844,000 lines came, the last 5,000 are kept | | 31 → 32 MB |
+| 1,000 Applications, all read anew 40 times | | 72 MB from the first time to the last |
+
+The last one is with `MallocLargeCache=0`. Without it macOS keeps the pages of every answer that
+was let go, 6 MB each time, up to a few hundred megabytes: `vmmap` has them as `Malloc Large
+(empty)`, and it takes them back by itself.
+
+Nothing of it was slow enough to be changed. What isn't measured: a real cluster's delays, a
+picture on a screen, Windows and Linux.
