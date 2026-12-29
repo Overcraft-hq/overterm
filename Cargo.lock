@@ -5214,6 +5214,7 @@ dependencies = [
  "overterm-masking",
  "overterm-menu-bar",
  "overterm-notify",
+ "overterm-overgit",
  "overterm-palette-view",
  "overterm-platform",
  "overterm-preview",
@@ -6313,6 +6314,21 @@ dependencies = [
  "overterm-answers",
  "overterm-settings",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-overgit"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-field",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-window",
 ]
 
 [[package]]
