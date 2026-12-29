@@ -162,4 +162,26 @@ impl Panel for Settings {
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
     }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes(cx)
+    }
+
+    /// `settings.section.<id>` a section listed; `about.<its words>` one of
+    /// About's buttons. As a press on it.
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        if let Some(section) = id.strip_prefix("settings.section.") {
+            let all = overterm_settings::schema::Section::ALL;
+            let Some(section) = all.into_iter().find(|it| it.id() == section) else {
+                return Some(Err(format!("no section is {section}")));
+            };
+            self.0.update(cx, |it, cx| it.go(section, cx));
+            return Some(Ok(()));
+        }
+        let words = id.strip_prefix("about.")?;
+        let hands = self.0.read(cx).hands.clone();
+        let button = hands.about(cx)?.buttons.into_iter().find(|it| it.words == words)?;
+        (button.press)(window, cx);
+        Some(Ok(()))
+    }
 }

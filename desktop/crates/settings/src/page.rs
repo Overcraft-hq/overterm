@@ -278,6 +278,29 @@ impl SettingsPage {
         });
     }
 
+    /// What a scenario reads (`Panel::nodes`): the section shown and, on About,
+    /// the app's version, its update, its buttons and what's new.
+    pub(crate) fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        use overterm_window::Node;
+        let results = self.results(cx);
+        let mut all = vec![Node::new("list").id("settings.section").text(self.section.title())];
+        if self.section != Section::About || results.searching() {
+            return all;
+        }
+        let Some(part) = self.hands.about(cx) else { return all };
+        all.push(Node::new("text").id("about.version").text(&part.version));
+        all.push(Node::new("text").id("about.said").text(&part.said));
+        for button in &part.buttons {
+            let id = format!("about.{}", button.words);
+            all.push(Node::new("button").id(&id).text(button.words));
+        }
+        for (version, lines) in &part.changes {
+            let id = format!("about.changes.{version}");
+            all.push(Node::new("text").id(&id).text(&lines.join("\n")));
+        }
+        all
+    }
+
     /// What the test reads: the sections listed, with how many it finds.
     #[cfg(test)]
     pub(crate) fn listed(&self, cx: &App) -> Vec<(Section, usize)> {
