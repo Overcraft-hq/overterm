@@ -60,6 +60,11 @@ impl Review {
         Self(cx.new(|cx| ReviewPage::new(loader, platform, workspace, window, cx)))
     }
 
+    /// The one that `workspace` has.
+    pub fn of(workspace: &Workspace) -> Option<Self> {
+        workspace.view_of(REVIEW.id)?.downcast().ok().map(Self)
+    }
+
     /// With `section` between its head and its files.
     #[must_use]
     pub fn with_section(self, section: Rc<dyn Section>, cx: &mut App) -> Self {

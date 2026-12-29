@@ -208,11 +208,11 @@ fn open(
         });
         // Not before there is a window to say it in.
         if let Some(link) = link {
-            cx.update(|cx| links::open(&link, cx));
+            cx.update(|cx| links::open(&link, &editing, cx));
         }
         while let Some(all) = links.next().await {
-            for link in all {
-                cx.update(|cx| links::open(&link, cx));
+            if let Some(link) = links::first(all) {
+                cx.update(|cx| links::open(&link, &editing, cx));
             }
         }
     })

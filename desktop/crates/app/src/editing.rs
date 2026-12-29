@@ -39,13 +39,17 @@ const LAUNCHED: Duration = Duration::from_secs(10);
 
 /// The file the program was started with.
 pub fn asked() -> Option<Asked> {
-    let word = std::env::args_os().nth(1)?;
-    match word.to_str().filter(|it| overterm_links::is_one(it)) {
+    of(std::env::args_os().nth(1)?)
+}
+
+fn of(word: OsString) -> Option<Asked> {
+    match word.to_str().filter(|it| overterm_incoming::is_one(it)) {
         Some(link) => Some(Asked::Link(link.to_owned())),
         None => named(word).map(Asked::File),
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub enum Asked {
     File(PathBuf),
     /// As Linux and Windows hand one over.
@@ -521,5 +525,14 @@ mod tests {
         assert_eq!(named("a file.rs".into()), Some(here.join("a file.rs")));
         let whole = here.join("b.rs");
         assert_eq!(named(whole.clone().into()), Some(whole));
+    }
+
+    /// Whatever is written after the scheme: none is a file of that name.
+    #[test]
+    fn a_link_is_no_file() {
+        for link in ["overterm://attention", "Overterm-Preview://run?x", "overterm-preview:"] {
+            assert_eq!(of(link.into()), Some(Asked::Link(link.into())));
+        }
+        assert!(matches!(of("overterm".into()), Some(Asked::File(_))));
     }
 }

@@ -1,13 +1,41 @@
+use std::path::Path;
+
 use gpui::{TestAppContext, Window};
-use overterm_agents::attention::{Mark, Source};
+use overterm_agents::attention::{Mark, Source as Told};
 
 use super::*;
-use crate::editing::Editing;
 use crate::host::{First, workspace};
+
+/// It starts at once on every system.
+const SHELL: &str = if cfg!(windows) { "cmd" } else { "/bin/sh" };
+
+/// A folder as a link has it: Windows' own beginning of a whole path isn't in one.
+fn quoted(folder: &Path) -> String {
+    let folder = folder.to_str().unwrap();
+    let folder = folder.strip_prefix(r"\\?\").unwrap_or(folder);
+    let is_plain = |it: u8| it.is_ascii_alphanumeric() || b"/.-_:".contains(&it);
+    let byte = |it: u8| if is_plain(it) { char::from(it).into() } else { format!("%{it:02X}") };
+    folder.bytes().map(byte).collect()
+}
+
+fn git(folder: &Path, arguments: &[&str]) {
+    let mut git = std::process::Command::new("git");
+    git.args(["-c", "user.name=a", "-c", "user.email=a@example.test"]).args(arguments);
+    git.current_dir(folder);
+    git.env("GIT_CONFIG_GLOBAL", folder.join("none")).env("GIT_CONFIG_NOSYSTEM", "1");
+    assert!(git.status().unwrap().success());
+}
 
 struct Rig {
     editing: Editing,
     window: WindowHandle<Workspace>,
+}
+
+/// A test that fails half way leaves none of its shells: nobody else ends them.
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.editing.launch.processes.shutdown(Duration::from_millis(200));
+    }
 }
 
 impl Rig {
@@ -16,7 +44,7 @@ impl Rig {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
         let mut editing = cx.update(|cx| Editing::isolated_with(None, cx));
-        editing.launch.shell = Some("/bin/sh".into());
+        editing.launch.shell = Some(SHELL.into());
         let first = First::Terminal(None);
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         window.update(cx, |_, window, _| window.activate_window()).unwrap();
@@ -49,7 +77,7 @@ impl Rig {
     }
 
     fn opens(&self, link: &str, cx: &mut TestAppContext) {
-        cx.update(|cx| open(link, cx));
+        cx.update(|cx| open(link, &self.editing, cx));
         cx.run_until_parked();
     }
 
@@ -104,7 +132,7 @@ fn it_goes_to_the_tab_that_needs_you(cx: &mut TestAppContext) {
     let first = rig.tabs(cx)[0];
     rig.does(cx, |it, window, cx| {
         let pane = it.tabs().get(first).unwrap().focused;
-        it.tell(pane, Source::Screen, Mark::Waiting, "Which one?", window, cx);
+        it.tell(pane, Told::Screen, Mark::Waiting, "Which one?", window, cx);
     });
     rig.opens("overterm://attention", cx);
     assert_eq!(rig.front(cx), first);
@@ -115,17 +143,22 @@ fn a_folder_is_asked_about_first(cx: &mut TestAppContext) {
     let rig = Rig::new(&["one"], cx);
     let folder = tempfile::tempdir().unwrap();
     let real = folder.path().canonicalize().unwrap();
-    std::fs::create_dir(real.join("shop")).unwrap();
+    let shop = real.join("my shop");
+    std::fs::create_dir(&shop).unwrap();
     std::fs::write(real.join("a file"), "").unwrap();
-    std::os::unix::fs::symlink(real.join("shop"), real.join("harmless")).unwrap();
-    let link = format!("overterm://open?path={}/harmless", real.display());
+    // Windows lets few make one.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&shop, real.join("harmless")).unwrap();
+    let named = if cfg!(unix) { real.join("harmless") } else { shop.clone() };
+    let link = format!("overterm-preview://open?path={}", quoted(&named));
     for (answer, tabs) in [(None, 1), (Some(1), 1), (Some(0), 2)] {
         rig.opens(&link, cx);
         until(cx, "it asks", |cx| rig.question(cx).is_some());
         let question = rig.question(cx).unwrap();
         // Where it leads, and not what it is called.
-        let shop = real.join("shop");
-        assert!(question.words.starts_with(&format!("{}\n", shop.display())), "{question:?}");
+        let shown = shop.to_str().unwrap();
+        let shown = shown.strip_prefix(r"\\?\").unwrap_or(shown);
+        assert!(question.words.starts_with(&format!("{shown}\n")), "{question:?}");
         assert_eq!(rig.tabs(cx).len(), 1);
         rig.does(cx, |it, window, cx| it.answer(answer, window, cx));
         cx.run_until_parked();
@@ -134,14 +167,145 @@ fn a_folder_is_asked_about_first(cx: &mut TestAppContext) {
     let is_there = |it: &mut Workspace, _: &mut Window, _: &mut gpui::Context<Workspace>| {
         it.directory().map(std::path::Path::to_owned)
     };
-    assert_eq!(rig.does(cx, is_there), Some(real.join("shop")));
-    for missing in ["none", "a%20file"] {
-        rig.opens(&format!("overterm://open?path={}/{missing}", real.display()), cx);
+    let there = rig.does(cx, is_there).unwrap();
+    assert_eq!(there.canonicalize().unwrap(), shop);
+    for missing in ["none", "a file"] {
+        rig.opens(&format!("overterm://open?path={}", quoted(&real.join(missing))), cx);
         until(cx, "it says why not", |cx| {
             let words = rig.does(cx, |it, _, _| it.corner_words());
             words.is_some_and(|it| it.contains("isn’t on this computer"))
         });
         assert_eq!(rig.question(cx), None);
+    }
+}
+
+/// Looking at the disk takes a moment, in which another can come.
+#[gpui::test]
+fn of_two_at_once_one_asks_and_the_other_is_refused(cx: &mut TestAppContext) {
+    let rig = Rig::new(&["one"], cx);
+    let folder = tempfile::tempdir().unwrap();
+    let link = format!("overterm://open?path={}", quoted(&folder.path().canonicalize().unwrap()));
+    cx.update(|cx| {
+        open(&link, &rig.editing, cx);
+        open(&link, &rig.editing, cx);
+    });
+    until(cx, "it says why not", |cx| {
+        rig.does(cx, |it, _, _| it.corner_words()).is_some_and(|it| it.contains("Answer"))
+    });
+    assert!(rig.question(cx).is_some());
+    rig.does(cx, |it, window, cx| it.answer(None, window, cx));
+    cx.run_until_parked();
+    assert_eq!((rig.question(cx), rig.tabs(cx).len()), (None, 1));
+}
+
+/// It is asked in one window alone: a link that is in two is done twice.
+#[gpui::test]
+fn one_window_asks(cx: &mut TestAppContext) {
+    let rig = Rig::new(&["one"], cx);
+    let first = First::Terminal(None);
+    let other = cx.add_window(|window, cx| workspace(&rig.editing, first, window, cx));
+    cx.run_until_parked();
+    let folder = tempfile::tempdir().unwrap();
+    rig.opens(
+        &format!("overterm://open?path={}", quoted(&folder.path().canonicalize().unwrap())),
+        cx,
+    );
+    let asked = |cx: &mut TestAppContext| {
+        let there = other.update(cx, |it, _, _| it.question().is_some()).unwrap();
+        (rig.question(cx).is_some(), there)
+    };
+    until(cx, "one asks", |cx| asked(cx) != (false, false));
+    assert_ne!(asked(cx), (true, true));
+}
+
+#[test]
+fn of_what_comes_at_once_one_is_done() {
+    let of = |all: &[&str]| first(all.iter().map(|it| (*it).to_owned()).collect());
+    let one = "overterm-preview://attention";
+    assert_eq!(of(&["file:///a", one, "overterm://new-task"]).as_deref(), Some(one));
+    assert_eq!(of(&["file:///a", "https://example.test"]), None);
+    assert_eq!(of(&[]), None);
+}
+
+#[gpui::test]
+fn it_opens_settings_where_it_says(cx: &mut TestAppContext) {
+    let rig = Rig::new(&["one"], cx);
+    let shown =
+        |cx: &mut TestAppContext| rig.does(cx, |it, _, _| it.shown_page().map(|it| it.about().id));
+    let settings = |cx: &mut TestAppContext| {
+        let view = rig.does(cx, |it, _, _| it.view_of(SETTINGS.id)).unwrap();
+        view.downcast::<SettingsPage>().ok().unwrap()
+    };
+    let why = rig.refused("overterm://settings/no.such", cx);
+    assert!(why.contains("This version has no setting of that name."), "{why}");
+    assert_eq!(shown(cx), None);
+    rig.opens("overterm://settings/appearance.paneHeaders", cx);
+    assert_eq!(shown(cx), Some(SETTINGS.id));
+    let page = settings(cx);
+    let title = spec("appearance.paneHeaders").unwrap().title;
+    page.read_with(cx, |it, cx| assert_eq!(it.place(cx), (Section::Appearance, title)));
+    // It stays where it is asked for again, and what was looked for goes.
+    rig.opens("overterm://settings/shortcuts", cx);
+    assert_eq!(shown(cx), Some(SETTINGS.id));
+    page.read_with(cx, |it, cx| assert_eq!(it.place(cx), (Section::Shortcuts, "")));
+    rig.opens("overterm://settings", cx);
+    page.read_with(cx, |it, cx| assert_eq!(it.place(cx), (Section::Shortcuts, "")));
+}
+
+#[gpui::test]
+fn a_review_is_asked_about_first(cx: &mut TestAppContext) {
+    let shop = tempfile::tempdir().unwrap();
+    let root = shop.path().canonicalize().unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["remote", "add", "fork", "https://github.com/me/shop.git"]);
+    git(&root, &["remote", "add", "origin", "git@github.com:Acme/shop.git"]);
+    std::fs::create_dir(root.join("src")).unwrap();
+    let rig = Rig::new(&["one"], cx);
+    let link = "overterm-preview://review?repo=acme/shop&number=12";
+    let page = |cx: &mut TestAppContext| rig.does(cx, |it, _, _| it.shown_page().is_some());
+    let says_no = |link: &str, cx: &mut TestAppContext| {
+        let begins = |it: &mut Workspace, window: &mut Window, cx: &mut gpui::Context<_>| {
+            say_of("Other", it, String::new(), window, cx);
+        };
+        rig.does(cx, begins);
+        rig.opens(link, cx);
+        until(cx, "it says why not", |cx| {
+            let words = rig.does(cx, |it, _, _| it.corner_words());
+            words.is_some_and(|it| it.contains("No open tab is in the repository it names."))
+        });
+        assert_eq!(rig.question(cx), None);
+    };
+    says_no(link, cx);
+    rig.does(cx, |it, window, cx| {
+        it.open_terminal(Some(root.join("src")), Opening::Folder, None, window, cx);
+    });
+    cx.run_until_parked();
+    // A fork's 12 isn't its parent's.
+    says_no("overterm://review?repo=me/shop&number=12", cx);
+    for answer in [None, Some(1)] {
+        rig.opens(link, cx);
+        until(cx, "it asks", |cx| rig.question(cx).is_some());
+        let question = rig.question(cx).unwrap();
+        assert_eq!(question.title, "Open a review of pull request #12?");
+        let shown = root.to_str().unwrap();
+        for said in ["github.com/acme/shop\n", shown, "gh reads the pull request"] {
+            assert!(question.words.contains(said), "{said}: {question:?}");
+        }
+        assert!(!page(cx));
+        rig.does(cx, |it, window, cx| it.answer(answer, window, cx));
+        cx.run_until_parked();
+        assert!(!page(cx), "{answer:?}");
+    }
+    // Where the folder is gone gh can't start: a test asks no server.
+    #[cfg(unix)]
+    {
+        rig.opens(link, cx);
+        until(cx, "it asks", |cx| rig.question(cx).is_some());
+        shop.close().unwrap();
+        rig.does(cx, |it, window, cx| it.answer(Some(0), window, cx));
+        cx.run_until_parked();
+        let shown = rig.does(cx, |it, _, _| it.shown_page().map(|it| it.about().id));
+        assert_eq!(shown, Some(overterm_review::REVIEW.id));
     }
 }
 
@@ -167,15 +331,14 @@ fn what_is_none_is_said_without_its_words(cx: &mut TestAppContext) {
     for (link, says) in [
         ("overterm://run?command=evil", "Overterm has no link of that kind."),
         ("overterm://tab?name=evil&run=evil", "It isn't written as an Overterm link is."),
-        ("overterm://settings/evil", "This version has no settings page yet."),
-        ("overterm://review?repo=evil/evil&number=1", "This version has no reviews yet."),
+        ("overterm://settings/evil", "This version has no setting of that name."),
     ] {
         let why = rig.refused(link, cx);
         assert!(why.contains(says) && !why.contains("evil"), "{link}: {why}");
     }
 }
 
-/// The person's own Overterm has them.
+/// The person's own app has them.
 #[gpui::test]
 fn none_comes_to_a_run_like_this(cx: &mut TestAppContext) {
     let rig = Rig::new(&["one"], cx);
@@ -190,24 +353,8 @@ fn none_comes_to_a_run_like_this(cx: &mut TestAppContext) {
 #[gpui::test]
 fn it_opens_new_tasks_sheet(cx: &mut TestAppContext) {
     let shop = tempfile::tempdir().unwrap();
-    for arguments in [
-        &["init", "-q", "-b", "main"][..],
-        &[
-            "-c",
-            "user.name=a",
-            "-c",
-            "user.email=a@example.test",
-            "commit",
-            "-qm",
-            "a",
-            "--allow-empty",
-        ],
-    ] {
-        let mut git = std::process::Command::new("git");
-        git.args(arguments).current_dir(shop.path());
-        git.env("GIT_CONFIG_GLOBAL", shop.path().join("none")).env("GIT_CONFIG_NOSYSTEM", "1");
-        assert!(git.status().unwrap().success());
-    }
+    git(shop.path(), &["init", "-q", "-b", "main"]);
+    git(shop.path(), &["commit", "-qm", "a", "--allow-empty"]);
     let rig = Rig::new(&["one"], cx);
     let folder = shop.path().canonicalize().unwrap();
     rig.does(cx, |it, window, cx| {

@@ -1,5 +1,3 @@
-use overterm_links::{LONGEST, to_tab};
-
 use super::*;
 
 const ID: &str = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
@@ -226,8 +224,38 @@ fn a_settings_name_is_a_word() {
 
 #[test]
 fn a_tabs_link_reads_back() {
-    for name in ["api", "a & b = c?", "ünïcode #1", "50% +1"] {
-        assert_eq!(link(&to_tab(ID, name)), tab(Some(ID), Some(name)), "{name}");
+    for scheme in SCHEMES {
+        for name in ["api", "a & b = c?", "ünïcode #1", "50% +1"] {
+            let written = to_tab(scheme, ID, name);
+            assert!(written.starts_with(&format!("{scheme}://tab?id=")), "{written}");
+            assert_eq!(link(&written), tab(Some(ID), Some(name)), "{name}");
+        }
+        assert_eq!(link(&to_tab(scheme, ID, "a\u{202E}b")), tab(Some(ID), None));
     }
-    assert_eq!(link(&to_tab(ID, "a\u{202E}b")), tab(Some(ID), None));
+}
+
+#[test]
+fn a_previews_scheme_is_read_by_the_same_rules() {
+    for scheme in ["overterm-preview", "OVERTERM-Preview", "overterm"] {
+        let read = |rest: &str| read_on(&format!("{scheme}:{rest}"), false);
+        assert!(is_one(&format!("{scheme}:")));
+        assert_eq!(read("//new-task"), Ok(Asked::NewTask));
+        assert_eq!(read("//attention"), Ok(Asked::Attention));
+        assert_eq!(read("//open?path=/a"), Ok(Asked::For(Link::Folder("/a".into()))));
+        assert_eq!(read("//open?path=/a&run=ls"), Err(Problem::Malformed));
+        assert_eq!(read("//run?command=ls"), Err(Problem::Unknown));
+        assert_eq!(read("tab?name=a"), Err(Problem::Malformed));
+        // As long as it came, not as it is read.
+        let begins = format!("{scheme}://tab?name=");
+        let fits = format!("{begins}{}", "a".repeat(LONGEST - begins.len()));
+        assert!(read_on(&fits, false).is_ok());
+        assert_eq!(read_on(&format!("{fits}a"), false), Err(Problem::Malformed));
+    }
+    for other in ["overterm-dev://new-task", "overtermx://new-task", "x-overterm-preview://a"] {
+        assert!(!is_one(other), "{other}");
+        assert_eq!(problem(other), Some(Problem::Malformed), "{other}");
+    }
+    for file in ["overterm", "/a/overterm:b", "C:\\overterm", ""] {
+        assert!(!is_one(file), "{file}");
+    }
 }
