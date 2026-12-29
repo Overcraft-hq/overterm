@@ -561,6 +561,7 @@ fn a_download_goes_to_the_downloads_folder(cx: &mut TestAppContext) {
     let files = crate::Files {
         history: folder.path().join("history.sqlite"),
         permissions: folder.path().join("permissions.json"),
+        content_rules: folder.path().join("rules"),
         downloads: folder.path().to_owned(),
         openers: platform.openers().clone(),
     };
@@ -723,4 +724,50 @@ fn what_sites_may_use_is_kept_for_every_window(cx: &mut TestAppContext) {
     stage.cx.update(|_, cx| crate::permissions::forget("https://meet.test", "default", cx));
     let left = stage.cx.update(|_, cx| crate::permissions::book(cx));
     assert!(left.entries("default").is_empty());
+}
+
+#[gpui::test]
+fn the_shield_turns_a_sites_lists_off_and_on(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let off = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let (read, written) = (off.clone(), off.clone());
+    stage.cx.update(|_, cx| {
+        column.update(cx, |it, _| {
+            it.wishes = Rc::new(move |_| Wishes {
+                shields: true,
+                shields_off: read.borrow().clone(),
+                agent_hosts: vec!["docs.rs".into()],
+                ..Wishes::default()
+            });
+            it.writes = Some(Rc::new(move |key, value, _| {
+                assert_eq!(key, "browser.shieldsOff");
+                let list =
+                    value.as_array().unwrap().iter().map(|it| it.as_str().unwrap().to_owned());
+                *written.borrow_mut() = list.collect();
+            }));
+        });
+    });
+    stage.keys(&key("cmd-t", "ctrl-t"));
+    stage.cx.simulate_input("https://ads.example.com/a");
+    stage.keys("enter");
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.lay_shields(false, cx)));
+    let shows = |stage: &mut Stage| stage.cx.update(|_, cx| column.read(cx).shields_wanted.clone());
+    assert!(shows(&mut stage).enabled);
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| {
+            assert!(it.shield_button(cx).is_some(), "a site the lists are for");
+            it.toggle_site_shields(cx);
+            let _ = window;
+        });
+    });
+    assert_eq!(*off.borrow(), ["ads.example.com"]);
+    assert_eq!(shows(&mut stage).off, ["ads.example.com"]);
+    stage.cx.update(|_, cx| column.update(cx, |it, cx| it.toggle_site_shields(cx)));
+    assert!(off.borrow().is_empty(), "on again");
+    // An agents' host is never shielded: no shield to press.
+    stage.keys(&key("cmd-l", "ctrl-l"));
+    stage.cx.simulate_input("https://docs.rs/");
+    stage.keys("enter");
+    assert!(stage.cx.update(|_, cx| column.update(cx, |it, cx| it.shield_button(cx).is_none())));
 }

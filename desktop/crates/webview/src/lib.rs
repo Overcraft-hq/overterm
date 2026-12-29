@@ -265,6 +265,55 @@ pub enum World {
     Mask,
 }
 
+/// Content rule lists compiled once (Shields' EasyList and EasyPrivacy), laid
+/// on the pages that want them. Clones are the same lists.
+#[derive(Clone)]
+pub struct Rules {
+    #[cfg(target_os = "macos")]
+    lists: mac::rules::Lists,
+}
+
+impl Rules {
+    /// Each of `lists` — its name and the rules' JSON — compiled in a store at
+    /// `folder` as `<prefix>.<name>`, or found there compiled: those that
+    /// compiled. None where there is no engine, the store can't be made or
+    /// nothing compiled. On the interface's thread.
+    pub fn compile(
+        folder: &Path,
+        prefix: &str,
+        lists: Vec<(String, String)>,
+    ) -> oneshot::Receiver<Option<Rules>> {
+        let (tell, answer) = oneshot::channel();
+        #[cfg(target_os = "macos")]
+        mac::rules::compile(folder, prefix, lists, tell);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (folder, prefix, lists, tell.send(None));
+        }
+        answer
+    }
+
+    /// How many lists compiled.
+    pub fn len(&self) -> usize {
+        #[cfg(target_os = "macos")]
+        return self.lists.len();
+        #[cfg(not(target_os = "macos"))]
+        0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// Shields on a page: the lists, laid for each of its own main-frame
+/// navigations that `applies` says yes to, and taken off for the rest.
+#[derive(Clone)]
+pub struct Shields {
+    pub rules: Rules,
+    pub applies: Guard,
+}
+
 /// One page in one window.
 pub struct WebView {
     #[cfg(target_os = "macos")]
@@ -321,6 +370,22 @@ impl WebView {
         self.inner.load(address, false);
         #[cfg(not(target_os = "macos"))]
         let _ = address;
+    }
+
+    /// Shields from now on, or none. Laid at once for where the page is.
+    pub fn shields(&self, shields: Option<Shields>) {
+        #[cfg(target_os = "macos")]
+        self.inner.shields(shields);
+        #[cfg(not(target_os = "macos"))]
+        let _ = shields;
+    }
+
+    /// Whether Shields' lists are on the page now.
+    pub fn shields_on(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.inner.shields_on();
+        #[cfg(not(target_os = "macos"))]
+        false
     }
 
     /// Holds the page's own navigations to what `guard` allows, or lets go.

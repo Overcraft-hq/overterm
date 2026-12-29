@@ -32,6 +32,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 mod downloads;
 mod own;
+pub mod rules;
 
 use overterm_browser::agent_hosts::{is_personal, stops};
 use overterm_browser::network::{self, Header, Kind};
@@ -73,6 +74,13 @@ pub struct Told {
     goes: Option<Goes>,
     /// What its navigations became downloads of; none for the app's own pages.
     downloads: Option<Retained<downloads::Downloads>>,
+    /// Shields, and whether their lists are on the page now; its scripts'
+    /// controller, which they are laid on.
+    shields: RefCell<Option<crate::Shields>>,
+    shields_on: Cell<bool>,
+    /// The lists on the page now, to take off whatever came after.
+    laid: RefCell<Option<rules::Lists>>,
+    controller: RefCell<Option<Retained<WKUserContentController>>>,
 }
 
 type Goes = std::rc::Rc<dyn Fn(&crate::Going) -> bool>;
@@ -507,10 +515,40 @@ impl Delegate {
             next_ask: Cell::new(0),
             goes,
             downloads,
+            shields: RefCell::new(None),
+            shields_on: Cell::new(false),
+            laid: RefCell::new(None),
+            controller: RefCell::new(None),
         };
         let this = Self::alloc(main).set_ivars(told);
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// Shields' lists laid on the page for a main-frame navigation to
+    /// `address`, or taken off, as their rule says.
+    fn lay_shields(&self, address: &str) {
+        let told = self.ivars();
+        let shields = told.shields.borrow().clone();
+        let wanted = shields.as_ref().is_some_and(|it| (it.applies)(address));
+        if wanted == told.shields_on.get() {
+            return;
+        }
+        let Some(controller) = told.controller.borrow().clone() else { return };
+        let lists = shields.map(|it| it.rules.lists).or_else(|| told.laid.borrow().clone());
+        let Some(lists) = lists else { return };
+        // SAFETY: on the main thread; each list is WebKit's own.
+        unsafe {
+            for list in lists.iter() {
+                if wanted {
+                    controller.addContentRuleList(list);
+                } else {
+                    controller.removeContentRuleList(list);
+                }
+            }
+        }
+        told.laid.replace(wanted.then_some(lists));
+        told.shields_on.set(wanted);
     }
 
     /// A navigation that became a download: told, its place asked next.
@@ -582,6 +620,9 @@ impl Delegate {
             guard.as_ref().is_some_and(|allows| allows(&address))
         });
         if !stopped {
+            if main_frame {
+                self.lay_shields(&address);
+            }
             // `<a download>`: a file to keep, not a page.
             // SAFETY: a property, read on the main thread.
             let keeps = unsafe { action.shouldPerformDownload() };
@@ -765,6 +806,7 @@ impl Page {
             })
         };
         let delegate = Delegate::new(tell, None, main);
+        delegate.ivars().controller.replace(Some(scripts.clone()));
         // SAFETY: the delegates are held as long as the view, and taken off it first.
         unsafe {
             view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -846,6 +888,15 @@ impl Page {
         // SAFETY: on the main thread.
         unsafe { self.view.setCustomUserAgent(agent.as_deref()) };
         true
+    }
+
+    pub fn shields(&self, shields: Option<crate::Shields>) {
+        self.delegate.ivars().shields.replace(shields);
+        self.delegate.lay_shields(&self.address());
+    }
+
+    pub fn shields_on(&self) -> bool {
+        self.delegate.ivars().shields_on.get()
     }
 
     /// A download's place, or none to cancel it.

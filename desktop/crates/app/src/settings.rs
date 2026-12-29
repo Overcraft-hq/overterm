@@ -537,7 +537,14 @@ impl Settings {
                 .value("browser.userAgentCustom")
                 .and_then(|it| it.as_str().map(str::to_owned))
                 .unwrap_or_default(),
+            shields: self.is_on("browser.enabled") && self.is_on("browser.shields"),
+            shields_off: self.list("browser.shieldsOff"),
+            agent_hosts: self.list("browser.agentHosts"),
         }
+    }
+
+    fn list(&self, key: &str) -> Vec<String> {
+        self.value(key).and_then(|it| it.as_list().map(<[_]>::to_vec)).unwrap_or_default()
     }
 
     /// The browser's profiles, Default first.

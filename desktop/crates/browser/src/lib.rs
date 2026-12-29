@@ -20,6 +20,7 @@ mod history;
 mod keys;
 mod pages;
 mod permissions;
+mod shields;
 #[cfg(test)]
 mod tests;
 
@@ -84,6 +85,9 @@ pub struct Server {
     pub url: String,
 }
 
+/// A setting written by the column itself, as the person's own edit.
+pub type Writes = Rc<dyn Fn(&'static str, serde_json::Value, &mut App)>;
+
 /// A tab's servers, read while the new-page view shows; `None` when it no
 /// longer does, so nothing is read for it.
 pub type Servers = Rc<dyn Fn(Option<TabId>, &mut App) -> Vec<Server>>;
@@ -105,6 +109,11 @@ pub struct Wishes {
     /// says it is when nothing else says.
     pub user_agent: UserAgentChoice,
     pub user_agent_custom: String,
+    /// `browser.shields`, `browser.shieldsOff`: the lists, and the sites they
+    /// are off for; `browser.agentHosts`, never shielded.
+    pub shields: bool,
+    pub shields_off: Vec<String>,
+    pub agent_hosts: Vec<String>,
 }
 
 impl Default for Wishes {
@@ -117,6 +126,9 @@ impl Default for Wishes {
             downloads_ask: false,
             user_agent: UserAgentChoice::default(),
             user_agent_custom: String::new(),
+            shields: false,
+            shields_off: Vec::new(),
+            agent_hosts: Vec::new(),
         }
     }
 }
@@ -191,6 +203,13 @@ impl BrowserPanel {
             it.history = Some(history);
             it.files = Some(files);
         });
+        self
+    }
+
+    /// The same, writing a setting the column changes itself (a site's
+    /// Shields) through `writes`.
+    pub fn with_writes(self, writes: Writes, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.writes = Some(writes));
         self
     }
 

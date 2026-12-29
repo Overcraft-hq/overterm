@@ -20,6 +20,7 @@ pub mod permissions;
 pub mod profiles;
 pub mod screenshot;
 pub mod servers;
+pub mod shields;
 pub mod start;
 pub mod status_line;
 pub mod tab_row;
