@@ -174,8 +174,19 @@ impl ApiPage {
                 .child(title)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.shows_run = true;
+                    this.shows_mcp = false;
                     cx.notify();
                 }))
+        });
+        let mcp = self.shows_mcp.then(|| {
+            let name = self.hub.read(cx).mcp.picked().map(|it| it.name.clone()).unwrap_or_default();
+            div()
+                .id("mcp tab")
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .bg(theme.row_selected)
+                .child(format!("MCP: {name}"))
         });
         let tabs = self.requests.iter().enumerate().map(|(at, request)| {
             let request = request.read(cx);
@@ -200,6 +211,7 @@ impl ApiPage {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.request = Some(at);
                     this.shows_run = false;
+                    this.shows_mcp = false;
                     if let Some(request) = this.requests.get(at) {
                         let focus = request.read(cx).focus.clone();
                         window.focus(&focus, cx);
@@ -218,6 +230,7 @@ impl ApiPage {
             .border_color(theme.border)
             .overflow_hidden()
             .children(run)
+            .children(mcp)
             .children(tabs)
     }
 
@@ -268,10 +281,12 @@ impl Render for ApiPage {
             .child(div().flex_none().h(px(1.0)).w_full().bg(theme.border))
             .child(div().flex_1().min_h_0().child(list))
             .children(self.mock_strip(cx))
+            .child(self.mcp_section(cx))
             .children(self.naming_line())
             .children(said);
-        let shown: Option<gpui::AnyView> = match (&self.run, self.shows_run) {
-            (Some((run, _)), true) => Some(run.clone().into()),
+        let shown: Option<gpui::AnyView> = match (&self.run, self.shows_run, &self.mcp_view) {
+            (_, false, Some(mcp)) if self.shows_mcp => Some(mcp.clone().into()),
+            (Some((run, _)), true, _) => Some(run.clone().into()),
             _ => self.request.and_then(|at| self.requests.get(at)).cloned().map(Into::into),
         };
         let body =
