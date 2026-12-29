@@ -111,6 +111,8 @@ pub struct Console {
     /// The history in the console's place.
     pub history: Option<(Entity<HistoryView>, Subscription)>,
     pub shows_history: bool,
+    /// A Kafka topic followed in the result's place (TAIL).
+    pub tail: Option<crate::tail::Tail>,
     /// A Redis database's keys in the console's place.
     pub keys: Option<(Entity<crate::redis::RedisKeys>, Subscription)>,
     pub shows_keys: bool,
@@ -208,6 +210,7 @@ impl Console {
             shows_history: false,
             keys: None,
             shows_keys: false,
+            tail: None,
             naming: None,
             asking: None,
             values: HashMap::new(),
@@ -736,11 +739,47 @@ impl Console {
         let _ = self.hub.update(cx, |it, cx| it.record(recorded, cx));
     }
 
+    /// TAIL checked by the driver: its topic followed in the result's place.
+    fn begin_tail(&mut self, statement: &str, cx: &mut Context<Self>) {
+        let Ok(overterm_database::console::kafka::Command::Tail { topic, partition, from }) =
+            overterm_database::console::kafka::parse(statement)
+        else {
+            return;
+        };
+        let Some(opened) = self.session.read(cx).opened() else { return };
+        let (workspace, theme, handle) = (self.window.clone(), self.theme, self.handle);
+        let console = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    let place: fn(&mut Console) -> Option<&mut crate::tail::Tail> =
+                        |it| it.tail.as_mut();
+                    let args = (topic, partition, from);
+                    it.tail = crate::tail::Tail::begin(
+                        &opened, args, workspace, theme, window, cx, place,
+                    );
+                    if it.tail.is_some() {
+                        it.grid = None;
+                    }
+                    cx.notify();
+                });
+            });
+        });
+    }
+
     fn answered(&mut self, statement: String, ran: Ran, cx: &mut Context<Self>) {
         self.note(&statement, &ran, cx);
+        // Another run: a topic followed is let go.
+        if let Some(tail) = &mut self.tail {
+            tail.stop(cx);
+        }
+        self.tail = None;
         match ran {
             Ran::Answered(result) => {
                 self.status = Some((grid::words(&result), false));
+                if self.connection.kind == Kind::Kafka {
+                    self.begin_tail(&statement, cx);
+                }
                 if result.has_rows() || !result.columns.is_empty() {
                     let (window, theme) = (self.window.clone(), self.theme);
                     let dialect = parameters::dialect(self.connection.kind);
@@ -1305,9 +1344,44 @@ impl Render for Console {
                     .child(save),
             )
         });
-        let result = match &self.grid {
-            Some(grid) => div().flex_1().min_h_0().child(grid.clone()),
-            None => div().flex_1(),
+        let result = match (&self.tail, &self.grid) {
+            (Some(tail), _) => {
+                let following = tail.is_following();
+                let stop = following.then(|| {
+                    push("Stop", false, &theme).debug_selector(|| "stop the tail".into()).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            if let Some(tail) = &mut this.tail {
+                                tail.stop(cx);
+                            }
+                            cx.notify();
+                        }),
+                    )
+                });
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(10.0))
+                            .py(px(4.0))
+                            .child(div().flex_1().text_color(theme.text3).child(tail.said.clone()))
+                            .children(
+                                tail.note
+                                    .clone()
+                                    .map(|it| div().text_color(theme.orange_text).child(it)),
+                            )
+                            .children(stop),
+                    )
+                    .child(div().flex_1().min_h_0().child(tail.pane.clone()))
+            }
+            (None, Some(grid)) => div().flex_1().min_h_0().child(grid.clone()),
+            (None, None) => div().flex_1(),
         };
         let field_box = |field: Entity<Field>| {
             div()

@@ -18,6 +18,8 @@ overterm-database-mongo = { path = "../../../core/crates/database-mongo" }
 overterm-database-redis = { path = "../../../core/crates/database-redis" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
+overterm-log-pane = { path = "../logs" }
+overterm-logs = { path = "../../../core/crates/logs" }
 overterm-net = { path = "../../../core/crates/net" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
