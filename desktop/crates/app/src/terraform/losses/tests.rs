@@ -1,6 +1,8 @@
 //! A program called terraform that waits, in a real shell's pane.
 
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::time::Instant;
 
 use gpui::{TestAppContext, VisualTestContext, WindowHandle};
@@ -100,6 +102,75 @@ fn a_write_in_a_pane_is_named_and_can_be_let_end(cx: &mut TestAppContext) {
     assert!(title.starts_with("terraform apply has ended in envs/prod ("), "{title}");
     cx.simulate_prompt_answer("Cancel");
     until("the shell is there", cx, is_free);
+}
+
+/// For so long the test's disk doesn't answer.
+const HELD: Duration = Duration::from_secs(25);
+
+/// The disk that the write is on doesn't answer: the person is asked all the same, as often
+/// as he quits, and no thread is left behind for each time.
+#[gpui::test]
+fn a_disk_that_doesnt_answer_keeps_nobody_from_being_asked(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/bash".into());
+    let disk = Arc::new((Mutex::new(true), Condvar::new()));
+    let times = Arc::new(AtomicUsize::new(0));
+    let checkouts = Checkouts::new({
+        let (disk, times) = (disk.clone(), times.clone());
+        move |folder| {
+            times.fetch_add(1, Ordering::SeqCst);
+            // It does answer in the end, for whoever waits for it would hold up the test.
+            let is_held = disk.0.lock().unwrap();
+            drop(disk.1.wait_timeout_while(is_held, HELD, |it| *it).unwrap());
+            checkout_of(folder, None)
+        }
+    });
+    cx.update(|cx| register_with(checkouts, &editing.terraforms, &editing.panes, cx));
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("envs/prod");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir(folder.path().join(".git")).unwrap();
+    waits_as(&root.join("terraform"));
+    let program = root.canonicalize().unwrap().join("terraform");
+    let first = First::Terminal(Some(root));
+    let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
+    let is_free = |cx: &mut TestAppContext| {
+        window.update(cx, |it, _, cx| !it.free_terminals(cx).is_empty()).unwrap()
+    };
+    until("a prompt", cx, is_free);
+    types("./terraform apply", window, cx);
+    // Not the shell's own copy of itself, which it is until it has begun.
+    let system = system::here();
+    until("it runs", cx, |_| {
+        let named = |it: &str| Path::new(it) == program;
+        let all = system.processes().unwrap().into_iter().map(|it| it.process);
+        all.filter(|it| it.short_name == "terraform")
+            .any(|it| system.identity(it.id).path.is_some_and(|it| named(&it)))
+    });
+
+    // What is asked about the write, and the app stays.
+    let asks = |cx: &mut TestAppContext| {
+        cx.update(overterm_window::quit);
+        until("a question", cx, |cx| cx.has_pending_prompt());
+        assert_eq!(cx.pending_prompt().unwrap().0, "Quit Overterm?");
+        cx.simulate_prompt_answer("Quit");
+        until("what would be lost", cx, |cx| cx.has_pending_prompt());
+        let (title, _) = cx.pending_prompt().unwrap();
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        title
+    };
+    for _ in 0..3 {
+        let title = asks(cx);
+        assert!(title.starts_with("terraform apply is running in prod ("), "{title}");
+    }
+    assert_eq!(times.load(Ordering::SeqCst), 1, "one thread waits for the disk");
+    *disk.0.lock().unwrap() = false;
+    disk.1.notify_all();
+    let title = asks(cx);
+    assert!(title.starts_with("terraform apply is running in envs/prod ("), "{title}");
 }
 
 /// The app's own are in no pane, and about each the person is asked once.
