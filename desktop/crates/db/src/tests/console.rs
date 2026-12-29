@@ -152,12 +152,13 @@ fn a_run_can_be_stopped(cx: &mut TestAppContext) {
     assert!(words.starts_with("Stopped"), "{words}");
     assert!(!failed);
     assert!(!stage.cx.update(|_, cx| console.read(cx).is_running(cx)));
-    // The connection is there for the next; what stood last is said if it never is.
+    // The connection is there for the next, begun once: at every look anew, a slow
+    // computer would never see its answer. What stood last is said if none comes.
+    stage.run(&console, "SELECT 7;");
     let start = std::time::Instant::now();
     loop {
         stage.cx.executor().advance_clock(std::time::Duration::from_millis(100));
         stage.cx.run_until_parked();
-        stage.run(&console, "SELECT 7;");
         let status = stage.status(&console);
         if status.as_ref().is_some_and(|(words, failed)| !failed && words.starts_with("1 row")) {
             break;
