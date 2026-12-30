@@ -5909,6 +5909,7 @@ dependencies = [
 name = "overterm-e2e"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "overterm-browser",
  "overterm-fakes",
  "overterm-platform",

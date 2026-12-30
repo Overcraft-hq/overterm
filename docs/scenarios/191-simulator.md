@@ -40,7 +40,7 @@ Sorted: kept 85 · kept (window) 0 · unit 10 · unit, to write 0 · dropped 0
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `simulatorAgentScenario` (E2ERunner+SimulatorAgent): the tools offered, the screenshot, tap and type reaching a live simulator, the setting, Ask Agent's sheet | 16 | kept | the sim_ tools offered as the column's simulator allows, Ask Agent's sheet with its device and screenshot: `simulator::simulator_agent` |
+| `simulatorAgentScenario` (E2ERunner+SimulatorAgent): the tools offered, the screenshot, tap and type reaching a live simulator, the setting, Ask Agent's sheet | 16 | kept | the sim_ tools offered as the column's simulator allows, Ask Agent's sheet with its device and screenshot: `simulator::simulator_agent`, against a stand-in `xcrun` (headless, the app's default list on a Mac). An isolated run never opens Xcode's frameworks, so no simulator takes its input there: sim_tap and sim_type listed and reaching it are tried by hand, as the live screen is; Ask Agent is shown only while a device is booted rather than grey |
 | `simulatorAgentScenario` (E2ERunner+SimulatorAgent): sim_launch's line, a file: address refused, a device not booted said, sim_tap refused while not live | 4 | unit | `overterm-simulator tests/answers.rs::the_calls` (`calls`) |
 
 <details><summary>The checks</summary>

@@ -6,6 +6,7 @@
 //! screen #simulator.screen "screenshots 1206×2622"
 //! status #simulator.status "Screenshots, a few a second — no taps"
 //! said #simulator.note "iPhone 17 Pro: dark appearance"
+//! said #simulator.asked "Simulator: iPhone 17 Pro\nOS: iOS 26.2\n…"
 //! ```
 //!
 //! A device's row is pressed as its line in the picker; Boot, Home and the
@@ -83,6 +84,9 @@ impl Column {
                 node = node.child(Node::new("said").id("simulator.asking.why").text(why));
             }
             nodes.push(node);
+        }
+        if let Some(asked) = &self.asked {
+            nodes.push(Node::new("said").id("simulator.asked").text(asked));
         }
         if let Some(note) = &self.note {
             nodes.push(Node::new("said").id("simulator.note").text(note));
