@@ -57,3 +57,4 @@ pub mod testcontainers;
 pub mod tools;
 pub mod usage;
 pub mod volume_files;
+pub mod worktree_stacks;

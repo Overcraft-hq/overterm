@@ -150,6 +150,10 @@ pub struct DockerPage {
     pub rail_shown: bool,
     /// The front tab's checkout, once its stack was looked for.
     pub checkout: Option<std::path::PathBuf>,
+    /// Its repository's worktrees, while the rail shows and there are two or
+    /// more; and which of them has a compose file, by path.
+    pub worktrees: Vec<overterm_docker::worktree_stacks::Worktree>,
+    pub with_compose: HashSet<String>,
     /// The Database page's form, where `d` leads.
     pub opens_database: Option<crate::database::OpensDatabase>,
     /// An image that another page asked for: its name, and its digest there.
@@ -228,6 +232,8 @@ impl DockerPage {
             alone: false,
             rail_shown: false,
             checkout: None,
+            worktrees: Vec::new(),
+            with_compose: HashSet::new(),
             opens_database: None,
             wanted_image: None,
             _hears,
