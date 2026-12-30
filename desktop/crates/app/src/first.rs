@@ -104,6 +104,36 @@ impl FirstStart {
     }
 }
 
+/// The welcome sheet over the first window of a fresh install's first start, once: shown
+/// only after it is remembered, so a file that can't be written never shows it twice.
+pub fn welcome(
+    editing: &crate::editing::Editing,
+    workspace: &mut overterm_window::Workspace,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<overterm_window::Workspace>,
+) {
+    use overterm_onboarding::welcome::SHOWN_KEY;
+    let platform = &editing.launch.platform;
+    if recall(platform, SHOWN_KEY).is_some()
+        || remember(platform, SHOWN_KEY, Some(true.into())).is_err()
+    {
+        return;
+    }
+    let (read, write) = (editing.settings.clone(), editing.settings.clone());
+    let choices = overterm_onboarding_view::Choices {
+        read: std::rc::Rc::new(move |key, cx| read.read(cx).value(key)),
+        write: std::rc::Rc::new(move |key, value, cx| {
+            write.update(cx, |it, cx| it.set(key, value, cx));
+        }),
+        not_found: Vec::new(),
+        more_themes: std::rc::Rc::new(|window, cx| {
+            overterm_settings_page::open_at("appearance.theme", window, cx);
+        }),
+        check_setup: None,
+    };
+    overterm_onboarding_view::show(workspace, choices, window, cx);
+}
+
 /// What `onboarding.json` holds under `key`; none when it can't be read.
 pub fn recall(platform: &Platform, key: &str) -> Option<Json> {
     let bytes = fs::read(platform.folders().path(Folder::Support).join(FILE)).ok()?;

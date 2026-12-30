@@ -246,6 +246,9 @@ fn open(
         let _ = front.update(cx, |workspace, window, cx| {
             window.activate_window();
             taking.tell(&editing, window, cx);
+            if launched == Some(overterm_onboarding::first_run::Launch::Fresh) {
+                first::welcome(&editing, workspace, window, cx);
+            }
             if let Some(file) = file {
                 workspace.open_file(&file, window, cx);
             }
