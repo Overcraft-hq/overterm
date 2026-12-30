@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use gpui::{
     Context, Entity, FocusHandle, Focusable as _, Subscription, WeakEntity, Window, prelude::*,
 };
+use overterm_docker::compose::ComposeProject;
 use overterm_field::{Field, FieldEvent, here};
 use overterm_resource_list::{Bar, Detail, Listing};
 use overterm_window::{ChromeTheme, Workspace};
@@ -41,19 +42,47 @@ pub enum Tab {
     Events,
     /// An image's: what Docker Scout found in it.
     Vulnerabilities,
+    /// A compose project's: each service, its verbs and its containers.
+    Services,
 }
 
 impl Tab {
     /// Whether what `name` is has this tab: a container all but
-    /// Vulnerabilities, an image Overview and Vulnerabilities, the rest
-    /// Overview.
+    /// Vulnerabilities and Services, an image Overview and Vulnerabilities, a
+    /// compose project Logs, Services and Events — before it runs Services
+    /// alone —, the rest Overview.
     pub fn is_of(self, name: &Name) -> bool {
         match name {
-            Name::Container(_) => self != Tab::Vulnerabilities,
+            Name::Container(_) => !matches!(self, Tab::Vulnerabilities | Tab::Services),
             Name::Image(_) => matches!(self, Tab::Overview | Tab::Vulnerabilities),
+            Name::Group(_) => match project_of(name) {
+                Some((_, true)) => self == Tab::Services,
+                Some((_, false)) => matches!(self, Tab::Logs | Tab::Services | Tab::Events),
+                None => false,
+            },
             _ => self == Tab::Overview,
         }
     }
+
+    /// The tab a detail of `name` opens on when the one shown isn't its: a
+    /// project's merged logs, a plan's services, else Overview.
+    pub fn first_of(name: &Name) -> Tab {
+        match project_of(name) {
+            Some((_, false)) => Tab::Logs,
+            Some((_, true)) => Tab::Services,
+            None => Tab::Overview,
+        }
+    }
+}
+
+/// A compose project's heading, by its name: the project's, and whether it is
+/// the checkout's stack before it runs. A test run's or the others' is none.
+pub fn project_of(name: &Name) -> Option<(&str, bool)> {
+    let Name::Group(id) = name else { return None };
+    if let Some(project) = id.strip_prefix("project:") {
+        return Some((project, false));
+    }
+    id.strip_prefix("planned:").map(|it| (it, true))
 }
 
 pub struct DockerPage {
@@ -315,6 +344,10 @@ impl DockerPage {
         part.rows = rows;
         self.prune_shells(cx);
         self.find_wanted(cx);
+        // A project's services that start are followed too.
+        if self.opened.as_ref().is_some_and(|it| project_of(it).is_some()) {
+            self.follow_logs(cx);
+        }
         // A container that is gone takes its detail with it.
         if let Some(opened) = &self.opened
             && self.section_of(opened) == Some(section)
@@ -344,7 +377,7 @@ impl DockerPage {
         let snapshot = &self.hub.read(cx).snapshot;
         match name {
             Name::Container(id) => snapshot.containers.iter().any(|it| it.id == *id),
-            Name::Group(_) => false,
+            Name::Group(_) => self.opened_project_of(name, snapshot).is_some(),
             // Not read yet: a container's image asked for (`v`) waits for them.
             Name::Image(_) if snapshot.images.is_empty() => true,
             Name::Image(id) => snapshot.images.iter().any(|it| it.id == *id),
@@ -420,14 +453,14 @@ impl DockerPage {
 
     /// The detail of what the row is.
     pub fn open_detail(&mut self, name: Name, cx: &mut Context<Self>) {
-        if matches!(name, Name::Group(_)) {
+        if matches!(name, Name::Group(_)) && project_of(&name).is_none() {
             return;
         }
         if self.opened.as_ref() == Some(&name) {
             return;
         }
         if !self.tab.is_of(&name) {
-            self.tab = Tab::Overview;
+            self.tab = Tab::first_of(&name);
         }
         self.opened = Some(name);
         self.follow_logs(cx);
@@ -472,9 +505,44 @@ impl DockerPage {
         self.hub.read(cx).snapshot.containers.iter().find(|it| it.id == *id).cloned()
     }
 
+    /// The compose project the detail is of: the engine's, or the checkout's
+    /// before it runs.
+    pub fn opened_project(&self, cx: &gpui::App) -> Option<ComposeProject> {
+        let opened = self.opened.as_ref()?;
+        self.opened_project_of(opened, &self.hub.read(cx).snapshot).cloned()
+    }
+
+    fn opened_project_of<'a>(
+        &'a self,
+        name: &Name,
+        snapshot: &'a overterm_docker::model::Snapshot,
+    ) -> Option<&'a ComposeProject> {
+        match project_of(name)? {
+            (project, false) => snapshot.projects.iter().find(|it| it.name == project),
+            (project, true) => self.planned.as_ref().filter(|it| it.name == project),
+        }
+    }
+
     /// The log is followed while its tab shows on a page on screen, and only
-    /// then.
+    /// then: a container's, or a project's services' merged.
     pub fn follow_logs(&mut self, cx: &mut Context<Self>) {
+        let project = (self.is_shown && self.tab == Tab::Logs)
+            .then(|| self.opened_project(cx))
+            .flatten()
+            .filter(|it| !it.planned);
+        if let Some(project) = project {
+            let hub = self.hub.read(cx);
+            let (engine, endpoint) = (hub.engine(), hub.snapshot.endpoint.clone());
+            let downloads = hub.home().map(|it| it.join("Downloads"));
+            let Some(engine) = engine else { return self.logs.stop(cx) };
+            let of = crate::logs::ProjectOf {
+                engine,
+                endpoint: endpoint.as_ref(),
+                project: &project,
+                downloads,
+            };
+            return self.logs.follow_project(of, cx);
+        }
         let wanted =
             (self.is_shown && self.tab == Tab::Logs).then(|| self.opened_container(cx)).flatten();
         let hub = self.hub.read(cx);

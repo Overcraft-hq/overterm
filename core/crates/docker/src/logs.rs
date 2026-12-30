@@ -53,7 +53,9 @@ impl LogSource for ContainerLog {
             let since = after.as_deref().and_then(overterm_logs::stamp::seconds);
             let tail = if since.is_some() { 1000 } else { u32::try_from(tail).unwrap_or(u32::MAX) };
             let options = LogOptions { tty, tail, follow: true, since, ..LogOptions::default() };
-            let logs = self.engine.logs(&self.id, &options, &self.cancel).await.ok()?;
+            // Its own: a stream that ends closes its connection by its
+            // cancel, which mustn't stop the follow, nor another's.
+            let logs = self.engine.logs(&self.id, &options, &self.cancel.child()).await.ok()?;
             let service = self.service.clone();
             let lines = stream::unfold(logs, move |mut logs| {
                 let service = service.clone();

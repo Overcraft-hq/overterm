@@ -1,8 +1,8 @@
 //! The rail's Docker panel: the tab in front's checkout's stack first — its
 //! compose projects and their containers, or the stack before it runs, with
 //! Up — then what else runs, and what went wrong elsewhere while watched. A
-//! container pressed opens in the right slot ([`crate::slot`]); a project's
-//! row folds.
+//! container or a project pressed opens in the right slot ([`crate::slot`]);
+//! a project's chevron, or ← →, folds it.
 //!
 //! - **It reads only while it is on screen**, through the slot's page: the
 //!   engine's list and the checkout's compose files, nothing of its own.
@@ -323,23 +323,18 @@ impl Rail {
         self.items(cx).iter().filter_map(Item::id).collect()
     }
 
-    /// A row pressed, or ↩ on it: a container to the slot, a project folded
-    /// or opened, the test runs on the page.
+    /// A row pressed, or ↩ on it: a container or a project to the slot, the
+    /// test runs on the page.
     pub(crate) fn press(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
         self.key_row = item.id();
         match item {
-            Item::Container { container, .. } => {
-                let id = container.id.clone();
-                self.page.update(cx, |it, cx| it.pick(id, cx));
+            Item::Container { .. } | Item::Project { .. } | Item::Planned { .. } => {
+                let Some(name) = item.name() else { return };
+                self.page.update(cx, |it, cx| it.pick(name, cx));
                 let workspace = self.workspace.clone();
                 window.defer(cx, move |window, cx| {
                     let _ = workspace.update(cx, |it, cx| it.show_aside(SLOT.id, window, cx));
                 });
-            }
-            Item::Project { .. } | Item::Planned { .. } => {
-                if let Some(id) = item.id() {
-                    self.fold(&id, None);
-                }
             }
             Item::TestRuns { .. } => self.open_page(window, cx),
             _ => {}
@@ -548,7 +543,13 @@ impl Rail {
             )
     }
 
-    fn project_body(&self, project: &ComposeProject, is_folded: bool, planned: bool) -> gpui::Div {
+    fn project_body(
+        &self,
+        project: &ComposeProject,
+        is_folded: bool,
+        planned: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let theme = self.theme;
         let tone = match project.status() {
             _ if planned => Tone::Stopped,
@@ -563,11 +564,23 @@ impl Rail {
             format!("{} of {}", project.running(), project.expected())
         };
         let chevron = if is_folded { "▸" } else { "▾" };
+        let id = format!("{}:{}", if planned { "planned" } else { "project" }, project.name);
+        let chevron = div()
+            .id(SharedString::from(format!("fold {id}")))
+            .flex_none()
+            .w(px(10.0))
+            .text_color(theme.text3)
+            .child(chevron)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.fold(&id, None);
+                cx.stop_propagation();
+                cx.notify();
+            }));
         div()
             .flex()
             .items_center()
             .gap(px(6.0))
-            .child(div().flex_none().w(px(10.0)).text_color(theme.text3).child(chevron))
+            .child(chevron)
             .child(
                 dotted(project.name.clone(), tone, theme.text, &theme)
                     .font_weight(FontWeight::MEDIUM)
@@ -621,11 +634,11 @@ impl Rail {
             match item {
                 Item::Heading(title) => drawn.push(self.heading(title)),
                 Item::Project { project, is_folded } => {
-                    let body = self.project_body(project, *is_folded, false);
+                    let body = self.project_body(project, *is_folded, false, cx);
                     drawn.push(self.row(at, item, body, cx));
                 }
                 Item::Planned { project, is_folded } => {
-                    let body = self.project_body(project, *is_folded, true);
+                    let body = self.project_body(project, *is_folded, true, cx);
                     drawn.push(self.row(at, item, body, cx));
                     drawn.push(self.up_row(project, cx));
                 }

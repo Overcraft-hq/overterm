@@ -166,6 +166,7 @@ impl DockerPage {
         &mut self,
         project: &ComposeProject,
         verb: &str,
+        services: &[String],
         profiles: &[String],
         cx: &mut Context<Self>,
     ) -> String {
@@ -182,7 +183,7 @@ impl DockerPage {
                 kept.as_ref(),
                 &base,
                 verb,
-                &[],
+                services,
                 profiles,
                 endpoint.as_ref(),
             ))
@@ -191,7 +192,7 @@ impl DockerPage {
             overterm_docker::commands::compose(
                 project,
                 verb,
-                &[],
+                services,
                 profiles,
                 endpoint.as_ref(),
                 None,
@@ -680,7 +681,7 @@ impl DockerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let line = self.compose_line(project, "watch", &[], cx);
+        let line = self.compose_line(project, "watch", &[], &[], cx);
         let folder = project.working_dir.clone().map(Into::into);
         self.type_line(Typed { line, folder }, window, cx);
     }

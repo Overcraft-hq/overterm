@@ -465,8 +465,19 @@ impl FakeEngine {
 }
 
 impl State {
+    /// As an engine says it: a container's labels, name and image among
+    /// the actor's attributes.
     fn emit(&mut self, kind: &str, action: &str, id: &str) {
-        let line = json!({"Type": kind, "Action": action, "Actor": {"ID": id}}).to_string();
+        let mut attributes = serde_json::Map::new();
+        if let Some(container) = self.containers.iter().find(|it| it.id == id) {
+            for (name, value) in &container.labels {
+                attributes.insert(name.clone(), value.clone().into());
+            }
+            attributes.insert("name".into(), container.name.clone().into());
+            attributes.insert("image".into(), container.image.clone().into());
+        }
+        let actor = json!({"ID": id, "Attributes": attributes});
+        let line = json!({"Type": kind, "Action": action, "Actor": actor}).to_string();
         self.feeds.retain(|it| it.send(line.clone()).is_ok());
     }
 }

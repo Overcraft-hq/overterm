@@ -1,5 +1,6 @@
-//! The container the rail's panel picked, in the window's one place at the
-//! right: the page's detail alone — Overview, Logs, Terminal, Files, Inspect,
+//! The container or compose project the rail's panel picked, in the window's
+//! one place at the right: the page's detail alone — a container's Overview,
+//! Logs, Terminal, Files, Inspect, Events; a project's merged Logs, Services,
 //! Events — over a page of its own that lists nothing. The right of the
 //! window is one slot: this takes it from the browser, the changes, the pull
 //! request or the use, and gives it back when it goes
@@ -54,15 +55,17 @@ impl Panel for DockerSlot {
 }
 
 impl DockerPage {
-    /// The container `id` in the slot, on the tab it was on.
-    pub(crate) fn pick(&mut self, id: String, cx: &mut Context<Self>) {
-        self.open_detail(Name::Container(id), cx);
+    /// A container or a project in the slot, on the tab it was on where it
+    /// has that tab.
+    pub(crate) fn pick(&mut self, name: Name, cx: &mut Context<Self>) {
+        self.open_detail(name, cx);
     }
 
-    /// The container the slot shows, by its id.
+    /// What the slot shows: a container by its id, a project by its
+    /// heading's (`project:<name>`, `planned:<name>`).
     pub(crate) fn picked(&self) -> Option<&str> {
         match &self.opened {
-            Some(Name::Container(id)) => Some(id),
+            Some(Name::Container(id) | Name::Group(id)) => Some(id),
             _ => None,
         }
     }
@@ -136,7 +139,7 @@ impl DockerPage {
                 .justify_center()
                 .p(px(24.0))
                 .text_color(theme.text3)
-                .child("Pick a container in the Docker panel.")
+                .child("Pick a container or a project in the Docker panel.")
                 .into_any_element()
         });
         let said = self.said.clone().or_else(|| self.problem.clone()).map(|it| {

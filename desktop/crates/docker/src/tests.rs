@@ -646,3 +646,107 @@ fn files_are_listed_and_copied_in_when_asked(cx: &mut TestAppContext) {
         it.update(|it, _, _| matches!(&it.files.changes, Some(Ok(changes)) if changes.len() == 1))
     });
 }
+
+#[gpui::test]
+fn a_projects_detail_merges_its_services_logs(cx: &mut TestAppContext) {
+    let mut containers = shop();
+    containers[1].log = vec![(false, "database system is ready".into())];
+    let mut stage = Stage::with(containers, cx);
+    stage.toggle();
+    stage.until("the containers are there", |it| it.containers().len() == 4);
+    stage.choose("shop");
+    stage.keys("enter");
+    assert_eq!(stage.opened(), Some(Name::Group("project:shop".into())));
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Logs, "a project opens on its logs");
+    let lines = |it: &mut Stage| {
+        it.update(|it, _, cx| {
+            let pane = it.logs.pane.read(cx);
+            let lines = pane.feed().lines().iter();
+            let mut said: Vec<String> = lines
+                .map(|it| format!("{}: {}", it.source.clone().unwrap_or_default(), it.message))
+                .collect();
+            said.sort();
+            said
+        })
+    };
+    // Each line with its service; only what runs is followed: the exited
+    // worker isn't.
+    stage.until("every running service's lines", |it| {
+        let lines = lines(it);
+        ["db: database system is ready", "web: error: no favicon", "web: listening on :80"]
+            .iter()
+            .all(|line| lines.iter().any(|it| it == line))
+    });
+    assert!(stage.asked("/containers/d1/logs") >= 1 && stage.asked("/containers/w1/logs") >= 1);
+    assert_eq!(stage.asked("/containers/k1/logs"), 0);
+    // A service that starts is followed too.
+    stage.fake.engine.set_state("k1", "running");
+    stage.fake.engine.emit("container", "start", "k1");
+    stage.until("the worker followed", |it| it.asked("/containers/k1/logs") >= 1);
+    // Another tab lets them all go.
+    stage.update(|it, _, cx| it.set_tab(Tab::Services, cx));
+    assert!(!stage.update(|it, _, _| it.logs.is_following()));
+    let titles = stage.update(|it, _, cx| {
+        let project = it.opened_project(cx).unwrap();
+        let web = project.services.iter().find(|it| it.name == "web").unwrap();
+        it.service_verbs(&project, web, cx).into_iter().map(|it| it.title).collect::<Vec<_>>()
+    });
+    assert_eq!(
+        titles,
+        [
+            "Rebuild and Start in a Tab",
+            "Restart",
+            "Show Its Logs",
+            "Follow Logs in a Tab",
+            "Pull in a Tab",
+            "Run a One-Off in a Tab",
+            "Copy Name"
+        ]
+    );
+    // A service's pull is typed in the project's folder, for that service.
+    stage.update(|it, window, cx| {
+        let project = it.opened_project(cx).unwrap();
+        it.run(crate::verbs::Does::Service(project, "web".into(), "pull"), window, cx);
+    });
+    let typed = stage.typed();
+    let last = typed.last().expect("a line typed");
+    assert!(last.line.ends_with("pull web"), "{}", last.line);
+    assert_eq!(last.folder.as_deref(), Some(Path::new("/work/shop")));
+    // Show Its Logs: the Logs tab, narrowed to the service.
+    stage.update(|it, window, cx| {
+        it.run(crate::verbs::Does::ShowLogs("shop".into(), "db".into()), window, cx);
+    });
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Logs);
+    let source = stage.update(|it, _, cx| it.logs.pane.read(cx).source().map(str::to_owned));
+    assert_eq!(source.as_deref(), Some("db"));
+    // Its events are the project's.
+    stage.update(|it, _, cx| it.set_tab(Tab::Events, cx));
+    stage.fake.engine.set_state("d1", "exited");
+    stage.fake.engine.emit("container", "die", "d1");
+    stage.until("its death kept", |it| {
+        it.hub.read_with(&it.cx, |hub, _| {
+            hub.events.of_project("shop").iter().any(|it| it.container == "d1" && it.verb == "die")
+        })
+    });
+    // A container of it pressed is its detail.
+    stage.update(|it, _, cx| it.open_detail(Name::Container("w1".into()), cx));
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Events, "a container has Events too");
+}
+
+#[test]
+fn a_projects_subtitle_says_where_and_how_much() {
+    let mut project = overterm_docker::compose::ComposeProject {
+        name: "shop".into(),
+        working_dir: Some("/Users/me/work/shop".into()),
+        config_files: Vec::new(),
+        services: Vec::new(),
+        planned: false,
+    };
+    assert_eq!(
+        crate::project::subtitle(&project, Some("/Users/me")),
+        "~/work/shop  —  0 of 0 running"
+    );
+    project.planned = true;
+    project.working_dir = None;
+    assert_eq!(crate::project::subtitle(&project, None), "not created: 0 services");
+}
