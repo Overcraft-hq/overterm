@@ -70,16 +70,25 @@ fn steps(run: &mut Run<'_>) {
     let view = run.view();
     run.check("the row opens it again", again, || view.to_string());
 
-    // The changes shown: the fifth step done, the others still to do.
+    // The changes shown: the fifth step done. A narrow window puts the sidebar's panel away
+    // for them, and the card with it: the step is read where it is kept.
     let _ = run.drive().press("icon.changes");
-    let changes = run.eventually(SOON, |drive| {
+    let dated = |support: &Path| {
+        kept(support)["onboarding.steps"].get("changes").is_some_and(|it| it.is_number())
+    };
+    let changes = run.eventually(SOON, |_| dated(&support));
+    run.check("showing the changes does its step, kept with when", changes, || {
+        kept(&support).to_string()
+    });
+    let _ = run.drive().press("icon.changes");
+    if run.view().find("start.card").is_none() {
+        let _ = run.drive().press("icon.files");
+    }
+    let done = run.eventually(SOON, |drive| {
         states(&drive.view(), "start.step.changes").contains(&"done".to_owned())
     });
     let view = run.view();
-    run.check("showing the changes does its step", changes, || view.to_string());
-    let dated = kept(&support)["onboarding.steps"].get("changes").is_some_and(|it| it.is_number());
-    run.check("the step is kept with when", dated, || kept(&support).to_string());
-    let _ = run.drive().press("icon.changes");
+    run.check("and the card says it is done", done, || view.to_string());
 
     let _ = run.drive().press("start.foot.checkSetup");
     let setup = run.eventually(SOON, |drive| drive.view().find("setup.row.shell").is_some());
