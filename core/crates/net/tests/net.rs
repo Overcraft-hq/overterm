@@ -490,3 +490,67 @@ fn async_callers_await_from_any_executor() {
     ));
     assert!(answers.iter().all(|it| it.as_ref().is_ok_and(|response| response.body == b"hello")));
 }
+
+/// A stand-in for Docker's `\\.\pipe\docker_engine`: a pipe of the test's own,
+/// an instance waiting for the next client as each is taken.
+#[cfg(windows)]
+fn pipe_server(runtime: &tokio::runtime::Runtime, requests: Arc<AtomicUsize>) -> String {
+    use tokio::net::windows::named_pipe::ServerOptions;
+    let name = format!(r"\\.\pipe\overterm-test-{}-{}", std::process::id(), rand_part());
+    let _entered = runtime.enter();
+    let mut server =
+        ServerOptions::new().first_pipe_instance(true).create(&name).expect("a pipe of its own");
+    let named = name.clone();
+    runtime.spawn(async move {
+        loop {
+            if server.connect().await.is_err() {
+                return;
+            }
+            let Ok(next) = ServerOptions::new().create(&named) else { return };
+            serve(std::mem::replace(&mut server, next), requests.clone());
+        }
+    });
+    name
+}
+
+#[cfg(windows)]
+fn rand_part() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+}
+
+#[cfg(windows)]
+#[test]
+fn a_request_over_a_named_pipe() {
+    let server = Server::start();
+    let pipe = pipe_server(&server._runtime, server.requests.clone());
+    let net = Net::new().expect("the network");
+    let transport = net.transport(Address::Pipe(pipe), "docker");
+    let hello = transport.send_blocking(Request::get("/hello"), &Cancel::new());
+    let hello = hello.expect("an answer");
+    assert_eq!(hello.body, b"hello");
+    assert_eq!(hello.header("x-host"), Some("docker"));
+    let body = vec![b'.'; 1 << 20];
+    let echo = Request::new(http::Method::POST, "/echo").body(body.clone());
+    let echoed = transport.send_blocking(echo, &Cancel::new()).expect("an answer");
+    assert!(echoed.body == body, "{} bytes came back", echoed.body.len());
+    // Several at once: an instance busy is waited for, or another taken.
+    let all = (0..8).map(|_| transport.send(Request::get("/hello"), &Cancel::new()));
+    for answer in futures::executor::block_on(futures::future::join_all(all)) {
+        assert_eq!(answer.expect("an answer").body, b"hello");
+    }
+    let gone = net.transport(Address::Pipe(r"\\.\pipe\overterm-test-none".into()), "docker");
+    let said = gone.send_blocking(Request::get("/hello"), &Cancel::new()).unwrap_err();
+    assert!(matches!(said, Error::Refused(_)), "{said:?}");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_named_pipe_is_windows_alone() {
+    let net = Net::new().expect("the network");
+    let transport = net.transport(Address::Pipe(r"\\.\pipe\docker_engine".into()), "docker");
+    let said = transport.send_blocking(Request::get("/_ping"), &Cancel::new()).unwrap_err();
+    assert!(said.to_string().contains("a Windows named pipe"), "{said}");
+}

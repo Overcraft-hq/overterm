@@ -178,3 +178,22 @@ fn an_engine_that_isnt_there_says_so() {
     );
     assert!(block_on(ssh.ping()).is_err());
 }
+
+/// Docker's default on Windows is reached as a named pipe; elsewhere there
+/// are none, and the ping says so rather than that it isn't supported.
+#[cfg(not(windows))]
+#[test]
+fn a_named_pipe_engine_is_windows_alone() {
+    let endpoint = Endpoint {
+        address: Endpoint::address_of("npipe:////./pipe/docker_engine"),
+        context: None,
+        source: "test".to_owned(),
+    };
+    let net = Net::new().unwrap();
+    let error = block_on(Engine::new(&net, endpoint).ping()).expect_err("no pipe here");
+    assert!(
+        error.message.contains(r"\\.\pipe\docker_engine is a Windows named pipe"),
+        "{}",
+        error.message
+    );
+}
