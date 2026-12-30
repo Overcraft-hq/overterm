@@ -268,6 +268,16 @@ impl Drive for Real {
                 }
                 roots.extend(view.roots);
             }
+            // What an agent asks, over its pane in the tab in front: as the test window's.
+            for (words, answers) in front.map(|it| cards(it, cx)).unwrap_or_default() {
+                let mut card = Node::new("card").id("card").text(&words);
+                for (at, answer) in answers.iter().enumerate() {
+                    card = card.child(Node::new("button").id(&format!("card.{at}")).text(answer));
+                }
+                if let Some(first) = roots.first_mut() {
+                    first.children.push(card);
+                }
+            }
             if let Some(prompt) = cx.global::<Prompts>().node(cx)
                 && let Some(first) = roots.first_mut()
             {
@@ -289,6 +299,13 @@ impl Drive for Real {
         if let Some(answer) = id.strip_prefix("prompt.") {
             let answer = answer.to_owned();
             let done = self.ask(move |cx| Prompts::answer(&answer, cx));
+            self.caught_up();
+            return done.and_then(|it| it);
+        }
+        if let Some(at) = id.strip_prefix("card.") {
+            let at: usize = at.parse().map_err(|_| format!("nothing is {id}"))?;
+            let front = self.front.ok_or("no window")?;
+            let done = self.ask(move |cx| press_card(front, at, cx));
             self.caught_up();
             return done.and_then(|it| it);
         }
@@ -329,6 +346,36 @@ impl Drive for Real {
 
     fn platform(&self) -> &Platform {
         &self.platform
+    }
+}
+
+/// The agents of the app, for what they ask over a pane: set by the app as it makes them.
+pub struct AgentsHere(pub gpui::Entity<crate::agents::Agents>);
+
+impl Global for AgentsHere {}
+
+/// The panes of the tab in front of `window`.
+fn front_panes(window: WindowHandle<Workspace>, cx: &App) -> Vec<overterm_layout::PaneId> {
+    let read = window.read(cx).ok();
+    read.and_then(|it| it.tabs().selected().map(|it| it.panes.leaves())).unwrap_or_default()
+}
+
+/// The questions over the panes of the tab in front, each with its buttons.
+fn cards(window: WindowHandle<Workspace>, cx: &App) -> Vec<(String, Vec<String>)> {
+    let Some(agents) = cx.try_global::<AgentsHere>() else { return Vec::new() };
+    let agents = agents.0.read(cx);
+    front_panes(window, cx).into_iter().filter_map(|pane| agents.asked_over(pane, cx)).collect()
+}
+
+/// The button at `at` of the question over a pane of the tab in front.
+fn press_card(window: WindowHandle<Workspace>, at: usize, cx: &mut App) -> Result<(), String> {
+    let agents = cx.try_global::<AgentsHere>().ok_or("no agents")?.0.clone();
+    let panes = front_panes(window, cx);
+    let asked = panes.into_iter().find(|it| agents.read(cx).asked_over(*it, cx).is_some());
+    let card = asked.and_then(|pane| agents.read(cx).card_over(pane)).ok_or("nothing is asked")?;
+    match card.update(cx, |it, cx| it.press_at(at, cx)) {
+        true => Ok(()),
+        false => Err(format!("nothing is card.{at}")),
     }
 }
 

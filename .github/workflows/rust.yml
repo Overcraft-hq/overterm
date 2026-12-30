@@ -230,8 +230,18 @@ jobs:
       # same ones the tests ran without a screen (`default`: every area whose
       # window is the app's, but the timed one), and those that need a window;
       # each system runs those it can.
+      # A screen as wide as a person's: the first window is 1200 points wide, and
+      # Windows's 1024 × 768 made it narrower, so a view at the right put the
+      # sidebar's panel away (docker::panel). xvfb's own is 640 × 480.
+      - name: A 1920 × 1080 screen on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+
       - name: Scenarios in a real window
-        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} cargo test --package overterm-app --features e2e --test window --locked
+        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"' || '' }} cargo test --package overterm-app --features e2e --test window --locked
         env:
           OVERTERM_E2E: default
 

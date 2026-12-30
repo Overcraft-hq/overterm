@@ -138,6 +138,15 @@ impl Card {
         self.is_read && (self.name.is_none() || !typed.trim().is_empty())
     }
 
+    /// The button at `at`, in the order drawn (`answer-<at>`), pressed as a click on it:
+    /// a scenario's in a real window, where nothing says where it is drawn. A yes still
+    /// only once all of the question was read. False when there is no such button.
+    pub fn press_at(&mut self, at: usize, cx: &mut Context<Self>) -> bool {
+        let Some(way) = self.ways(cx).into_iter().nth(at) else { return false };
+        self.press(way.reply, cx);
+        true
+    }
+
     fn press(&mut self, reply: Reply, cx: &mut Context<Self>) {
         if reply != Reply::No && !self.is_open(cx) {
             return;

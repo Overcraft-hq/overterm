@@ -24,7 +24,11 @@ fn steps(run: &mut Run<'_>) {
     let shown = run.eventually(Duration::from_secs(5), |drive| panel(&drive.view()).is_some());
     let view = run.view();
     run.check("its icon shows Overgit in the sidebar", shown, || view.to_string());
-    let about = panel(&view).is_some_and(|it| it.children.iter().any(|it| it.role == "folder"));
+    // Once the shell has said where it is: in a real window it starts after the window.
+    let about = run.eventually(Duration::from_secs(10), |drive| {
+        panel(&drive.view()).is_some_and(|it| it.children.iter().any(|it| it.role == "folder"))
+    });
+    let view = run.view();
     run.check("it is told the tab's folder", about, || view.to_string());
     let _ = run.drive().press("icon.overgit");
     let gone = run.eventually(Duration::from_secs(5), |drive| panel(&drive.view()).is_none());
