@@ -588,6 +588,26 @@ impl Settings {
         }
     }
 
+    /// The clipboard history's, Settings ▸ Clipboard: a key every app needs is no key.
+    pub fn clipboard(&self) -> overterm_clipboard::ClipboardOptions {
+        let combo = overterm_settings::keys::KeyCombo::parse(&self.word("clipboard.hotkey"));
+        let hot_key = combo
+            .map(|it| it.text())
+            .filter(|it| !overterm_clipboard::ClipboardOptions::refuses_hot_key(it));
+        let whole = |key: &str| self.number(key).max(0.0) as i64;
+        overterm_clipboard::ClipboardOptions {
+            enabled: self.is_on("clipboard.history"),
+            hot_key,
+            max_items: whole("clipboard.maxItems"),
+            retention_days: whole("clipboard.retentionDays"),
+            max_image_bytes: (whole("clipboard.maxImageMB") as usize).saturating_mul(1_000_000),
+            record_secrets: self.is_on("clipboard.recordSecrets"),
+            excluded_apps: overterm_clipboard::ClipboardOptions::apps(
+                &self.list("clipboard.excludedApps"),
+            ),
+        }
+    }
+
     /// What is minded of the agents that end.
     pub fn minds(&self) -> overterm_activity_page::Minds {
         let looks = self.is_on("activity.enabled");

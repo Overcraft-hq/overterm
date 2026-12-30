@@ -217,6 +217,7 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
+        clipboard(&launch.platform, &settings, cx);
         let updates =
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
@@ -347,6 +348,7 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
+        clipboard(&launch.platform, &settings, cx);
         let updates =
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
@@ -598,6 +600,17 @@ fn options(servers: &Arc<Servers>, terraforms: &Entity<Terraforms>, kept: &Kept)
         opener: Opener::new(move |_| kept.opener().map(|it| it.1.into())),
         ..Options::default()
     }
+}
+
+/// The clipboard history, off until Settings ▸ Clipboard turns it on, following them.
+fn clipboard(platform: &overterm_platform::Platform, settings: &Entity<Settings>, cx: &mut App) {
+    let history = overterm_clipboard_view::History::start(platform, cx);
+    history.update(cx, |it, cx| it.apply(settings.read(cx).clipboard(), cx));
+    cx.subscribe(settings, move |settings, _: &crate::settings::Changed, cx| {
+        let options = settings.read(cx).clipboard();
+        history.update(cx, |it, cx| it.apply(options, cx));
+    })
+    .detach();
 }
 
 #[cfg(test)]

@@ -99,6 +99,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
 | `desktop/crates/review` | a review over the tabs (⇧⌘R): a branch with what isn't committed, some commits, a range or a pull request (`gh pr diff`), its files at the left, the one picked side by side, `j` `k` `n` `p` `v` and `/` |
 | `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
+| `desktop/crates/clipboard` | the clipboard history: watched only while Settings ▸ Clipboard has it on, each copy judged and kept by `core/crates/clipboard`'s rules on a thread of its own, its key taken from every app (`overterm-platform`'s `hot_key`), its panel over the window or over another app; an isolated run's clipboard a stand-in in its folder, its key a recorder |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |

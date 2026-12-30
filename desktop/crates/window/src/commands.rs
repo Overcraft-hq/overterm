@@ -51,6 +51,8 @@ actions!(
         /// One query over the terminal, the checkout's files and what they
         /// say, and the other panes.
         SearchTerminalAndFiles,
+        /// What was copied lately, to paste again.
+        ClipboardHistory,
         /// What runs in the tab in front, under it.
         TabInfo,
         ToggleSidebar,
@@ -455,6 +457,12 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| it.host.clone().search(it, window, cx),
         )
         .on("alt-cmd-f", Some("ctrl-shift-x f")),
+        own::<ClipboardHistory>(
+            "clipboard.history",
+            "Clipboard History",
+            |it, _, _| !it.has_sheet(),
+            |it, window, cx| it.host.clone().clipboard(it, window, cx),
+        ),
         own::<TabPeek>("tabs.peek", "Tab Peek", |it, _, _| it.can_peek(), Workspace::toggle_peek)
             .on("cmd-shift-e", Some("ctrl-shift-x o")),
         own::<ToggleSidebar>(

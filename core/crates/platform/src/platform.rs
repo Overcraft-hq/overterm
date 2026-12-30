@@ -211,6 +211,18 @@ impl Platform {
         if self.is_isolated() { None } else { Awake::system() }
     }
 
+    /// The system's clipboard, for its history, where the system lets it be
+    /// watched. An isolated run has none: it never reads what the person copied.
+    pub fn pasteboard(&self) -> Option<crate::pasteboard::Pasteboard> {
+        if self.is_isolated() { None } else { crate::pasteboard::Pasteboard::system() }
+    }
+
+    /// What takes a key from every app. An isolated run has none: no key of
+    /// the person's is taken by a test.
+    pub fn hot_keys(&self) -> Option<crate::hot_key::HotKeys> {
+        (!self.is_isolated()).then(crate::hot_key::HotKeys::system)
+    }
+
     /// The watchers that whoever follows the same folder shares.
     pub fn watchers(&self) -> &Watchers {
         &self.0.watchers
@@ -349,6 +361,8 @@ mod tests {
         );
 
         assert!(platform.secure_input().is_none());
+        assert!(platform.pasteboard().is_none());
+        assert!(platform.hot_keys().is_none());
 
         let file = home.join("note");
         std::fs::write(&file, "x").unwrap();

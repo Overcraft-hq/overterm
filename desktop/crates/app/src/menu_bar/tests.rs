@@ -61,7 +61,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has three more, to hide apps and for its secure keyboard entry.
-    let count = if cfg!(target_os = "macos") { 160 } else { 157 };
+    let count = if cfg!(target_os = "macos") { 161 } else { 158 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -189,7 +189,10 @@ impl Stage {
 #[gpui::test]
 fn the_edit_menu_is_the_files(cx: &mut TestAppContext) {
     let stage = Stage::new(cx);
-    assert_eq!(stage.can("Edit", cx), ["Paste", "Select All", "Find…", "Search Terminal & Files…"]);
+    assert_eq!(
+        stage.can("Edit", cx),
+        ["Paste", "Select All", "Find…", "Search Terminal & Files…", "Clipboard History"]
+    );
     let saves = |cx: &mut TestAppContext| {
         let can = stage.can("File", cx);
         ["Save", "Save All"].map(|it| can.iter().any(|can| can == it))
@@ -200,18 +203,27 @@ fn the_edit_menu_is_the_files(cx: &mut TestAppContext) {
     assert_eq!(stage.text(cx), "new one two\n");
     assert_eq!(
         stage.can("Edit", cx),
-        ["Undo", "Paste", "Select All", "Find…", "Search Terminal & Files…"]
+        ["Undo", "Paste", "Select All", "Find…", "Search Terminal & Files…", "Clipboard History"]
     );
     stage.choose("Undo", cx);
     assert_eq!(stage.text(cx), "one two\n");
     assert_eq!(
         stage.can("Edit", cx),
-        ["Redo", "Paste", "Select All", "Find…", "Search Terminal & Files…"]
+        ["Redo", "Paste", "Select All", "Find…", "Search Terminal & Files…", "Clipboard History"]
     );
     stage.choose("Redo", cx);
     assert_eq!(stage.text(cx), "new one two\n");
     stage.choose("Select All", cx);
-    let all = ["Undo", "Cut", "Copy", "Paste", "Select All", "Find…", "Search Terminal & Files…"];
+    let all = [
+        "Undo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Select All",
+        "Find…",
+        "Search Terminal & Files…",
+        "Clipboard History",
+    ];
     assert_eq!(stage.can("Edit", cx), all);
     stage.choose("Cut", cx);
     assert_eq!(stage.text(cx), "");
@@ -256,8 +268,17 @@ fn the_edit_menu_is_a_fields(cx: &mut TestAppContext) {
     let stage = Stage::new(cx);
     // The editor's own: what can be done there it doesn't say.
     stage.choose("Find…", cx);
-    let all =
-        ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All", "Find…", "Search Terminal & Files…"];
+    let all = [
+        "Undo",
+        "Redo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Select All",
+        "Find…",
+        "Search Terminal & Files…",
+        "Clipboard History",
+    ];
     assert_eq!(stage.can("Edit", cx), all);
     stage.inside(cx).simulate_input("two");
     stage.choose("Select All", cx);
@@ -267,13 +288,24 @@ fn the_edit_menu_is_a_fields(cx: &mut TestAppContext) {
     stage.inside(cx).simulate_keystrokes("escape");
     // The window's.
     stage.choose("Rename Pane…", cx);
-    assert_eq!(stage.can("Edit", cx), ["Paste", "Search Terminal & Files…"]);
+    assert_eq!(stage.can("Edit", cx), ["Paste", "Search Terminal & Files…", "Clipboard History"]);
     stage.inside(cx).simulate_input("mine");
     stage.choose("Select All", cx);
-    let all = ["Undo", "Cut", "Copy", "Paste", "Select All", "Search Terminal & Files…"];
+    let all = [
+        "Undo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Select All",
+        "Search Terminal & Files…",
+        "Clipboard History",
+    ];
     assert_eq!(stage.can("Edit", cx), all);
     stage.choose("Undo", cx);
-    assert_eq!(stage.can("Edit", cx), ["Redo", "Paste", "Search Terminal & Files…"]);
+    assert_eq!(
+        stage.can("Edit", cx),
+        ["Redo", "Paste", "Search Terminal & Files…", "Clipboard History"]
+    );
     assert_eq!(stage.text(cx), "one two\n");
 }
 

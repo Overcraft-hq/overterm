@@ -239,6 +239,9 @@ pub trait Host: 'static {
     /// the other panes.
     fn search(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 
+    /// Shows the clipboard history over the window.
+    fn clipboard(&self, _: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
+
     /// Asks in a sheet what a new task is, for the repository of the tab in front.
     fn new_task(&self, _: &Workspace, _: &mut Window, _: &mut Context<Workspace>) {}
 

@@ -1,0 +1,29 @@
+[package]
+name = "overterm-clipboard-view"
+description = "The clipboard history: the clipboard watched while it is on, each copy judged and kept, its key from any app, and its panel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+overterm-clipboard = { path = "../../../core/crates/clipboard" }
+overterm-e2e = { path = "../e2e" }
+overterm-field = { path = "../field" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-settings-page = { path = "../settings" }
+overterm-terminal = { path = "../terminal" }
+overterm-window = { path = "../window" }
+serde_json.workspace = true
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
