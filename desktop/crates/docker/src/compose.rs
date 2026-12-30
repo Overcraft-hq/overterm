@@ -27,6 +27,7 @@ use overterm_docker::compose_ports::{self, Holder, PlanInput, PortKey, PortPlan}
 use overterm_docker::facts::{self, ComposeFacts};
 use overterm_docker::models::ContainerSummary;
 use overterm_docker::port_store::{self, KeptMove, Override, PortStore};
+use overterm_docker::worktree_stacks;
 use overterm_platform::process::Cancel;
 use overterm_window::Confirmation;
 
@@ -704,6 +705,21 @@ impl DockerPage {
         let hub = self.hub.read(cx);
         let home = hub.home().map(Path::to_path_buf);
         let cli = hub.cli();
+        // The repository's worktrees, for the rail's stacks side by side.
+        let git = self
+            .rail_shown
+            .then(|| hub.place())
+            .flatten()
+            .and_then(|it| overterm_git::program::Git::new(&it.processes, &it.environment));
+        let listed = cx.background_spawn({
+            let directory = directory.clone();
+            let home = home.clone();
+            async move {
+                let checkout = overterm_platform::checkout_of(&directory, home.as_deref());
+                let git = git.filter(|_| checkout.join(".git").symlink_metadata().is_ok());
+                git.map(|git| worktrees(&git, &checkout)).unwrap_or_default()
+            }
+        });
         let read = cx.background_spawn(async move {
             let checkout = overterm_platform::checkout_of(&directory, home.as_deref());
             // A folder in no checkout is no place to look: it may be a disk.
@@ -739,7 +755,9 @@ impl DockerPage {
         });
         self.plan_task = Some(cx.spawn(async move |this, cx| {
             let read = read.await;
+            let listed = listed.await;
             let _ = this.update(cx, |it, cx| {
+                (it.worktrees, it.with_compose) = listed;
                 it.checkout = read.as_ref().map(|it| it.0.clone());
                 match read {
                     None => (it.planned, it.plan_problem) = (None, None),
@@ -751,6 +769,34 @@ impl DockerPage {
             });
         }));
     }
+}
+
+/// The checkout's repository's worktrees — none but itself, nothing — and
+/// which of them has a compose file, by path.
+fn worktrees(
+    git: &overterm_git::program::Git,
+    checkout: &Path,
+) -> (Vec<worktree_stacks::Worktree>, HashSet<String>) {
+    let Ok(said) = git.run(checkout, &["worktree", "list", "--porcelain"], &Cancel::new()) else {
+        return Default::default();
+    };
+    let listed: Vec<worktree_stacks::Worktree> = overterm_git::worktree::parse(&said.text)
+        .into_iter()
+        .filter(|it| !it.bare && !it.prunable)
+        .map(|it| worktree_stacks::Worktree { name: it.display_name(), path: it.path })
+        .collect();
+    if listed.len() < 2 {
+        return Default::default();
+    }
+    let with_compose = listed
+        .iter()
+        .filter(|it| {
+            let folder = Path::new(&it.path);
+            !port_store::compose_files(folder, &dot_env(folder)).is_empty()
+        })
+        .map(|it| it.path.clone())
+        .collect();
+    (listed, with_compose)
 }
 
 fn cannot_move(project: &ComposeProject) -> String {

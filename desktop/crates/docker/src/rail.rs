@@ -23,6 +23,7 @@ use overterm_docker::compose::{self, ComposeProject};
 use overterm_docker::database::address::EngineConnection;
 use overterm_docker::elsewhere::{self, Failures};
 use overterm_docker::models::ContainerSummary;
+use overterm_docker::worktree_stacks::{self, Kind};
 use overterm_window::{
     About, ChromeTheme, Front, Icon, Panel, Stands, Workspace, button, color, panel_header, status,
     tip,
@@ -106,6 +107,8 @@ pub(crate) enum Item {
     },
     /// No project here, before it runs or since.
     Nothing,
+    /// A worktree of the checkout's repository, with its stack (DOCK-N1).
+    Stack(Box<worktree_stacks::Row>),
     TestRuns {
         running: usize,
         runs: usize,
@@ -120,7 +123,7 @@ impl Item {
             Item::Planned { project, .. } => Some(format!("planned:{}", project.name)),
             Item::Container { container, .. } => Some(container.id.clone()),
             Item::TestRuns { .. } => Some(TEST_RUNS.to_owned()),
-            Item::Heading(_) | Item::Service { .. } | Item::Nothing => None,
+            Item::Heading(_) | Item::Service { .. } | Item::Nothing | Item::Stack(_) => None,
         }
     }
 
@@ -144,6 +147,8 @@ pub(crate) struct Seen<'a> {
     pub folded: &'a HashSet<String>,
     pub failures: &'a Failures,
     pub show_all: bool,
+    /// The repository's worktrees' stacks, when it has two or more.
+    pub stacks: &'a [worktree_stacks::Row],
 }
 
 /// The panel's lines. Pure.
@@ -182,6 +187,10 @@ pub(crate) fn items(seen: &Seen) -> Vec<Item> {
     if here.is_empty() && planned.is_none() {
         items.push(Item::Nothing);
     }
+    if seen.stacks.len() > 1 {
+        items.push(Item::Heading("Worktrees"));
+        items.extend(seen.stacks.iter().cloned().map(Box::new).map(Item::Stack));
+    }
     let others = elsewhere::elsewhere(seen.containers, &mine, seen.failures, seen.show_all);
     let runs = if seen.show_all { seen.runs } else { &[] };
     if !others.is_empty() || !runs.is_empty() {
@@ -204,6 +213,19 @@ pub(crate) fn items(seen: &Seen) -> Vec<Item> {
         }
     }
     items
+}
+
+/// A worktree's stack before anything of it runs, as an Up takes it: its
+/// folder, the files there read when it goes up.
+fn checkout_stack(folder: &str) -> ComposeProject {
+    let name = folder.rsplit(['/', '\\']).find(|it| !it.is_empty()).unwrap_or(folder);
+    ComposeProject {
+        name: name.to_owned(),
+        working_dir: Some(folder.to_owned()),
+        config_files: Vec::new(),
+        services: Vec::new(),
+        planned: true,
+    }
 }
 
 /// ↑↓ from `from` in `rows`: the first or last when it stands on none.
@@ -306,6 +328,13 @@ impl Rail {
     pub(crate) fn items(&self, cx: &App) -> Vec<Item> {
         let (hub, page) = (self.hub.read(cx), self.page.read(cx));
         let checkout = page.checkout.as_ref().map(|it| it.to_string_lossy().into_owned());
+        let stacks = worktree_stacks::rows(
+            &page.worktrees,
+            &hub.snapshot.projects,
+            checkout.as_deref(),
+            hub.snapshot.published_host.as_deref(),
+            |it| page.has_own_ports(it, cx),
+        );
         items(&Seen {
             containers: &hub.snapshot.containers,
             projects: &hub.snapshot.projects,
@@ -315,6 +344,7 @@ impl Rail {
             folded: &self.folded,
             failures: &self.failures,
             show_all: hub.wishes().show_all,
+            stacks: &stacks,
         })
     }
 
@@ -626,6 +656,143 @@ impl Rail {
             .into_any_element()
     }
 
+    /// A worktree and its stack: Up, Down and Open on it.
+    fn stack_row(
+        &self,
+        at: usize,
+        row: &worktree_stacks::Row,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = self.theme;
+        let tone = match row.kind {
+            Kind::Good => Tone::Running,
+            Kind::Pending => Tone::Waiting,
+            Kind::Failed => Tone::Failed,
+            Kind::Idle => Tone::Stopped,
+        };
+        let here = if row.current { " (here)" } else { "" };
+        let others = if row.others > 0 { format!(" · +{}", row.others) } else { String::new() };
+        let small = |id: &'static str, sign: &'static str, help: String| {
+            div()
+                .id((id, at))
+                .role(Role::Button)
+                .aria_label(help.clone())
+                .flex_none()
+                .px(px(4.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .text_color(theme.text2)
+                .hover(|it| it.bg(theme.row_hovered))
+                .child(sign)
+                .tooltip(tip(help, &theme))
+        };
+        let mut buttons = Vec::new();
+        match &row.project {
+            Some(project) if project.status() == compose::ProjectStatus::Stopped => {
+                let target = project.clone();
+                buttons.push(
+                    small("stack up", "▶", "Up — docker compose up -d in its worktree".into())
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            let does = crate::verbs::Does::Up(
+                                target.clone(),
+                                crate::compose::FreePorts::Ask,
+                                Vec::new(),
+                            );
+                            this.page.update(cx, |it, cx| it.run(does, window, cx));
+                        })),
+                );
+            }
+            Some(project) => {
+                let target = project.clone();
+                buttons.push(small("stack down", "■", "Down — asked first".into()).on_click(
+                    cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let does = crate::verbs::Does::Compose(target.clone(), "down");
+                        this.page.update(cx, |it, cx| it.run(does, window, cx));
+                    }),
+                ));
+            }
+            None if self.page.read(cx).with_compose.contains(&row.worktree.path) => {
+                let folder = row.worktree.path.clone();
+                buttons.push(
+                    small(
+                        "stack up",
+                        "▶",
+                        "Up — docker compose up -d in its worktree, another worktree's ports or name taken, asked first".into(),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let does = crate::verbs::Does::Up(
+                            checkout_stack(&folder),
+                            crate::compose::FreePorts::Ask,
+                            Vec::new(),
+                        );
+                        this.page.update(cx, |it, cx| it.run(does, window, cx));
+                    })),
+                );
+            }
+            None => {}
+        }
+        if let Some(project) = &row.project {
+            let name = crate::rows::Name::Group(format!("project:{}", project.name));
+            buttons.push(small("stack open", "↗", "Open its project".into()).on_click(
+                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    let name = name.clone();
+                    this.page.update(cx, |it, cx| it.pick(name, cx));
+                    let workspace = this.workspace.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = workspace.update(cx, |it, cx| it.show_aside(SLOT.id, window, cx));
+                    });
+                }),
+            ));
+        }
+        let ports = (!row.ports.is_empty()).then(|| {
+            let said = if row.moved { "own ports " } else { "ports " };
+            div()
+                .truncate()
+                .text_color(if row.moved { theme.accent_text } else { theme.text2 })
+                .child(format!("{said}{}", row.ports.join(", ")))
+        });
+        let images = (!row.images.is_empty()).then(|| {
+            div()
+                .id(("stack images", at))
+                .truncate()
+                .text_color(theme.text3)
+                .child(row.images.join("  "))
+                .tooltip(tip(row.images.join("\n"), &theme))
+        });
+        div()
+            .id(("docker worktree", at))
+            .role(Role::Group)
+            .aria_label(format!("docker.worktree.{}", row.worktree.name))
+            .px(px(12.0))
+            .py(px(4.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        dotted(format!("{}{here}", row.worktree.name), tone, theme.text, &theme)
+                            .font_weight(FontWeight::MEDIUM)
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.0))
+                            .text_color(theme.text3)
+                            .child(format!("{}{others}", row.state)),
+                    )
+                    .child(div().flex_1())
+                    .children(buttons),
+            )
+            .child(div().text_size(px(11.0)).flex().flex_col().children(ports).children(images))
+            .into_any_element()
+    }
+
     fn list(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = self.theme;
         let items = self.items(cx);
@@ -701,6 +868,7 @@ impl Rail {
                         );
                     }
                 }
+                Item::Stack(row) => drawn.push(self.stack_row(at, row, cx)),
                 Item::TestRuns { running, runs } => {
                     let plural = if *runs == 1 { "" } else { "s" };
                     let body = div().flex().flex_col().py(px(3.0)).child("Testcontainers").child(

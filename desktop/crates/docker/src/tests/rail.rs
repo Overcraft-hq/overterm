@@ -47,6 +47,7 @@ fn said(items: &[Item]) -> Vec<String> {
             Item::Heading(title) => format!("# {title}"),
             Item::Service { name, .. } => format!("service {name}"),
             Item::Nothing => "nothing".into(),
+            Item::Stack(row) => format!("worktree {} {}", row.worktree.name, row.state),
             Item::Container { failed: Some(why), .. } => format!("{} ({why})", it.id().unwrap()),
             _ => it.id().unwrap(),
         })
@@ -60,6 +61,7 @@ struct Case {
     folded: HashSet<String>,
     failures: Failures,
     show_all: bool,
+    worktrees: Vec<overterm_docker::worktree_stacks::Worktree>,
 }
 
 impl Case {
@@ -72,12 +74,20 @@ impl Case {
             folded,
             failures,
             show_all: true,
+            worktrees: Vec::new(),
         }
     }
 
     fn items(&self) -> Vec<String> {
         let (projects, _) = compose::group(&self.containers);
         let (runs, _) = overterm_docker::testcontainers::sessions(&self.containers);
+        let stacks = overterm_docker::worktree_stacks::rows(
+            &self.worktrees,
+            &projects,
+            self.checkout,
+            None,
+            |_| false,
+        );
         said(&items(&Seen {
             containers: &self.containers,
             projects: &projects,
@@ -87,6 +97,7 @@ impl Case {
             folded: &self.folded,
             failures: &self.failures,
             show_all: self.show_all,
+            stacks: &stacks,
         }))
     }
 }
@@ -250,4 +261,21 @@ fn a_project_pressed_opens_in_the_slot(cx: &mut TestAppContext) {
     assert!(items.iter().any(|it| it.id().as_deref() == Some("w1")));
     // Its merged logs are followed while the slot shows them.
     stage.until("its logs followed", |it| slot.read_with(&it.cx, |it, _| it.logs.is_following()));
+}
+
+#[test]
+fn the_repositorys_worktrees_stacks_are_side_by_side() {
+    use overterm_docker::worktree_stacks::Worktree;
+    let mut case = Case::new(vec![of_shop("w1", "web", "running")]);
+    case.show_all = false;
+    case.worktrees = vec![Worktree { path: "/work/shop".into(), name: "main".into() }];
+    assert!(
+        !case.items().iter().any(|it| it.starts_with("# Worktrees")),
+        "one worktree: no section"
+    );
+    case.worktrees.push(Worktree { path: "/work/shop-fix".into(), name: "fix".into() });
+    assert_eq!(
+        case.items()[3..],
+        ["# Worktrees", "worktree main running", "worktree fix no stack"]
+    );
 }
