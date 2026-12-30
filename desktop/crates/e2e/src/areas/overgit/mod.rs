@@ -3,4 +3,4 @@
 
 mod repository;
 
-crate::scenarios![overgit, pull_request, history, stacks];
+crate::scenarios![overgit, pull_request, history, stacks, conflicts, new_task];

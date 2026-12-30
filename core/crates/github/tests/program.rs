@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use overterm_answers::load;
-use overterm_github::program::{Gh, GhError};
+use overterm_github::program::{Gh, GhError, STAND_IN};
 use overterm_github::pull_request::{LIST_FIELDS, Summary};
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Processes};
@@ -111,4 +111,25 @@ fn gh_is_found_on_the_path() {
         Gh::find(&processes, &environment).map(|it| it.program().to_owned()),
         Some(world.folder.join("gh"))
     );
+}
+
+/// An isolated run handed a stand-in runs it, wherever a gh is installed; the person's run
+/// never reads the name.
+#[test]
+fn an_isolated_run_runs_the_stand_in_it_was_handed() {
+    let world = World::new();
+    let processes = Processes::new(Guard::Nobody).unwrap();
+    let stand_in = world.folder.join("gh");
+    let isolated =
+        world._platform.environment().with(STAND_IN, stand_in.to_string_lossy().as_ref());
+    let found = Gh::find(&processes, &isolated).map(|it| it.program().to_owned());
+    assert_eq!(found, Some(stand_in.clone()));
+    // A relative name, or a file that isn't there, is no gh at all.
+    let relative = world._platform.environment().with(STAND_IN, "gh");
+    assert!(Gh::find(&processes, &relative).is_none());
+    let persons = overterm_platform::process::Environment::empty()
+        .with(STAND_IN, stand_in.to_string_lossy().as_ref())
+        .with("PATH", "/nonexistent");
+    let found = Gh::find(&processes, &persons).map(|it| it.program().to_owned());
+    assert_ne!(found, Some(stand_in), "the person's run never reads it");
 }

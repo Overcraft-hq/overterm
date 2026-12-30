@@ -1219,6 +1219,15 @@ impl Item for OpenFile {
         self.listening.replace(Some(listen(&self.document, window, cx)));
     }
 
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.document.read(cx).conflict_nodes(cx)
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        let panes = self.document.read(cx).conflict_panes()?;
+        crate::document::press_conflict(panes, id, window, cx)
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

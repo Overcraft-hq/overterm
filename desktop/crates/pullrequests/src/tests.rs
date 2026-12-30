@@ -436,3 +436,22 @@ fn a_forks_pull_request_begins_at_its_head_on_a_branch_of_its_own(cx: &mut TestA
     let missing = futures::executor::block_on(loader.fork_base(&shop, 8));
     assert!(missing.unwrap_err().starts_with("#8’s head couldn’t be fetched"));
 }
+
+/// Overgit's row opens a pull request in a pane never shown before: picked before the pane is
+/// first told where it is, it is that checkout's, not let go.
+#[gpui::test]
+fn one_picked_before_the_pane_was_told_where_it_is_stays(cx: &mut TestAppContext) {
+    let stage = open(cx);
+    let shop = stage.home.path("shop");
+    stage.pane.update(stage.cx, |it, cx| {
+        it.look_at(None, cx);
+        it.pick(7, None, cx);
+        it.look_at(Some(shop.clone()), cx);
+    });
+    assert_eq!(stage.pane.read_with(stage.cx, |it, _| it.picked.clone()), Some((7, None)));
+    // Another checkout after that lets it go.
+    let elsewhere = stage.home.path("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    stage.pane.update(stage.cx, |it, cx| it.look_at(Some(elsewhere), cx));
+    assert_eq!(stage.pane.read_with(stage.cx, |it, _| it.picked.clone()), None);
+}

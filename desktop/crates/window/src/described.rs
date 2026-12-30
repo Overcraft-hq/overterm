@@ -10,7 +10,8 @@
 //! rail), `menu.<label>` a line of the
 //! menu that is open, `answer.<n>` a button of what the window asks, `confirmation.yes`/`.no`
 //! those of what it confirms. What a panel
-//! says of itself has the ids it gives ([`Panel::nodes`](crate::Panel::nodes)).
+//! says of itself has the ids it gives ([`Panel::nodes`](crate::Panel::nodes)), and so has a
+//! file in a pane ([`Item::nodes`](crate::Item::nodes)), under its pane.
 
 use gpui::{Context, Focusable as _, Window};
 use overterm_e2e::{Node, View};
@@ -88,7 +89,9 @@ impl Workspace {
             root = root.child(node);
         }
         if self.has_sheet() {
-            root = root.child(Node::new("sheet").id("sheet"));
+            let mut sheet = Node::new("sheet").id("sheet");
+            sheet.children.extend(self.sheet_nodes(cx));
+            root = root.child(sheet);
         }
         if let Some(menu) = self.menu() {
             let mut node = Node::new("menu").id("menu");
@@ -203,8 +206,9 @@ impl Workspace {
             if !tab.shown().contains(&id) {
                 node = node.state("hidden");
             }
-            if pane.item().is_some() {
+            if let Some(item) = pane.item() {
                 node = node.state("file");
+                node.children.extend(item.nodes(cx));
             }
             panes = panes.child(focused(node, pane.focus.contains_focused(window, cx)));
         }
@@ -316,6 +320,17 @@ impl Workspace {
         {
             cx.notify();
             return done;
+        }
+        // What a file in a pane of the tab in front draws: its own to press.
+        let items: Vec<_> = self.tabs.selected().map_or_else(Vec::new, |tab| {
+            let panes = tab.panes.leaves().into_iter().filter_map(|it| self.panes.get(&it));
+            panes.filter_map(|it| it.item().cloned()).collect()
+        });
+        for item in items {
+            if let Some(done) = item.press(id, window, cx) {
+                cx.notify();
+                return done;
+            }
         }
         // What is drawn of a page, a panel or an aside: theirs to press.
         let shown = [self.shown_page(), self.shown_panel(), self.shown_aside()];

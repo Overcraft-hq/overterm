@@ -23,6 +23,10 @@ pub const FOLDERS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin
 #[cfg(not(target_os = "macos"))]
 pub const FOLDERS: [&str; 0] = [];
 
+/// What an isolated run's harness hands it for a gh of its own: a scenario's
+/// stand-in that answers from files, never GitHub (`overterm_platform::HANDED`).
+pub const STAND_IN: &str = "OVERTERM_GH";
+
 /// What gh said, or why it said nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GhError {
@@ -71,8 +75,15 @@ pub struct Gh {
 
 impl Gh {
     /// gh in [`FOLDERS`], else on `environment`'s `PATH`; none where it
-    /// isn't installed.
+    /// isn't installed. An isolated run that its harness handed a stand-in
+    /// ([`STAND_IN`], an absolute path to a file) runs that one alone.
     pub fn find(processes: &Processes, environment: &Environment) -> Option<Gh> {
+        let isolated = environment.get(overterm_platform::ISOLATED).is_some();
+        if let Some(stand_in) = environment.get(STAND_IN).filter(|_| isolated) {
+            let stand_in = PathBuf::from(stand_in);
+            let is_file = stand_in.is_absolute() && stand_in.is_file();
+            return is_file.then(|| Gh::at(processes, stand_in, environment));
+        }
         let installed = FOLDERS.iter().map(|it| it.to_string());
         let inherited = environment.get("PATH").map(|it| it.to_string_lossy().into_owned());
         let path: Vec<String> = installed.chain(inherited).collect();

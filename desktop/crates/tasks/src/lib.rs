@@ -327,6 +327,13 @@ impl NewTask {
         field.read(cx).text().trim().to_owned()
     }
 
+    /// What its branch, base and text say now: what a scenario reads of the sheet.
+    pub fn filled(&self, cx: &App) -> Fill {
+        let base = Some(self.typed(&self.base, cx)).filter(|it| !it.is_empty());
+        let (branch, text) = (self.typed(&self.branch, cx), self.typed(&self.text, cx));
+        Fill { branch, base, text }
+    }
+
     pub fn set_briefs(&mut self, briefs: Briefs, cx: &mut Context<Self>) {
         self.briefs = Some(briefs);
         self.look_for_brief(cx);

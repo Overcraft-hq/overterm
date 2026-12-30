@@ -43,7 +43,7 @@ use overterm_tasks_view::{
 };
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
-use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace, windows};
+use overterm_window::{Answered, Corner, Front, Node, Question, Row, RowKind, Workspace, windows};
 
 use crate::agents::Agents;
 use crate::editing::Editing;
@@ -354,7 +354,19 @@ fn show(
     // It ends with the sheet.
     hears.detach();
     let first = gpui::Focusable::focus_handle(sheet.read(cx), cx);
+    let read = sheet.downgrade();
     workspace.show_sheet(sheet, first, window, cx);
+    workspace.describe_sheet(move |cx| {
+        let Some(filled) = read.upgrade().map(|it| it.read(cx).filled(cx)) else {
+            return Vec::new();
+        };
+        let field = |id: &str, text: &str| Node::new("field").id(id).text(text);
+        vec![
+            field("task.branch", &filled.branch),
+            field("task.base", filled.base.as_deref().unwrap_or_default()),
+            field("task.text", &filled.text),
+        ]
+    });
 }
 
 /// Changes the presets of the sheet's repository, off the interface's thread, and tells the

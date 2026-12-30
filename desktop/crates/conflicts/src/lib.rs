@@ -28,7 +28,9 @@ use gpui::{
     App, Context, Entity, EventEmitter, Focusable, SharedString, Subscription, Task,
     UniformListScrollHandle, Window,
 };
-use overterm_editor::{AcceptBoth, AcceptOurs, AcceptTheirs, EditorEvent, EditorPane};
+use overterm_editor::{
+    AcceptBoth, AcceptOurs, AcceptTheirs, EditorEvent, EditorPane, MarkResolved,
+};
 use overterm_git::conflict::Side;
 use overterm_git::program::{Git, answer};
 use overterm_platform::process::{Processes, Runner};
@@ -146,6 +148,18 @@ impl ConflictPanes {
             Some(Side::Theirs) => focus.dispatch_action(&AcceptTheirs, window, cx),
             None => focus.dispatch_action(&AcceptBoth, window, cx),
         }
+    }
+
+    /// Whether Mark Resolved is there: git holds the file unmerged, and no conflict is left.
+    pub fn offers_resolved(&self) -> bool {
+        self.unmerged == Some(true) && self.left == 0
+    }
+
+    /// Mark Resolved, through the editor's own command: saved, then staged.
+    pub fn mark_resolved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.editor.focus_handle(cx);
+        window.focus(&focus, cx);
+        focus.dispatch_action(&MarkResolved, window, cx);
     }
 
     fn heard(&mut self, event: &EditorEvent, cx: &mut Context<Self>) {

@@ -64,6 +64,16 @@ pub trait Item: 'static {
     /// It is this window's from now on, with all there is in it, and tells the
     /// workspace here what it told the other.
     fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>);
+    /// What it shows, for who reads the window as text
+    /// ([`Workspace::describe`](crate::Workspace::describe)), under its pane. Never a secret.
+    fn nodes(&self, _: &App) -> Vec<crate::Node> {
+        Vec::new()
+    }
+    /// One of its [`Item::nodes`] pressed by a scenario, as a click on it would: None when
+    /// none of its own has that id. Not the window: what changes it is deferred.
+    fn press(&self, _id: &str, _: &mut Window, _: &mut App) -> Option<Result<(), String>> {
+        None
+    }
     /// For the app, which knows what it made.
     fn as_any(&self) -> &dyn Any;
 }

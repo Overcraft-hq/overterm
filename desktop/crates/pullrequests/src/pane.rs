@@ -348,9 +348,14 @@ impl PullRequestPane {
         if self.front == front {
             return;
         }
+        // Another checkout: a pull request picked in the last one is let go. One picked
+        // before the pane was first told where it is (Overgit's row opening it) is of the
+        // checkout it is told now.
+        if self.front.is_some() {
+            self.picked = None;
+        }
         self.front = front;
-        // Another checkout: a pull request picked in the last one is let go.
-        (self.picked, self.branch) = (None, None);
+        self.branch = None;
         self.reset(cx);
     }
 
