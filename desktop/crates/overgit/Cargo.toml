@@ -16,6 +16,7 @@ overterm-github = { path = "../../../core/crates/github" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-window = { path = "../window" }
+tempfile.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

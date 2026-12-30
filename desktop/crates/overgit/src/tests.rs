@@ -7,6 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity, px, size};
+use overterm_git::history::HistoryEdit;
 use overterm_git::state::InProgress;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
@@ -387,4 +388,94 @@ fn a_worktree_says_that_its_branch_has_a_note(cx: &mut TestAppContext) {
     });
     stage.cx.run_until_parked();
     assert!(stage.cx.debug_bounds("note of main").is_some());
+}
+
+/// `line`, from main: commits a, b, c.
+fn on_line(stage: &mut Stage<'_>) {
+    stage.home.git(&["checkout", "--quiet", "-b", "line"]);
+    for name in ["a", "b", "c"] {
+        stage.home.write(&format!("shop/{name}.txt"), &format!("{name}\n"));
+        stage.home.git(&["add", "--all"]);
+        stage.home.git(&["commit", "--quiet", &format!("--message={name}")]);
+    }
+    stage.show();
+    stage.until("on line", |it| it.current_branch() == Some("line"));
+    stage.until("its commits", |it| it.history().is_some_and(|h| h.commits[0].subject == "c"));
+}
+
+fn commit(stage: &mut Stage<'_>, subject: &str) -> overterm_git::log::Commit {
+    stage.read(|it| {
+        it.history().unwrap().commits.iter().find(|c| c.subject == subject).cloned().unwrap()
+    })
+}
+
+fn subjects(stage: &Stage<'_>) -> Vec<String> {
+    let log = stage.home.git(&["log", "--format=%s", "-4"]);
+    log.lines().map(str::to_owned).collect()
+}
+
+#[gpui::test]
+fn an_earlier_commit_reworded_in_its_field(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    on_line(&mut stage);
+    let b = commit(&mut stage, "b");
+    let line = stage.read(|it| it.branch_line());
+    let (squashes, older) = crate::editing::offers(&b, &line, true).unwrap();
+    assert!(squashes, "a is its parent");
+    assert_eq!(older[0].subject, "a");
+    stage.panel.update_in(stage.cx, |it, window, cx| {
+        it.edit_history(b.clone(), HistoryEdit::Reword, window, cx);
+    });
+    stage.until("the field", |it| it.rewording.is_some());
+    let asked = stage.read(|it| it.rewording.as_ref().unwrap().plan.asked.clone());
+    assert_eq!(asked.0, format!("Reword {} on line?", b.short));
+    assert!(asked.1.contains("2 commits are made again"), "{}", asked.1);
+    let field = stage.read(|it| it.rewording.as_ref().unwrap().field.clone());
+    assert_eq!(field.read_with(stage.cx, |it, _| it.text().to_owned()), "b");
+    field.update(stage.cx, |it, cx| it.set_text("b, better", cx));
+    stage.panel.update(stage.cx, |it, cx| it.reword(cx));
+    stage.until("rewritten", |it| !it.is_doing() && it.rewording.is_none());
+    assert_eq!(subjects(&stage)[..3], ["c", "b, better", "a"]);
+    assert_eq!(stage.read(|it| it.failed.clone()), None);
+}
+
+#[gpui::test]
+fn fixed_up_squashed_and_dropped_each_by_its_todo(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    on_line(&mut stage);
+    let reader = stage.home.reader();
+    let shop = stage.home.shop();
+    let edit = |stage: &mut Stage<'_>, subject: &str, edit: HistoryEdit| {
+        let commit = commit(stage, subject);
+        let plan = futures::executor::block_on(reader.edit_plan(&shop, &commit, &edit, "line"));
+        let plan = plan.unwrap();
+        let message = (edit == HistoryEdit::SquashIntoParent).then(|| "a and b\n".to_owned());
+        stage.panel.update(stage.cx, |it, cx| it.run_edit(commit, edit, plan, message, cx));
+        stage.until("rewritten", |it| !it.is_doing());
+        assert_eq!(stage.read(|it| it.failed.clone()), None);
+        let head = subjects(stage)[0].clone();
+        stage.until("read again", |it| it.history().is_some_and(|h| h.commits[0].subject == head));
+    };
+    let a = commit(&mut stage, "a").sha;
+    edit(&mut stage, "c", HistoryEdit::Fixup { into: a });
+    assert_eq!(subjects(&stage)[..2], ["b", "a"]);
+    assert!(stage.home.git(&["show", "--name-only", "--format=", "HEAD~1"]).contains("c.txt"));
+    edit(&mut stage, "b", HistoryEdit::SquashIntoParent);
+    assert_eq!(subjects(&stage)[0], "a and b");
+    edit(&mut stage, "a and b", HistoryEdit::Drop);
+    assert_eq!(subjects(&stage)[0], "Merge branch 'fix'");
+}
+
+#[gpui::test]
+fn a_merge_after_it_is_refused_not_flattened(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.show();
+    let two = commit(&mut stage, "two");
+    stage.panel.update_in(stage.cx, |it, window, cx| {
+        it.edit_history(two.clone(), HistoryEdit::Drop, window, cx);
+    });
+    stage.until("refused", |it| it.failed.is_some());
+    let failed = stage.read(|it| it.failed.clone().unwrap());
+    assert!(failed.contains("A merge comes after it"), "{failed}");
+    assert_eq!(subjects(&stage)[0], "Merge branch 'fix'");
 }

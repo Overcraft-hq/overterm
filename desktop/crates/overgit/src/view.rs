@@ -9,6 +9,7 @@ use gpui::{
     MouseDownEvent, Render, SharedString, Stateful, Window, div, prelude::*, px, uniform_list,
 };
 use overterm_git::branch_tree::BranchNode;
+use overterm_git::history::HistoryEdit;
 use overterm_git::log::{CommitRef, RefKind};
 use overterm_github::pull_request::{Overall, State};
 use overterm_window::{
@@ -560,6 +561,117 @@ impl OvergitPanel {
         drawn
     }
 
+    /// An earlier commit of the branch edited: Reword, Squash into Parent, Fix
+    /// Up into an older one, Drop — each asked first; a reword's field.
+    fn edits(&self, sha: &str, cx: &Context<Self>) -> Option<Div> {
+        let theme = &self.theme;
+        if let Some(rewording) = self.rewording.as_ref().filter(|it| it.commit.sha == sha) {
+            let go = push("Reword", true, theme)
+                .debug_selector(|| "Reword it".into())
+                .on_click(cx.listener(|this, _, _, cx| this.reword(cx)));
+            let cancel = push("Cancel", false, theme)
+                .debug_selector(|| "Cancel the reword".into())
+                .on_click(cx.listener(|this, _, _, cx| this.cancel_rewording(cx)));
+            let (title, detail) = &rewording.plan.asked;
+            return Some(
+                div()
+                    .debug_selector(|| "the reword".into())
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title.clone()))
+                    .child(self.small().child(detail.clone()))
+                    .child(
+                        div()
+                            .px(px(6.0))
+                            .py(px(4.0))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(theme.menu_edge)
+                            .bg(theme.term)
+                            .child(rewording.field.clone()),
+                    )
+                    .child(div().flex().gap(px(6.0)).child(div().flex_1()).child(cancel).child(go)),
+            );
+        }
+        let commit = self.history()?.commits.iter().find(|it| it.sha == sha)?.clone();
+        let has_branch = matches!(&self.overview, Some(Some(it)) if it.branch.is_some());
+        let line = self.branch_line();
+        let (squashes, older) = crate::editing::offers(&commit, &line, has_branch)?;
+        let busy = self.is_doing() || self.in_progress();
+        let verb = |words: &'static str, says: &'static str| {
+            push(words, false, theme)
+                .debug_selector(move || words.into())
+                .tooltip(tip(says, theme))
+                .when(busy, |it| it.opacity(0.5))
+        };
+        let edit = move |edit: HistoryEdit| {
+            let commit = commit.clone();
+            cx.listener(move |this: &mut Self, _: &ClickEvent, window, cx| {
+                this.edit_history(commit.clone(), edit.clone(), window, cx);
+            })
+        };
+        let reword = verb("Reword…", "A new message; the commits after it are made again")
+            .on_click(edit(HistoryEdit::Reword));
+        let squash = squashes.then(|| {
+            verb("Squash into Parent…", "One commit with both messages")
+                .on_click(edit(HistoryEdit::SquashIntoParent))
+        });
+        let fixup = (!older.is_empty()).then(|| {
+            let open = self.fixup_open;
+            verb(
+                if open { "Fix Up into ▾" } else { "Fix Up into…" },
+                "Its changes into an older commit, whose message stays",
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.fixup_open = !this.fixup_open;
+                cx.notify();
+            }))
+        });
+        let drop = verb("Drop…", "Its changes leave the branch").on_click(edit(HistoryEdit::Drop));
+        let targets = self.fixup_open.then(|| {
+            div().flex().flex_col().gap(px(2.0)).children(older.iter().enumerate().map(
+                |(at, target)| {
+                    let words = if at == 0 {
+                        format!("Parent — {} {}", target.short, target.subject)
+                    } else {
+                        format!("{} {}", target.short, target.subject)
+                    };
+                    let words: String = words.chars().take(70).collect();
+                    let into = target.sha.clone();
+                    div()
+                        .id(("fix up into", at))
+                        .debug_selector(move || format!("fix up into {at}"))
+                        .px(px(6.0))
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .hover(|it| it.bg(theme.row_hovered))
+                        .text_size(px(11.0))
+                        .truncate()
+                        .child(words)
+                        .on_click(edit(HistoryEdit::Fixup { into }))
+                },
+            ))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(6.0))
+                        .child(reword)
+                        .children(squash)
+                        .children(fixup)
+                        .child(drop),
+                )
+                .children(targets),
+        )
+    }
+
     /// The commit opened: its message, who and when, its files; Review.
     fn detail(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let sha = self.selected.clone()?;
@@ -653,6 +765,7 @@ impl OvergitPanel {
                         .child(review)
                         .child(close),
                 )
+                .children(self.edits(&sha, cx))
                 .child(body),
         )
     }

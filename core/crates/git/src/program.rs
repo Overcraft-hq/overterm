@@ -168,6 +168,13 @@ impl Git {
         timeout: Option<Duration>,
         cancel: &Cancel,
     ) -> Result<Output, GitError> {
+        let run = self.read_with(directory, arguments, extra).timeout(timeout);
+        answer(arguments, self.processes.run(run, cancel))
+    }
+
+    /// The run for `arguments` with `extra` in git's environment, for a
+    /// [`Runner`]: [`TIMEOUT`] unless it says another.
+    pub fn read_with(&self, directory: &Path, arguments: &[&str], extra: &[(&str, &str)]) -> Run {
         let mut environment = self.environment.clone();
         for (name, value) in extra {
             environment.set(*name, *value);
@@ -176,11 +183,10 @@ impl Git {
             .args(["-c", "core.fsmonitor=false"])
             .args(arguments.iter().copied())
             .directory(directory);
-        let run = Run::new(command)
-            .timeout(timeout)
+        Run::new(command)
+            .timeout(Some(TIMEOUT))
             .keep_stdout(Keep::First(OUTPUT))
-            .leftovers(overterm_platform::process::Leftovers::Leave);
-        answer(arguments, self.processes.run(run, cancel))
+            .leftovers(overterm_platform::process::Leftovers::Leave)
     }
 
     /// The same as [`run`](Self::run), on `runner`'s threads: a future for the interface to await.
