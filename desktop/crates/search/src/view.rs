@@ -445,6 +445,7 @@ impl Spotlight {
         match event.keystroke.key.as_str() {
             "up" => self.step(-1, cx),
             "down" => self.step(1, cx),
+            "enter" if held.shift => self.open_results(window, cx),
             "tab" if held.shift => self.step_scope(-1, cx),
             "tab" => self.step_scope(1, cx),
             "enter" => {
@@ -462,6 +463,28 @@ impl Spotlight {
         }
         window.prevent_default();
         cx.stop_propagation();
+    }
+
+    /// Open Results in a Tab: the file contents' search kept open at the right, the overlay
+    /// gone.
+    pub fn open_results(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.root.clone() else { return };
+        let query = self.query(cx);
+        if query.chars().count() < 2 {
+            return;
+        }
+        let (options, workspace) = (self.options, self.workspace.clone());
+        cx.emit(DismissEvent);
+        window.defer(cx, move |window, cx| {
+            let Some(workspace) = workspace.upgrade() else { return };
+            workspace.update(cx, |it, cx| {
+                let view = it.view_of(crate::results::RESULTS.id);
+                let view = view.and_then(|it| it.downcast::<crate::results::ResultsView>().ok());
+                let Some(view) = view else { return };
+                view.update(cx, |it, cx| it.open(query, options, root, cx));
+                it.show_aside(crate::results::RESULTS.id, window, cx);
+            });
+        });
     }
 
     /// What a row does: a more row opens its scope, the refine row nothing; the rest are
@@ -798,6 +821,10 @@ impl Spotlight {
                 keys.push(("", hint.into()));
             }
         }
+        if self.root.is_some() {
+            let shift_enter = if MAC { "⇧↩" } else { "Shift+Enter" };
+            keys.push((shift_enter, crate::results::OPEN_RESULTS.into()));
+        }
         keys.push((tab, "Next Scope".into()));
         keys.push((escape, "Close".into()));
         keys
@@ -900,7 +927,7 @@ fn relative(file: &Path, folder: Option<&Path>) -> String {
 }
 
 /// Opens a file in the editor, at a line from 1.
-fn open_at(
+pub(crate) fn open_at(
     workspace: &WeakEntity<Workspace>,
     file: &Path,
     line: i64,

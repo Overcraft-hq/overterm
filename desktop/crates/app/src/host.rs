@@ -71,7 +71,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 33] = [
+pub static PANELS: [&About; 34] = [
     &SETTINGS,
     &FILES,
     &OVERGIT,
@@ -82,6 +82,7 @@ pub static PANELS: [&About; 33] = [
     &SNIPPETS,
     &INBOX,
     &CHANGES,
+    &overterm_search_view::RESULTS,
     &PULL_REQUEST,
     &CHECKPOINTS,
     &REVIEW,
@@ -572,6 +573,13 @@ impl Host for Editing {
             Rc::new(snippets),
             Rc::new(Inbox::showing(left_behind, cx).asking(asks_why, cx)),
             Rc::new(changes),
+            Rc::new(overterm_search_view::Results::new(
+                overterm_search_view::Reader::new(
+                    &self.launch.processes,
+                    &self.launch.platform.environment(),
+                ),
+                cx,
+            )),
             Rc::new(pull_requests),
             Rc::new(checkpoints),
             Rc::new(review),
