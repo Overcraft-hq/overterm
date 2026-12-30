@@ -206,6 +206,14 @@ impl Reader {
         push_remote::choose(Some(branch), &remotes, &config)
     }
 
+    pub(crate) fn git(&self) -> Git {
+        self.git.clone()
+    }
+
+    pub(crate) fn gh(&self) -> Option<Gh> {
+        self.gh.clone()
+    }
+
     /// What git printed for `arguments`.
     pub(crate) async fn read_words(
         &self,

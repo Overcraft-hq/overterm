@@ -132,6 +132,19 @@ impl OvergitPanel {
                 .child(go)
         });
         let running = self.running.map(|it| self.small().child(it));
+        let said = self.said.clone().map(|it| {
+            let done = button("done with what was said", Icon::CLOSE, px(16.0), "Dismiss", theme)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.said = None;
+                    cx.notify();
+                }));
+            div()
+                .debug_selector(|| "what was said".into())
+                .flex()
+                .gap(px(6.0))
+                .child(self.small().flex_1().min_w_0().child(it))
+                .child(done)
+        });
         let failed = self.failed.clone().map(|it| {
             self.small()
                 .debug_selector(|| "what failed".into())
@@ -150,6 +163,7 @@ impl OvergitPanel {
                 .child(verbs)
                 .children(stopped)
                 .children(running)
+                .children(said)
                 .children(failed),
         )
     }
@@ -385,6 +399,8 @@ impl OvergitPanel {
                     .child("Older commits…")
                     .on_click(cx.listener(|this, _, _, cx| this.older(cx)))
                     .into_any_element(),
+                Row::Stack(index) => self.stack_row(at, *index, cx),
+                Row::StackBranch(stack, row) => self.stack_branch_row(at, *stack, *row, cx),
                 Row::Branch(node) => self.branch_row(at, node, cx),
                 Row::Pull(index) => {
                     let Some(Ok(pulls)) = &self.sections.pulls else { continue };
@@ -559,6 +575,148 @@ impl OvergitPanel {
             drawn.push(element);
         }
         drawn
+    }
+
+    /// A stack's header: on its trunk, how many; Restack where it needs it, Push.
+    fn stack_row(&self, at: usize, index: usize, cx: &Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let Some(stack) = self.sections.stacks.get(index) else {
+            return div().h(px(HIGH)).into_any_element();
+        };
+        let busy = self.is_doing();
+        let verb = |id: &'static str, words: &'static str, says: &'static str| {
+            div()
+                .id((id, index))
+                .debug_selector(move || format!("{id} {index}"))
+                .flex_none()
+                .px(px(4.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .text_size(px(11.0))
+                .text_color(theme.accent_text)
+                .hover(|it| it.bg(theme.row_hovered))
+                .when(busy, |it| it.opacity(0.5))
+                .tooltip(tip(says, &theme))
+                .child(words)
+        };
+        let restack = stack.needs_restack().then(|| {
+            let stack = stack.clone();
+            verb(
+                "restack",
+                "Restack",
+                "Rebase each branch onto the one below it, bottom up — asked first",
+            )
+            .on_click(cx.listener(move |this, _, window, cx| this.restack(&stack, window, cx)))
+        });
+        let push_ = {
+            let stack = stack.clone();
+            verb("push stack", "Push", "Push Stack: every branch, --force-with-lease — asked first")
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.push_stack(&stack, window, cx)),
+                )
+        };
+        self.row_base(("stack", at), at)
+            .debug_selector(move || format!("stack {index}"))
+            .pl(px(24.0))
+            .child(icon(Icon::BRANCH, px(10.0), theme.text3))
+            .child(
+                self.small().flex_1().min_w_0().truncate().text_color(theme.text3).child(format!(
+                    "on {} · {} branches",
+                    stack.trunk,
+                    stack.rows.len()
+                )),
+            )
+            .children(restack)
+            .child(push_)
+            .into_any_element()
+    }
+
+    /// A branch of a stack: indented by its depth, its pull request, "needs
+    /// restack", and Retarget where its pull request's base merged.
+    fn stack_branch_row(
+        &self,
+        at: usize,
+        index: usize,
+        row: usize,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let theme = self.theme;
+        let current = self.current_branch().map(str::to_owned);
+        let Some(row) = self.sections.stacks.get(index).and_then(|it| it.rows.get(row)) else {
+            return div().h(px(HIGH)).into_any_element();
+        };
+        let is_current = current.as_deref() == Some(row.branch.as_str());
+        let pull = row.pull_request.as_ref().map(|pull| {
+            let ink = match pull.checks.overall() {
+                Overall::Passing => theme.green_text,
+                Overall::Failing => color(tones::FAILED),
+                Overall::Pending => theme.orange_text,
+                Overall::None => theme.text3,
+            };
+            self.small().flex_none().text_color(ink).child(format!("#{}", pull.number))
+        });
+        let needs = row.needs_restack.then(|| {
+            let branch = row.branch.clone();
+            div()
+                .debug_selector(move || format!("needs restack {branch}"))
+                .flex_none()
+                .px(px(4.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(theme.orange_text.opacity(0.6))
+                .text_size(px(9.0))
+                .text_color(theme.orange_text)
+                .child("needs restack")
+        });
+        let offer = row.pull_request.as_ref().zip(row.retarget.as_ref()).map(|(pull, to)| {
+            overterm_github::stack::Retarget {
+                number: pull.number,
+                branch: row.branch.clone(),
+                from: row.parent.name.clone(),
+                to: to.clone(),
+            }
+        });
+        let retarget = offer.map(|offer| {
+            let words = format!("Retarget onto {}", offer.to);
+            let branch = row.branch.clone();
+            div()
+                .id(("retarget", at))
+                .debug_selector(move || format!("retarget {branch}"))
+                .flex_none()
+                .px(px(4.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .text_size(px(10.0))
+                .text_color(theme.accent_text)
+                .hover(|it| it.bg(theme.row_hovered))
+                .tooltip(tip("gh pr edit --base — asked first", &theme))
+                .child(words)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.retarget(offer.clone(), window, cx);
+                }))
+        });
+        let help =
+            format!("{}, on {} — from {}", row.branch, row.parent.name, row.parent.source.said());
+        let branch = row.branch.clone();
+        self.row_base(("stack branch", at), at)
+            .debug_selector(move || format!("stack branch {branch}"))
+            .pl(px(30.0 + row.depth as f32 * 14.0))
+            .tooltip(tip(help, &theme))
+            .child(self.small().flex_none().text_color(theme.text3).child("↳"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .when(is_current, |it| it.font_weight(FontWeight::SEMIBOLD))
+                    .text_color(if is_current { theme.text } else { theme.text2 })
+                    .child(row.branch.clone()),
+            )
+            .children(pull)
+            .children(needs)
+            .children(retarget)
+            .into_any_element()
     }
 
     /// An earlier commit of the branch edited: Reword, Squash into Parent, Fix
