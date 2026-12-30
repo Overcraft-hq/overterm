@@ -86,6 +86,8 @@ pub(crate) struct Column {
     pub(crate) note: Option<String>,
     /// What Ask Agent handed the window's sheet last.
     pub(crate) asked: Option<String>,
+    /// The camera's last picture, and what it hid.
+    pub(crate) shot: Option<(PathBuf, String)>,
     kit: Kit,
     live: Option<Live>,
     view: Option<Rc<ScreenView>>,
@@ -156,6 +158,7 @@ impl Column {
             frame: None,
             note: None,
             asked: None,
+            shot: None,
             kit: Kit::Untried,
             live: None,
             view: None,
@@ -589,6 +592,54 @@ impl Column {
                 window.defer(cx, move |window, cx| {
                     let _ = workspace.update(cx, |it, cx| it.ask_agent(brief, window, cx));
                 });
+            });
+        })
+        .detach();
+    }
+
+    /// The camera (Swift's `takeScreenshot`): the booted device's screen at
+    /// its own resolution, masked by what OCR reads on it unless `masked` is
+    /// false (⌥-click), kept as a file in the run's own folder and copied —
+    /// an isolated run's copy is its own clipboard's, the file's path. When
+    /// the text can't be read, nothing is kept and the note says why.
+    pub(crate) fn take_screenshot(&mut self, masked: bool, cx: &mut Context<Self>) {
+        let Some(simctl) = self.reach.simctl.clone() else { return };
+        let Some(device) = self.shown_device().filter(|it| it.is_booted).cloned() else { return };
+        self.note = Some("Taking a screenshot…".to_owned());
+        cx.notify();
+        let folder = simctl.scratch().join("screenshots");
+        let taken = cx.background_spawn(async move {
+            let shot = crate::agents::picture(&device, &simctl, masked)?;
+            let file = overterm_simulator::shots::save(&shot.png, &device.name, &folder)
+                .map_err(|it| format!("The screenshot couldn't be kept: {it}"))?;
+            Ok::<_, String>((shot, file))
+        });
+        cx.spawn(async move |this, cx| {
+            let taken = taken.await;
+            let _ = this.update(cx, |it, cx| {
+                match taken {
+                    Ok((shot, file)) => {
+                        let name = file.file_name().map(|it| it.to_string_lossy().into_owned());
+                        it.note = Some(format!(
+                            "Copied {} — {}",
+                            name.unwrap_or_default(),
+                            shot.caption()
+                        ));
+                        it.shot = Some((file.clone(), shot.caption()));
+                        if it.reach.isolated {
+                            let path = file.display().to_string();
+                            let _ = it.workspace.update(cx, |it, cx| it.copy(path, cx));
+                        } else {
+                            let image = Image::from_bytes(ImageFormat::Png, shot.png);
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                        }
+                    }
+                    Err(why) => {
+                        it.note = Some(format!("No screenshot was taken: {why}"));
+                        it.shot = None;
+                    }
+                }
+                cx.notify();
             });
         })
         .detach();
@@ -1094,6 +1145,12 @@ impl Column {
             button("simulator.askAgent", Icon::SPEECH, px(14.0), "Ask Agent", &theme)
                 .on_click(cx.listener(|this, _, window, cx| this.ask_agent(window, cx)))
         });
+        let camera = self.shown_device().is_some_and(|it| it.is_booted).then(|| {
+            button("simulator.camera", Icon::FOCUS, px(14.0), "Screenshot (⌥: unmasked)", &theme)
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                    this.take_screenshot(!event.modifiers().alt, cx);
+                }))
+        });
         let device_menu = button("simulator.menu", Icon::MORE, px(14.0), "Device", &theme)
             .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                 let entries = this.settings_entries(cx);
@@ -1104,6 +1161,7 @@ impl Column {
         panel_header("Simulator", "The iOS simulator beside the terminal", &theme)
             .child(picker)
             .children(home)
+            .children(camera)
             .children(ask)
             .child(device_menu)
             .child(close)

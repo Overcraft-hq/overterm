@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 # An address typed for `openurl` is read as Foundation reads it.
 overterm-browser = { path = "../../../core/crates/browser" }
+# The camera's file names, in the local time.
+jiff.workspace = true
 # simctl and xcode-select are run through it, as every program is.
 overterm-platform = { path = "../../../core/crates/platform" }
 # simctl's JSON; a tool's arguments and its schema.

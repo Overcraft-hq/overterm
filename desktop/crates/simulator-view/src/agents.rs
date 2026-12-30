@@ -205,7 +205,11 @@ fn screenshot(call: &Call, simctl: &Simctl, masked: bool) -> Result<Answer, Tool
 
 /// The device's screen, masked unless `masked` is false; a picture masking
 /// can't read never leaves: why, instead.
-fn picture(device: &Device, simctl: &Simctl, masked: bool) -> Result<ocr::Masked, String> {
+pub(crate) fn picture(
+    device: &Device,
+    simctl: &Simctl,
+    masked: bool,
+) -> Result<ocr::Masked, String> {
     let Some(png) = simctl.screenshot(&device.udid, Picture::Png, &Cancel::new()) else {
         return Err(format!("simctl took no screenshot of {}.", device.label()));
     };

@@ -41,7 +41,7 @@ pub fn panel(
         }
     };
     let home = platform.folders().path(Folder::Home).to_owned();
-    let reach = Reach { simctl, live, home };
+    let reach = Reach { simctl, live, home, isolated: platform.is_isolated() };
     let panel = overterm_simulator_view::panel(reach, wishes, window, cx)?;
     Some(Rc::new(panel))
 }
