@@ -32,12 +32,21 @@ fn given(given: &mut Given) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .as_secs_f64();
     store.record("http://localhost:5173/", "Vite App", "default", true, now - 60.0);
-    store.record("https://docs.rs/gpui/", "gpui - Rust", "default", false, now - 3600.0 * 30.0);
+    // A name that is never anybody's (RFC 2606): in a real window the page
+    // goes nowhere, so it is where it was asked to go, not where a server
+    // sent it.
+    store.record("https://docs.example/gpui/", "gpui - Rust", "default", false, now - 3600.0 * 30.0);
     Ok(())
 }
 
 fn text(view: &View, id: &str) -> Option<String> {
     view.find(id).map(|it| it.text.clone())
+}
+
+/// A page's address as the row says it, the same address whether or not a
+/// real page added the root's `/`.
+fn page_is(view: &View, id: &str, address: &str) -> bool {
+    text(view, id).is_some_and(|it| it.strip_suffix('/').unwrap_or(&it) == address.trim_end_matches('/'))
 }
 
 /// The History view's rows: their ids and words.
@@ -55,7 +64,7 @@ fn steps(run: &mut Run<'_>) {
     let _ = run.drive().press("browser.newPage");
     run.drive().type_text("localhost:5173\r");
     let typed = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
-        text(&drive.view(), "browser.page.0").as_deref() == Some("http://localhost:5173")
+        page_is(&drive.view(), "browser.page.0", "http://localhost:5173")
     });
     let view = run.view();
     run.check("a typed address is a page of the tab", typed, || view.to_string());
@@ -69,15 +78,15 @@ fn steps(run: &mut Run<'_>) {
     let words: Vec<&str> = rows.iter().map(|it| it.1.as_str()).collect();
     run.check(
         "newest first, each by its title and address",
-        words == ["Vite App — localhost:5173/", "gpui - Rust — docs.rs/gpui/"],
+        words == ["Vite App — localhost:5173/", "gpui - Rust — docs.example/gpui/"],
         || format!("{words:?}"),
     );
     if let Some((id, _)) = rows.get(1) {
         let _ = run.drive().press(id);
     }
     let opened = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
-        text(&drive.view(), "browser.page.0").as_deref() == Some("https://docs.rs/gpui/")
-            && drive.view().find("browser.history.list").is_none()
+        let view = drive.view();
+        page_is(&view, "browser.page.0", "https://docs.example/gpui/") && view.find("browser.history.list").is_none()
     });
     let view = run.view();
     run.check("a row opens its page, History put away", opened, || view.to_string());
