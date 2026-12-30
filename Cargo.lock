@@ -5207,6 +5207,8 @@ dependencies = [
  "overterm-changes",
  "overterm-checkpoints",
  "overterm-checkpoints-view",
+ "overterm-clipboard",
+ "overterm-clipboard-view",
  "overterm-command-line",
  "overterm-conflicts",
  "overterm-database",
@@ -5498,6 +5500,25 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-clipboard-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "overterm-clipboard",
+ "overterm-e2e",
+ "overterm-field",
+ "overterm-platform",
+ "overterm-settings",
+ "overterm-settings-page",
+ "overterm-terminal",
+ "overterm-window",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -6576,6 +6597,7 @@ dependencies = [
  "core-foundation",
  "dispatch2",
  "libc",
+ "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-core-services",

@@ -242,6 +242,15 @@ impl Host for Editing {
         looks(&self.launch, asked, workspace, window, cx);
     }
 
+    fn clipboard(
+        &self,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        overterm_clipboard_view::toggle(workspace, window, cx);
+    }
+
     fn pane_commands(
         &self,
         asked: overterm_window::commands::Blocks,

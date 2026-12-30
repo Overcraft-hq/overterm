@@ -12,6 +12,8 @@
 //! | [`transfer`] | moving and copying over nothing | `renameatx_np`, a clone | `renameat2` | `MoveFileExW` |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
+//! | [`pasteboard`] | the clipboard, as its history reads it | `NSPasteboard` | nothing | the clipboard's sequence number |
+//! | [`hot_key`] | a key taken from every app | Carbon's hot keys | nothing | `RegisterHotKey` |
 //! | [`awake`] | no sleep while something runs | a power assertion | nothing | the execution state |
 //! | [`Platform::reduces_motion`] | whether less is to move | Reduce Motion | not read | Animation effects |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
@@ -27,7 +29,8 @@
 //!   no global of either.
 //! - Everything here blocks, on purpose ([`process`] says why): none of it on
 //!   the interface's thread. [`process::Runner`] gives futures.
-//!   ([`secure_input`], [`awake`] and [`Platform::reduces_motion`] are the exceptions.)
+//!   ([`secure_input`], [`awake`], [`pasteboard`], [`hot_key`] and
+//!   [`Platform::reduces_motion`] are the exceptions.)
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
 pub mod awake;
@@ -36,10 +39,12 @@ mod deleted;
 mod environment;
 mod folders;
 pub mod handover;
+pub mod hot_key;
 pub mod kept;
 mod machine;
 mod motion;
 pub mod openers;
+pub mod pasteboard;
 mod platform;
 mod private;
 pub mod process;

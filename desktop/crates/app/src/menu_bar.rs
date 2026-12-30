@@ -195,6 +195,7 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         or(),
         MenuItem::action(words::FIND, edit::Find),
         line::<SearchTerminalAndFiles>(),
+        line::<ClipboardHistory>(),
         or(),
         line::<AskSelection>(),
         line::<CopyLastOutput>(),
