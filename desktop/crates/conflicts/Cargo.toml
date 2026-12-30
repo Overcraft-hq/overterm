@@ -1,0 +1,27 @@
+[package]
+name = "overterm-conflicts"
+description = "A merge's conflicts in three panes: ours, the file being resolved, theirs; and Mark Resolved told to git"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+overterm-editor = { path = "../editor" }
+overterm-git = { path = "../../../core/crates/git" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-text = { path = "../../../core/crates/text" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

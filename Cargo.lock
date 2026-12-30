@@ -5206,6 +5206,7 @@ dependencies = [
  "overterm-checkpoints",
  "overterm-checkpoints-view",
  "overterm-command-line",
+ "overterm-conflicts",
  "overterm-database",
  "overterm-database-duckdb",
  "overterm-database-page",
@@ -5499,6 +5500,19 @@ dependencies = [
 [[package]]
 name = "overterm-command-line"
 version = "0.0.0"
+
+[[package]]
+name = "overterm-conflicts"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "overterm-editor",
+ "overterm-git",
+ "overterm-platform",
+ "overterm-text",
+]
 
 [[package]]
 name = "overterm-database"
