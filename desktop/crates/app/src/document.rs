@@ -10,6 +10,7 @@ use gpui::{
     KeyBindingContextPredicate, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
     actions, div, prelude::*,
 };
+use overterm_conflicts::ConflictPanes;
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::edit::{Redo, Save, Undo};
 use overterm_field::{chosen, here};
@@ -89,6 +90,8 @@ pub struct Document {
     reads: Option<Subscription>,
     /// Once it was opened it stays, for what is written and undone in it.
     editor: Option<Entity<EditorPane>>,
+    /// The editor, with a merge's sides beside it while asked; Mark Resolved told to git.
+    conflicts: Option<Entity<ConflictPanes>>,
     /// Of YAML: what its checkout's cluster says of it. It draws the editor.
     manifest: Option<Entity<Manifest>>,
     shows_text: bool,
@@ -171,6 +174,7 @@ impl Document {
             reader: None,
             reads: None,
             editor: None,
+            conflicts: None,
             manifest: None,
             shows_text: false,
             awaited: None,
@@ -895,6 +899,9 @@ impl Document {
         Terraforms::follow(&self.terraforms, &editor, cx);
         let theme = ChromeTheme::of_terminal(&self.settings);
         self.manifest = begins.map(|it| it.with(&editor, theme, cx));
+        let (processes, environment) = (&self.launch.processes, self.launch.platform.environment());
+        self.conflicts =
+            Some(cx.new(|cx| ConflictPanes::new(editor.clone(), processes, &environment, cx)));
         self.editor = Some(editor);
         self.tell_live(window, cx);
     }
@@ -949,7 +956,10 @@ impl Document {
         match self.shows_text {
             true => Some(match &self.manifest {
                 Some(it) => it.clone().into_any_element(),
-                None => self.editor.clone()?.into_any_element(),
+                None => match &self.conflicts {
+                    Some(it) => it.clone().into_any_element(),
+                    None => self.editor.clone()?.into_any_element(),
+                },
             }),
             false if self.preview.is_none() => Some(self.reader.clone()?.into_any_element()),
             false => Some(self.preview.clone()?.into_any_element()),
