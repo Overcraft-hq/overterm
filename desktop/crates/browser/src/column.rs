@@ -594,7 +594,10 @@ impl Column {
             window.focus(&self.focus, cx);
         }
         if state != shown.state {
-            let address = (state.address != shown.state.address).then(|| state.address.clone());
+            // None at all is a load that failed before anything was committed: the
+            // page is still where it was asked to go, as Safari keeps it.
+            let address = (state.address != shown.state.address && !state.address.is_empty())
+                .then(|| state.address.clone());
             let title = state.title.clone();
             let settled = (!state.is_loading).then(|| (state.address.clone(), state.title.clone()));
             shown.state = state;
