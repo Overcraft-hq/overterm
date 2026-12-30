@@ -9,6 +9,7 @@ use std::time::Instant;
 use overterm_agents::told::Line;
 use overterm_bridge::{Reply, Trial};
 use overterm_git::program::Git;
+use overterm_github::lists::PullLists;
 use overterm_github::program::Gh;
 use overterm_platform::process::{Processes, warden};
 use overterm_platform::{App, Folder, Platform};
@@ -147,7 +148,7 @@ impl Home {
     fn trial(&self, checkout: Option<&str>, gh: Option<Gh>, names: bool) -> (Trial, Arc<Host>) {
         let checkout = checkout.map(|it| std::fs::canonicalize(self.path(it)).unwrap());
         let host = Arc::new(Host { checkout, lines: Mutex::default(), names });
-        let feature = feature(host.clone(), self.git_program(), gh, || true);
+        let feature = feature(host.clone(), self.git_program(), gh, PullLists::default(), || true);
         let trial = Trial::new(vec![feature], |_| -> Reply { panic!("reads ask nobody") });
         (trial.unwrap(), host)
     }
@@ -160,6 +161,7 @@ fn the_tools_are_swifts() {
         Arc::new(Host { checkout: None, lines: Mutex::default(), names: false }),
         home.git_program(),
         None,
+        PullLists::default(),
         || true,
     );
     let names: Vec<String> = feature

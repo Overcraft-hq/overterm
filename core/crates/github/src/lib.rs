@@ -15,6 +15,7 @@ pub mod agent;
 pub mod ci;
 pub mod inbox;
 mod json;
+pub mod lists;
 pub mod markdown;
 pub mod merged;
 pub mod program;

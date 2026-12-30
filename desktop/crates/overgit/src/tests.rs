@@ -323,13 +323,9 @@ fn what_in_gits_folders_is_heard() {
     assert!(!counts(&item("/r/.git/objects/ab/cdef")));
 }
 
-/// The open pull requests, by a gh of the test's own that counts its calls:
-/// asked when the section opens, then at most once a minute whatever moves
-/// in git's folders, and at once on Refresh. A shell script: Unix's alone.
+/// A gh of the test's own that counts its calls in `calls.txt`.
 #[cfg(unix)]
-#[gpui::test]
-fn the_pull_requests_are_asked_of_gh_once_a_minute_at_most(cx: &mut TestAppContext) {
-    let mut stage = open(cx);
+fn counting_gh(stage: &Stage<'_>) -> overterm_github::program::Gh {
     let (calls, list) = (stage.home.path("calls.txt"), stage.home.path("list.json"));
     stage.home.write(
         "list.json",
@@ -344,12 +340,23 @@ fn the_pull_requests_are_asked_of_gh_once_a_minute_at_most(cx: &mut TestAppConte
     use std::os::unix::fs::PermissionsExt as _;
     let path = stage.home.path("bin/gh");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let gh = overterm_github::program::Gh::at(
+    overterm_github::program::Gh::at(
         &stage.home.processes,
         path,
         &stage.home.platform.environment(),
-    );
-    let reader = stage.home.reader().with_gh(gh);
+    )
+}
+
+/// The pull requests, by a gh of the test's own that counts its calls: the
+/// app's one list (every open one, then the newest of all), asked when the
+/// section opens, then at most once a minute whatever moves in git's folders,
+/// and at once on Refresh. A shell script: Unix's alone.
+#[cfg(unix)]
+#[gpui::test]
+fn the_pull_requests_are_asked_of_gh_once_a_minute_at_most(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let calls = stage.home.path("calls.txt");
+    let reader = stage.home.reader().with_gh(counting_gh(&stage));
     stage.panel.update(stage.cx, |it, _| it.set_reader(reader));
     stage.show();
     assert!(!calls.exists(), "a closed section asks nothing");
@@ -357,15 +364,49 @@ fn the_pull_requests_are_asked_of_gh_once_a_minute_at_most(cx: &mut TestAppConte
     stage.until("the list", |it| matches!(&it.sections.pulls, Some(Ok(p)) if p.len() == 1));
     assert!(stage.read(|it| it.rows.contains(&Row::Pull(0))));
     let asked = || std::fs::read_to_string(&calls).unwrap_or_default().lines().count();
-    assert_eq!(asked(), 1);
+    assert_eq!(asked(), 2, "the open ones, then the newest");
     // A commit moves a ref: git is read again, gh isn't.
     let before = stage.read(|it| it.read_log.len());
     stage.home.git(&["commit", "--quiet", "--allow-empty", "--message=more"]);
     stage.until("read again", |it| it.read_log.len() > before);
-    assert_eq!(asked(), 1);
+    assert_eq!(asked(), 2);
+    // Closed and opened again: what the app keeps, no gh.
+    stage.panel.update(stage.cx, |it, cx| it.toggle(Section::PullRequests, cx));
+    stage.panel.update(stage.cx, |it, cx| it.toggle(Section::PullRequests, cx));
+    let before = stage.read(|it| it.read_log.len());
+    stage.until("read again", |it| it.read_log.len() > before);
+    assert_eq!(asked(), 2);
     // Refresh asks gh at once.
     stage.panel.update(stage.cx, |it, cx| it.refresh(cx));
-    stage.until("refreshed", |_| asked() == 2);
+    stage.until("refreshed", |_| asked() == 4);
+}
+
+/// The list is the app's: another window's Overgit, a worktree of the same
+/// repository, finds it kept and asks gh nothing.
+#[cfg(unix)]
+#[gpui::test]
+fn every_worktree_of_a_repository_reads_one_list(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let calls = stage.home.path("calls.txt");
+    let reader = stage.home.reader().with_gh(counting_gh(&stage));
+    stage.panel.update(stage.cx, |it, _| it.set_reader(reader.clone()));
+    stage.panel.update(stage.cx, |it, cx| it.toggle(Section::PullRequests, cx));
+    stage.show();
+    stage.until("the list", |it| matches!(&it.sections.pulls, Some(Ok(p)) if p.len() == 1));
+    let asked = || std::fs::read_to_string(&calls).unwrap_or_default().lines().count();
+    assert_eq!(asked(), 2);
+    let shop = stage.home.shop();
+    let other = stage.home.path("shop-idea");
+    stage.home.git(&["worktree", "add", "--quiet", other.to_str().unwrap(), "idea"]);
+    let (main, linked) = futures::executor::block_on(async {
+        (reader.repository(&shop).await, reader.repository(&other).await)
+    });
+    assert_eq!(main, linked, "one repository, one key");
+    let lists = stage.read(|it| it.lists.clone());
+    let read =
+        futures::executor::block_on(reader.pull_list(&lists, &other, &linked.unwrap(), false));
+    assert_eq!((read.list.len(), read.is_fresh), (1, false));
+    assert_eq!(asked(), 2, "kept: no gh");
 }
 
 /// A worktree whose branch has a note says so; the note is the window's to know.

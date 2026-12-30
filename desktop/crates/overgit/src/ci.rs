@@ -1,21 +1,31 @@
 //! CI gone red on a branch a tab has open (Swift's GIT-G5): the tab marked,
 //! its words the failed checks, the mark taken away once CI is green again.
-//! From the pull request list the panel reads anyway — never a gh call of its
-//! own — each read against the last one's (`overterm_github::ci::Failure::change`).
-//! A read with nothing in common with the last — the first, or another
-//! repository's — sets a baseline: CI already red when the list is first read
-//! isn't news. Only what gh could read: a failed list leaves every mark.
+//! From the app's one pull request list (`overterm_github::lists`, Swift's
+//! `WorktreeModel`) — read every minute while the window is in front for the
+//! repository of its tab in front, whether or not Overgit or its Pull
+//! Requests section shows, and never twice a minute: Overgit, the agents'
+//! tools and this ask the same list. Each read against the last one's
+//! (`overterm_github::ci::Failure::change`). A read with nothing in common
+//! with the last — the first, or another repository's — sets a baseline: CI
+//! already red when the list is first read isn't news. Only what gh could
+//! read: a failed list leaves every mark.
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use gpui::{App, Context, EntityId};
+use gpui::{App, AppContext as _, Context, EntityId, Task, WeakEntity};
 use overterm_agents::attention::{Mark, Source};
 use overterm_github::ci::{Change, Failure};
+use overterm_github::lists::{self, Listed, PullLists};
 use overterm_github::pull_request::Summary;
 use overterm_layout::TabId;
 use overterm_window::Workspace;
 
-use crate::panel::OvergitPanel;
+use crate::read::Reader;
+
+/// How often the list is asked for: as often as it may be read again.
+pub const EVERY: Duration = lists::AGE;
 
 /// The last list, and the failures that mark tabs.
 #[derive(Default)]
@@ -81,24 +91,122 @@ impl CiWatch {
     }
 }
 
-impl OvergitPanel {
-    /// The list just read, told to the window's tabs.
-    pub(crate) fn tell_ci(&mut self, list: &[Summary], cx: &mut Context<Self>) {
-        let Some(front) = self.front.clone() else { return };
+/// The window's watch over its tabs' CI: the list read every minute while the
+/// window is in front, and whatever Overgit read of it meanwhile.
+pub(crate) struct CiPoll {
+    workspace: WeakEntity<Workspace>,
+    reader: Option<Reader>,
+    pub(crate) lists: PullLists,
+    /// Every window reads, not only the one in front: a run without a person.
+    is_isolated: bool,
+    pub(crate) watch: CiWatch,
+    /// The checkout of the tab in front when last looked.
+    front: Option<PathBuf>,
+    reading: Option<Task<()>>,
+    _ticks: Option<Task<()>>,
+    _following: Option<gpui::Subscription>,
+}
+
+impl CiPoll {
+    pub fn new(
+        workspace: WeakEntity<Workspace>,
+        reader: Option<Reader>,
+        lists: PullLists,
+        is_isolated: bool,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let ticks = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(EVERY).await;
+                if this.update(cx, |this, cx| this.poll(cx)).is_err() {
+                    return;
+                }
+            }
+        });
+        // Another tab in front, in another checkout: its list now, if one is kept.
+        let following = workspace.upgrade().map(|it| {
+            cx.observe(&it, |this: &mut Self, _, cx| {
+                if this.front_checkout(cx).map(|it| it.0) != this.front {
+                    this.poll(cx);
+                }
+            })
+        });
+        Self {
+            workspace,
+            reader,
+            lists,
+            is_isolated,
+            watch: CiWatch::default(),
+            front: None,
+            reading: None,
+            _ticks: Some(ticks),
+            _following: following,
+        }
+    }
+
+    /// The failure that marks a tab, while it does.
+    pub fn failure(&self, tab: TabId) -> Option<&Failure> {
+        self.watch.standing.get(&tab)
+    }
+
+    /// The tab in front's checkout and its repository's name.
+    fn front_checkout(&self, cx: &App) -> Option<(PathBuf, String)> {
+        let workspace = self.workspace.upgrade()?;
+        let workspace = workspace.read(cx);
+        let checkout = workspace.checkout(workspace.tabs().selected()?)?;
+        Some((checkout.top.clone(), checkout.repository.clone()?))
+    }
+
+    /// The list read — from what the app keeps, where that is under a minute old — and told.
+    pub fn poll(&mut self, cx: &mut Context<Self>) {
+        let in_front = self.is_isolated || cx.active_window().is_some();
+        let Some(reader) = self.reader.clone().filter(|_| in_front) else { return };
+        let Some((top, _)) = self.front_checkout(cx) else {
+            self.front = None;
+            return;
+        };
+        self.front = Some(top.clone());
+        if self.reading.is_some() {
+            return;
+        }
+        let lists = self.lists.clone();
+        let read = cx.background_spawn(async move {
+            let repository = reader.repository(&top).await?;
+            Some(reader.pull_list(&lists, &top, &repository, false).await)
+        });
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading = None;
+                if let Some(read) = read {
+                    let front = this.front.clone();
+                    this.heard(front.as_deref(), &read, cx);
+                }
+            });
+        }));
+    }
+
+    /// A list read of `checkout`'s repository, here or by Overgit, told to the window's tabs.
+    pub fn heard(&mut self, checkout: Option<&Path>, read: &Listed, cx: &mut Context<Self>) {
+        // Only what gh could read: no list leaves every mark.
+        if read.why.is_some() {
+            return;
+        }
+        let Some(checkout) = checkout else { return };
         let Some(workspace) = self.workspace.upgrade() else { return };
         let (tabs, others, repository) = {
             let workspace = workspace.read(cx);
-            let checkout = |tab| workspace.checkout(tab);
+            let checkout_of = |tab| workspace.checkout(tab);
             let all = workspace.tabs().iter();
             let repository = all
                 .clone()
-                .filter_map(checkout)
-                .find(|it| it.top == front)
+                .filter_map(checkout_of)
+                .find(|it| it.top == checkout)
                 .and_then(|it| it.repository.clone());
             let Some(repository) = repository else { return };
             let (mut tabs, mut others) = (Vec::new(), Vec::new());
             for tab in all {
-                match checkout(tab) {
+                match checkout_of(tab) {
                     Some(it) if it.repository.as_deref() == Some(&repository) => {
                         tabs.push((tab.id, it.branch.clone()));
                     }
@@ -107,9 +215,10 @@ impl OvergitPanel {
             }
             (tabs, others, repository)
         };
-        let told = self.ci.read(&repository, list, &tabs, &others);
+        let told = self.watch.read(&repository, &read.list, &tabs, &others);
         if !told.is_empty() {
             tell(workspace.entity_id(), told, cx);
+            cx.notify();
         }
     }
 }

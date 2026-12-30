@@ -11,9 +11,9 @@
 //! app says ([`GitHost::checkout`]): no tool takes a path, a repository or
 //! a number. A pane in none gets nothing.
 //!
-//! **gh.** The repository's pull requests are asked at most once a minute
-//! (every open one, then the newest of all, as Swift's `WorktreeModel`
-//! asks); a pull request's detail and threads are kept 30 s, a failed job's
+//! **gh.** The repository's pull requests are the app's one list
+//! (`overterm_github::lists`, Swift's `WorktreeModel`), asked at most once a
+//! minute whoever wants it — Overgit, the CI mark, these tools; a pull request's detail and threads are kept 30 s, a failed job's
 //! log for good (it doesn't change). Everything people wrote goes out
 //! scrubbed and quoted as data, and the bridge masks the whole answer again.
 //! The calls run on the bridge's thread, which may wait.
@@ -29,10 +29,11 @@ use overterm_git::program::Git;
 use overterm_git::{refs, worktree, worktree_status};
 use overterm_github::agent::{self, Status};
 use overterm_github::ci;
+use overterm_github::lists::{self, PullLists};
 use overterm_github::merged::find_base;
 use overterm_github::program::{Gh, GhError};
 use overterm_github::pull_request::{
-    Check, CheckState, Detail, LIST_FIELDS, ReviewThread, Summary, VIEW_FIELDS,
+    Check, CheckState, Detail, ReviewThread, Summary, VIEW_FIELDS,
 };
 use overterm_github::stack::stack_text;
 use overterm_github::stack_git::StackReader;
@@ -56,11 +57,9 @@ const WORKTREES: &str = "Your repository's worktrees, yours marked: each one's b
 const STACK: &str = "Your repository's stacked branches: each stack on its trunk, every branch with the branch below it (from its pull request's base, git config's gh-merge-base or git-town parent, or its history), its pull request's number, state, review and CI, whether it needs a restack, and a base to retarget to after a lower pull request merged. Read only: restacking and pushing are the person's.";
 
 /// How long the repository's pull requests answer again without gh.
-pub const LIST_AGE: Duration = Duration::from_secs(60);
+pub const LIST_AGE: Duration = overterm_github::lists::AGE;
 /// How long a pull request's detail and threads answer again without gh.
 pub const DETAIL_AGE: Duration = Duration::from_secs(30);
-/// Open pull requests asked for at most: more than a repository has open.
-const MOST_OPEN: usize = 500;
 /// Worktrees read at most.
 const MOST_WORKTREES: usize = 30;
 /// A listing's bytes at most: one cut there makes its counts a floor.
@@ -83,9 +82,6 @@ pub trait GitHost: Send + Sync + 'static {
 /// What git and gh answered, kept.
 #[derive(Default)]
 struct Kept {
-    lists: HashMap<PathBuf, (Instant, BTreeMap<String, Summary>)>,
-    /// Why there was no list: only while there is none.
-    failures: HashMap<PathBuf, String>,
     details: HashMap<String, (Instant, Read)>,
     logs: HashMap<String, String>,
 }
@@ -101,6 +97,7 @@ struct Tools {
     host: Arc<dyn GitHost>,
     git: Option<Git>,
     gh: Option<Gh>,
+    lists: PullLists,
     kept: Mutex<Kept>,
 }
 
@@ -109,9 +106,10 @@ pub fn feature(
     host: Arc<dyn GitHost>,
     git: Option<Git>,
     gh: Option<Gh>,
+    lists: PullLists,
     on: impl Fn() -> bool + Send + Sync + 'static,
 ) -> Feature {
-    let tools = Arc::new(Tools { host, git, gh, kept: Mutex::default() });
+    let tools = Arc::new(Tools { host, git, gh, lists, kept: Mutex::default() });
     let feature = Feature::new("Git and GitHub", on, OFF).instructions(INSTRUCTIONS);
     let none = json!({"type": "object", "properties": {}, "required": []});
     let check = json!({
@@ -139,6 +137,9 @@ pub fn feature(
 struct Repository {
     top: PathBuf,
     main: PathBuf,
+    /// Where git keeps its objects, the same for every worktree: the pull
+    /// requests' key ([`lists::key`]).
+    common: PathBuf,
     branch: Option<String>,
     worktree: Option<worktree::Worktree>,
 }
@@ -194,44 +195,15 @@ impl Tools {
         gh.run(root, &arguments, cancel)
     }
 
-    /// The repository's pull requests by branch: kept a minute; why there
-    /// are none, where gh said.
+    /// The repository's pull requests by branch: the app's one list, kept a
+    /// minute ([`overterm_github::lists`]); why there are none, where gh said.
     fn pull_requests(
         &self,
         repo: &Repository,
         cancel: &Cancel,
     ) -> (BTreeMap<String, Summary>, Option<String>) {
-        if let Some((at, list)) = self.kept().lists.get(&repo.main)
-            && at.elapsed() < LIST_AGE
-        {
-            return (list.clone(), None);
-        }
-        let most = MOST_OPEN.to_string();
-        let open = ["pr", "list", "--state", "open", "--limit", &most, "--json", LIST_FIELDS];
-        let recent = ["pr", "list", "--state", "all", "--limit", "60", "--json", LIST_FIELDS];
-        let read = |arguments: &[&str]| -> Result<Vec<Summary>, String> {
-            let said = self.gh(&repo.top, arguments, cancel).map_err(|it| it.to_string())?;
-            Summary::parse_list(said.as_bytes()).map_err(|it| it.to_string())
-        };
-        let mut kept = match read(&open).and_then(|open| Ok((open, read(&recent)?))) {
-            Ok((open, recent)) => {
-                let list = Summary::by_branch(&Summary::merged(&open, &recent));
-                let mut kept = self.kept();
-                kept.lists.insert(repo.main.clone(), (Instant::now(), list));
-                kept.failures.remove(&repo.main);
-                kept
-            }
-            Err(why) => {
-                let mut kept = self.kept();
-                // What gh said stands only while there is no list.
-                if !kept.lists.contains_key(&repo.main) {
-                    kept.failures.insert(repo.main.clone(), why);
-                }
-                kept
-            }
-        };
-        let list = kept.lists.get(&repo.main).map(|it| it.1.clone()).unwrap_or_default();
-        (list, kept.failures.get_mut(&repo.main).map(|it| it.clone()))
+        let read = self.lists.read(self.gh.as_ref(), &repo.top, &repo.common, false, cancel);
+        (read.by_branch(), read.why)
     }
 
     fn pull_request(
@@ -486,8 +458,12 @@ fn folder_name(path: &Path) -> String {
 }
 
 fn repository(git: &Git, checkout: &Path, cancel: &Cancel) -> Option<Repository> {
-    let top = git.run(checkout, &["rev-parse", "--show-toplevel"], cancel).ok()?;
-    let top = PathBuf::from(top.text.trim());
+    let said =
+        git.run(checkout, &["rev-parse", "--show-toplevel", "--git-common-dir"], cancel).ok()?;
+    let mut lines = said.text.lines();
+    let top = PathBuf::from(lines.next()?.trim());
+    let common = checkout.join(lines.next()?.trim());
+    let common = lists::key(&common);
     let listed = git
         .run(&top, &["worktree", "list", "--porcelain"], cancel)
         .map(|it| worktree::parse(&it.text))
@@ -498,7 +474,7 @@ fn repository(git: &Git, checkout: &Path, cancel: &Cancel) -> Option<Repository>
         listed.iter().find(|it| it.main).map_or_else(|| top.clone(), |it| PathBuf::from(&it.path));
     let head = git.run(&top, &["symbolic-ref", "--quiet", "--short", "HEAD"], cancel);
     let branch = head.ok().map(|it| it.text.trim().to_owned()).filter(|it| !it.is_empty());
-    Some(Repository { top, main, branch, worktree })
+    Some(Repository { top, main, common, branch, worktree })
 }
 
 /// What Worktrees reads of one: ahead/behind its base, `diff --shortstat

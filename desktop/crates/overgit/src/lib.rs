@@ -8,7 +8,7 @@
 //! | `read` | git, run on the runner's threads: what is read, and what the panel has git do |
 //! | `stacks` | Branches ▸ Stacks: Restack, Push Stack, Retarget, each asked |
 //! | `section` | the sections, which are open, and the one list of rows they make |
-//! | `ci` | CI gone red on a tab's branch: the tab marked, from the list the panel reads |
+//! | `ci` | CI gone red on a tab's branch: the tab marked, from the app's pull request list, read every minute whether or not the panel shows |
 //! | `described` | the panel as text for a scenario, and a node pressed |
 //! | `editing` | an earlier commit reworded, squashed, fixed up or dropped: `git rebase -i` over a todo of ours |
 //! | `gutter` | the graph's lanes beside a commit's row |
@@ -38,6 +38,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
+use overterm_github::ci::Failure;
+use overterm_github::lists::PullLists;
+use overterm_layout::TabId;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
@@ -45,6 +48,7 @@ use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace}
 pub use read::{Overview, Reader, Work};
 pub use section::{History, Row, Section, Sections};
 
+use crate::ci::CiPoll;
 use crate::panel::OvergitPanel;
 
 pub static OVERGIT: About = About {
@@ -56,9 +60,9 @@ pub static OVERGIT: About = About {
     commands: &[],
 };
 
-/// The panel as a window has it.
+/// The panel as a window has it, and the window's watch over its tabs' CI.
 #[derive(Clone)]
-pub struct Overgit(Entity<OvergitPanel>);
+pub struct Overgit(Entity<OvergitPanel>, Entity<CiPoll>);
 
 impl Overgit {
     pub fn new(
@@ -74,7 +78,29 @@ impl Overgit {
             Some(ids) => ids.iter().filter_map(|it| Section::of_id(it)).collect(),
             None => Section::OPEN.into_iter().collect(),
         };
-        Self(cx.new(|cx| OvergitPanel::new(reader, platform, workspace, open, window, cx)))
+        let is_isolated = platform.is_isolated();
+        let (poll_reader, poll_workspace) = (reader.clone(), workspace.clone());
+        let lists = PullLists::default();
+        let poll =
+            cx.new(|cx| CiPoll::new(poll_workspace, poll_reader, lists.clone(), is_isolated, cx));
+        let panel = cx.new(|cx| OvergitPanel::new(reader, platform, workspace, open, window, cx));
+        let watch = poll.downgrade();
+        panel.update(cx, |it, _| (it.lists, it.ci) = (lists, Some(watch)));
+        Self(panel, poll)
+    }
+
+    /// With the app's pull request lists, which the agents' tools read too: gh is asked
+    /// once a minute for a repository, whoever wants it.
+    pub fn with_lists(self, lists: PullLists, cx: &mut App) -> Self {
+        self.1.update(cx, |it, _| it.lists = lists.clone());
+        self.0.update(cx, |it, _| it.lists = lists);
+        self
+    }
+
+    /// Why a tab is marked for its branch's CI, while it is: the Inbox card's Show Log and
+    /// Ask an Agent to Fix It.
+    pub fn ci_failure(&self, tab: TabId, cx: &App) -> Option<Failure> {
+        self.1.read(cx).failure(tab).cloned()
     }
 
     /// Who opens a commit for review (the review page): its checkout and sha.
