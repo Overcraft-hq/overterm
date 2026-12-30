@@ -2,7 +2,7 @@
 //! no screen, a fresh isolated run for each, everything through the app's own
 //! paths. `OVERTERM_E2E=<words>` picks which (`window::tabs`, `window`, `*`);
 //! by default the areas whose window is this app's: `app`, `window`, `window_more`,
-//! `notes`, `api`, `look` and `browser`.
+//! `notes`, `api`, `look`, `browser` and `overgit`.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -235,7 +235,7 @@ impl Drive for Headless {
 fn scenarios_without_a_screen() {
     let all = areas::all();
     let words = std::env::var("OVERTERM_E2E")
-        .unwrap_or_else(|_| "app,window,window_more,notes,api,look,browser".to_owned());
+        .unwrap_or_else(|_| "app,window,window_more,notes,api,look,browser,overgit".to_owned());
     let picked = runner::select(&all, &words, System::here(), false).unwrap();
     let mut out = std::io::stdout();
     let report =

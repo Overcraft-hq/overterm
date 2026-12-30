@@ -9,6 +9,7 @@
 //! | `stacks` | Branches ▸ Stacks: Restack, Push Stack, Retarget, each asked |
 //! | `section` | the sections, which are open, and the one list of rows they make |
 //! | `ci` | CI gone red on a tab's branch: the tab marked, from the list the panel reads |
+//! | `described` | the panel as text for a scenario, and a node pressed |
 //! | `editing` | an earlier commit reworded, squashed, fixed up or dropped: `git rebase -i` over a todo of ours |
 //! | `gutter` | the graph's lanes beside a commit's row |
 //! | `panel` | the panel while it is on screen: what it reads, follows, and does |
@@ -21,6 +22,7 @@
 //! refs' readers are `overterm-git`'s, held to Swift's answers.
 
 mod ci;
+mod described;
 mod editing;
 mod gutter;
 mod panel;
@@ -111,6 +113,14 @@ impl Panel for Overgit {
 
     fn set_shown(&self, shown: bool, _: &mut Window, cx: &mut App) {
         self.0.update(cx, |it, cx| it.set_shown(shown, cx));
+    }
+
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        self.0.read(cx).nodes()
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press(id, window, cx))
     }
 
     fn look_at(&self, front: &Front, _: &mut Window, cx: &mut App) {

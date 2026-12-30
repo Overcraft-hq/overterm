@@ -8,7 +8,8 @@
 //! the strip and the panes go by while the window lives, `panel.<id>`,
 //! `aside.<id>` and `page.<id>` by the panel's (`icon.<id>` its icon in the
 //! rail), `menu.<label>` a line of the
-//! menu that is open, `answer.<n>` a button of what the window asks. What a panel
+//! menu that is open, `answer.<n>` a button of what the window asks, `confirmation.yes`/`.no`
+//! those of what it confirms. What a panel
 //! says of itself has the ids it gives ([`Panel::nodes`](crate::Panel::nodes)).
 
 use gpui::{Context, Focusable as _, Window};
@@ -71,6 +72,19 @@ impl Workspace {
         }
         if let Some(describe) = self.over.as_ref().and_then(|it| it.describe.clone()) {
             root = root.child(describe(window, cx));
+        }
+        if let Some(asks) = self.confirmation(cx) {
+            let mut words = vec![asks.title.to_string()];
+            words.extend(asks.lines.iter().map(ToString::to_string));
+            let mut node = Node::new("question").id("confirmation").text(&words.join("\n"));
+            // A yes that a name or a box has to come before isn't pressed from here.
+            let mut yes = Node::new("button").id("confirmation.yes").text(&asks.button);
+            if asks.typed.is_some() || asks.agreement.is_some() {
+                yes = yes.state("disabled");
+            }
+            let no = asks.refusal.clone().unwrap_or_else(|| "Cancel".into());
+            node = node.child(yes).child(Node::new("button").id("confirmation.no").text(&no));
+            root = root.child(node);
         }
         if self.has_sheet() {
             root = root.child(Node::new("sheet").id("sheet"));
@@ -233,6 +247,16 @@ impl Workspace {
             };
             // What it does may read the window, which is busy now.
             window.defer(cx, move |window, cx| press(window, cx));
+            return Ok(());
+        }
+        if let Some(answer) = id.strip_prefix("confirmation.") {
+            let asks = self.confirmation(cx).ok_or_else(nothing)?;
+            let is_held = asks.typed.is_some() || asks.agreement.is_some();
+            match answer {
+                "no" => self.decide(false, window, cx),
+                "yes" if !is_held => self.decide(true, window, cx),
+                _ => return Err(nothing()),
+            }
             return Ok(());
         }
         if let Some(at) = id.strip_prefix("answer.") {
