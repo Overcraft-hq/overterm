@@ -27,10 +27,12 @@ use overterm_docker::engine::{ContainerAction, Engine, LogOptions};
 use overterm_docker::engines::{EngineGuard, Gate, Write};
 use overterm_docker::model::DockerModel;
 use overterm_docker::models::{ContainerState, ContainerSummary};
+use overterm_docker::settings::{ContainerSettings, HostConfig};
 use overterm_docker::tools::{self, Executed, Refused, Scope};
-use overterm_docker::{brief, bytes, commands, port_store, stats::Usage};
+use overterm_docker::{brief, bytes, commands, model_runner, port_store, stats::Usage};
 use overterm_logs::line::{Level, Stream};
 use overterm_masking::names::scrub_env;
+use overterm_net::Net;
 use serde_json::{Value, json};
 
 use crate::hub::Docker;
@@ -73,7 +75,13 @@ pub enum Ask {
     /// The files a project's compose command reads: the stack's own ports'
     /// override where Overterm moved them.
     Files(Box<ComposeProject>, oneshot::Sender<Option<Vec<String>>>),
+    /// What the app's Docker holds in memory said in words: the last Check
+    /// for Updates, a scan the person ran.
+    Say(Says, oneshot::Sender<String>),
 }
+
+/// Words made of what the app's Docker holds, on the interface's thread.
+pub type Says = Box<dyn FnOnce(&Docker) -> String + Send>;
 
 /// The app's Docker as the agents' calls reach it.
 #[derive(Clone)]
@@ -106,6 +114,11 @@ impl ForAgents {
                     Ask::Files(project, answer) => {
                         let files = hub.update(cx, |it, _| it.compose_files(&project)).ok();
                         let _ = answer.send(files.flatten());
+                    }
+                    Ask::Say(says, answer) => {
+                        if let Some(hub) = hub.upgrade() {
+                            let _ = answer.send(says(hub.read(cx)));
+                        }
                     }
                 });
             }
@@ -194,6 +207,13 @@ pub fn feature(
         let tools = tools.clone();
         Tool::destroys(name, description, schema, move |call| run(&tools, call))
     };
+    let changes = |name: &'static str,
+                   description,
+                   schema,
+                   run: fn(&Arc<Tools>, &Call) -> Result<Plan, ToolError>| {
+        let tools = tools.clone();
+        Tool::changes(name, description, schema, move |call| run(&tools, call))
+    };
     Feature::new("Docker", move || on().is_on, OFF)
         .instructions(INSTRUCTIONS)
         .tool(reads("docker_containers", CONTAINERS, containers_schema(), Tools::containers))
@@ -201,7 +221,16 @@ pub fn feature(
         .tool(reads("docker_logs", LOGS, logs_schema(), Tools::logs))
         .tool(reads("docker_inspect", INSPECT, container_only(), Tools::inspect))
         .tool(reads("docker_stats", STATS, container_only(), Tools::stats))
+        .tool(reads("docker_models", MODELS, object(json!({}), &[]), Tools::models))
+        .tool(reads("docker_image_updates", UPDATES, updates_schema(), Tools::image_updates))
+        .tool(reads(
+            "docker_vulnerabilities",
+            VULNERABILITIES,
+            vulnerabilities_schema(),
+            Tools::vulnerabilities,
+        ))
         .tool(writes("docker_action", ACTION, action_schema(), Tools::action))
+        .tool(changes("docker_update", UPDATE, update_schema(), Tools::update))
         .tool(writes("docker_compose", COMPOSE, compose_schema(), Tools::compose))
         .tool(writes("docker_exec", EXEC, exec_schema(), Tools::exec))
 }
@@ -211,6 +240,10 @@ const PROJECTS: &str = "The compose projects: their services, which run, where e
 const LOGS: &str = "A container's last log lines, levels read; secrets taken out.";
 const INSPECT: &str = "Why a container is as it is: its state and error, health check, memory and CPU limits, restart policy, platform (emulated or not), command, ports, mounts, networks, env (secrets masked).";
 const STATS: &str = "A running container's CPU, memory and network now.";
+const MODELS: &str = "Docker Model Runner's local LLMs: which are pulled and loaded, and the OpenAI-compatible base URL to use from a container or this Mac.";
+const UPDATES: &str = "Which local images have a newer image under the same tag in their registry, as the user's last Check for Updates found — with when it was checked and which compose services use them. It never asks a registry itself.";
+const VULNERABILITIES: &str = "The vulnerabilities Docker Scout found in an image, from a scan the user ran on the Docker page — each CVE with its severity, Scout's score, the package, the version installed, the fixed version and the advisory's link, the worst first. It never scans.";
+const UPDATE: &str = "Change a container's memory limit, CPUs or restart policy in place (docker update); it keeps running. A compose service's container gets its compose file's again when Compose makes it anew. The user is asked first.";
 const ACTION: &str = "Start, stop, restart, pause, unpause, kill (SIGKILL at once, for one that won't stop) or remove a container. The user is asked first.";
 const COMPOSE: &str = "Compose up, rebuild (up --build), down, restart, stop or start a project, or one of its services. Up, rebuild and down run in a terminal tab the user sees. The user is asked first.";
 const EXEC: &str = "Run a command in a running container (no TTY, no input) and get its output and exit code. The user is asked first. Output is read for up to 2 minutes and 1 MB; a command still running then goes on in the container.";
@@ -247,6 +280,32 @@ fn logs_schema() -> Value {
             "tail": {"type": "integer", "description": "Lines (default 200, at most 2000)."},
             "level": {"type": "string", "description": "error or warning: only those (and stderr's unlevelled lines for warning)."},
             "contains": {"type": "string", "description": "Only lines with this."},
+        }),
+        &["container"],
+    )
+}
+
+fn updates_schema() -> Value {
+    object(
+        json!({"project": {"type": "string", "description": "Only this compose project's images."}}),
+        &[],
+    )
+}
+
+fn vulnerabilities_schema() -> Value {
+    object(
+        json!({"image": {"type": "string", "description": "Its name (nginx:1.27) or ID."}}),
+        &["image"],
+    )
+}
+
+fn update_schema() -> Value {
+    object(
+        json!({
+            "container": named(),
+            "memory": {"type": "string", "description": "A memory limit: 512m, 2g (6m at least). A limit can be changed, not taken away."},
+            "cpus": {"type": "number", "description": "CPUs it may use: 0.5, 2 (at most the engine's)."},
+            "restart": {"type": "string", "description": "no, always, unless-stopped, on-failure or on-failure:N (N tries at most)."},
         }),
         &["container"],
     )
@@ -430,6 +489,139 @@ impl Tools {
             bytes::string(usage.network_out, false),
             usage.processes
         ))
+    }
+
+    /// What the person's Docker holds in memory, said on the interface's
+    /// thread.
+    fn say(&self, call: &Call, says: Says) -> Result<String, ToolError> {
+        let (sent, said) = oneshot::channel();
+        let _ = self.docker.asks.unbounded_send(Ask::Say(says, sent));
+        call.wait(said)?.map_err(|_| ToolError::refused("Overterm is closing."))
+    }
+
+    /// Model Runner's models — read from the runner, never `docker model`
+    /// (which would install one).
+    fn models(&self, call: &Call) -> Result<String, ToolError> {
+        let (model, engine) = self.docker.ready()?;
+        let snapshot = model.snapshot();
+        let remote = snapshot.published_host.is_some();
+        let place = model_runner::place(snapshot.runtime, remote, &snapshot.containers);
+        let reads =
+            matches!(place, model_runner::Place::Desktop | model_runner::Place::Container { .. });
+        let contents = if reads {
+            let net = Net::new().map_err(|it| ToolError::refused(it.to_string()))?;
+            let read = call.wait(model_runner::read(&place, &engine, &net))?;
+            read.map_err(|it| ToolError::refused(it.message))?
+        } else {
+            None
+        };
+        Ok(tools::describe_models(&place, contents.as_ref()))
+    }
+
+    /// What the person's last Check for Updates found: read, never asked
+    /// again — a registry's answer spends the person's pulls.
+    fn image_updates(&self, call: &Call) -> Result<String, ToolError> {
+        let (model, _) = self.docker.ready()?;
+        let project = given(call, "project").map(str::to_owned);
+        let projects = model.projects();
+        if let Some(wanted) = &project
+            && !projects.iter().any(|it| it.name == *wanted)
+        {
+            let names: Vec<&str> = projects.iter().map(|it| it.name.as_str()).collect();
+            return Err(ToolError::refused(format!("“project” is one of: {}.", names.join(", "))));
+        }
+        let containers = model.containers();
+        self.say(
+            call,
+            Box::new(move |docker| {
+                let ago = crate::scout::ago;
+                tools::describe_updates(
+                    &docker.updates,
+                    &projects,
+                    &containers,
+                    project.as_deref(),
+                    ago,
+                )
+            }),
+        )
+    }
+
+    /// What Docker Scout found in an image the person scanned: read, never
+    /// started — a scan sends the image's packages away.
+    fn vulnerabilities(&self, call: &Call) -> Result<String, ToolError> {
+        let Some(image) = given(call, "image").map(str::to_owned) else {
+            return Err(ToolError::arguments(
+                "docker_vulnerabilities needs “image” — its name, as the Docker page's Images list it.",
+            ));
+        };
+        self.say(
+            call,
+            Box::new(move |docker| {
+                let scan = docker.scans.matching(&image, &docker.snapshot.images);
+                let now = jiff::Timestamp::now();
+                tools::describe_vulnerabilities(scan, &image, now, crate::scout::ago, tools::MOST)
+            }),
+        )
+    }
+
+    /// `docker update`: what the agent asks for, checked as the Settings
+    /// sheet checks it, then asked of the person with the line it is.
+    /// `on-failure:N` tries N times at most; a count that isn't one is
+    /// refused, never read as no limit.
+    fn update(tools: &Arc<Tools>, call: &Call) -> Result<Plan, ToolError> {
+        let (model, engine) = tools.docker.ready()?;
+        let target = tools.container(&model, call, "docker_update")?;
+        let guard = tools.may_write(&model)?;
+        let detail = call
+            .wait(engine.container(&target.id))?
+            .map_err(|it| ToolError::refused(it.message))?;
+        let host: Option<HostConfig> = serde_json::from_value(detail["HostConfig"].clone()).ok();
+        let snapshot = model.snapshot();
+        let mut settings = ContainerSettings::new(&target, host.as_ref(), snapshot.info.as_ref());
+        if let Some(memory) = given(call, "memory") {
+            settings.memory = memory.to_owned();
+        }
+        match call.arguments().get("cpus") {
+            Some(Value::Number(number)) => settings.cpus = number.to_string(),
+            Some(Value::String(text)) if !text.is_empty() => settings.cpus = text.clone(),
+            _ => {}
+        }
+        if let Some(restart) = given(call, "restart") {
+            let (policy, count) = restart.split_once(':').unwrap_or((restart, ""));
+            settings.restart = policy.to_owned();
+            settings.retries = if restart.contains(':') { count.parse().unwrap_or(-1) } else { 0 };
+        }
+        if let Some(problem) = settings.problem() {
+            return Err(ToolError::arguments(problem));
+        }
+        let Some(change) = settings.update() else {
+            let said = format!("{} already has those settings.", target.name());
+            return Ok(Plan::only_reads(move |_| Ok(Answer::text(said))));
+        };
+        let title =
+            format!("An agent wants to change “{}”{}", target.name(), tools.note(call, &target));
+        let line = settings.line(&commands::prefix(snapshot.endpoint.as_ref()));
+        let question = Self::question(guard.as_ref(), Write::Other, title, &line, false);
+        let tools = tools.clone();
+        Ok(Plan::ask(question, move |call, _| {
+            tools.same_engine(&model, &guard)?;
+            let warnings = call
+                .wait(engine.update_container(&target.id, &change))?
+                .map_err(|it| ToolError::refused(it.message))?;
+            let compose = settings
+                .project
+                .as_ref()
+                .map(|it| {
+                    format!(" Compose puts back what {it}'s file says when it makes it again.")
+                })
+                .unwrap_or_default();
+            let docker = if warnings.is_empty() {
+                String::new()
+            } else {
+                format!(" Docker says: {}", warnings.join(" "))
+            };
+            Ok(Answer::text(format!("{}: {}.{compose}{docker}", target.name(), settings.summary())))
+        }))
     }
 
     /// Writes as the person set them and the engine allows them: refused

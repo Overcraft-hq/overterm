@@ -330,3 +330,201 @@ pub fn compose_command(
     let services: Vec<String> = service.map(str::to_owned).into_iter().collect();
     Ok(commands::compose(project, verb, &services, &[], endpoint, files))
 }
+
+/// The images each service of a project runs or pulls, by service: what
+/// its files name, else its containers' (Swift's
+/// `DockerImageUpdates.references(of:recorded:)` with nothing recorded); a
+/// service its files build left out.
+pub fn references(project: &ComposeProject) -> std::collections::BTreeMap<String, String> {
+    use crate::image_reference::ImageReference;
+    let mut references = std::collections::BTreeMap::new();
+    for service in &project.services {
+        let spec = service.spec.as_ref();
+        if spec.is_some_and(|it| it.build_context.is_some()) {
+            continue;
+        }
+        if let Some(image) = spec.and_then(|it| it.image.as_deref())
+            && ImageReference::parse(image).and_then(|it| it.key()).is_some()
+        {
+            references.insert(service.name.clone(), image.to_owned());
+        }
+        for container in service.containers.iter().filter(|it| !it.is_one_off()) {
+            let image = &container.image;
+            let pinned = image.starts_with("sha256:") || image.contains('@');
+            if image.is_empty() || Some(image) == container.image_id.as_ref() || pinned {
+                continue;
+            }
+            references.insert(service.name.clone(), image.clone());
+        }
+    }
+    references
+}
+
+/// The last Check for Updates' answers, each with what it means, its age
+/// and who uses the image (`project/service`, else a container's name);
+/// only `project`'s services' when given. Never a registry asked.
+pub fn describe_updates(
+    updates: &crate::image_updates::Updates,
+    projects: &[ComposeProject],
+    containers: &[ContainerSummary],
+    project: Option<&str>,
+    ago: impl Fn(jiff::Timestamp) -> String,
+) -> String {
+    use crate::image_reference::ImageReference;
+    use crate::image_updates::UpdateState;
+    let key = |reference: &str| ImageReference::parse(reference).and_then(|it| it.key());
+    let mut users: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for compose in projects {
+        for (service, reference) in references(compose) {
+            if let Some(key) = key(&reference) {
+                users.entry(key).or_default().push(format!("{}/{service}", compose.name));
+            }
+        }
+    }
+    for container in containers.iter().filter(|it| it.compose_project().is_none()) {
+        if let Some(key) = key(&container.image) {
+            users.entry(key).or_default().push(container.name());
+        }
+    }
+    let keys: Vec<&String> = updates
+        .checks
+        .keys()
+        .filter(|it| {
+            project.is_none_or(|project| {
+                let prefix = format!("{project}/");
+                users.get(*it).is_some_and(|users| users.iter().any(|it| it.starts_with(&prefix)))
+            })
+        })
+        .collect();
+    const WHERE: &str =
+        "The user checks on the Docker page (Images ▸ Check for Updates, or a project's).";
+    if keys.is_empty() {
+        return if updates.checks.is_empty() {
+            format!("Nothing checked yet. {WHERE}")
+        } else {
+            format!("None of {}'s images was checked. {WHERE}", project.unwrap_or("its"))
+        };
+    }
+    let mut lines = vec![
+        "The user's last Check for Updates (each image's registry asked through their docker CLI):"
+            .to_owned(),
+    ];
+    for key in keys {
+        let Some((check, at)) = updates.checks.get(key) else { continue };
+        let digest = check.remote.as_ref().map(|it| it.digest.clone()).unwrap_or_default();
+        let state = match updates.state(&check.reference) {
+            UpdateState::Available => format!(
+                "newer in its registry ({digest}) — pulling it updates it; a compose service then needs an Up"
+            ),
+            UpdateState::Differs => format!(
+                "its registry has another image ({digest}); this one was built here or pulled before it moved on — the image store doesn't say which"
+            ),
+            UpdateState::Current => "up to date".to_owned(),
+            UpdateState::NotInRegistry(why) => {
+                format!("not in its registry: built or tagged here ({why})")
+            }
+            UpdateState::Failed(why) => format!("couldn't be checked: {why}"),
+            UpdateState::Local if !updates.local.contains_key(key) => "no longer here".to_owned(),
+            UpdateState::Local if updates.built_keys.contains(key) => {
+                "built by its project's files".to_owned()
+            }
+            UpdateState::Local => "built or tagged here now".to_owned(),
+            UpdateState::Unchecked | UpdateState::Checking => "being checked".to_owned(),
+        };
+        let used =
+            users.get(key).map(|it| format!(" — used by {}", it.join(", "))).unwrap_or_default();
+        lines.push(format!("- {}: {state} — checked {}{used}", check.reference, ago(*at)));
+    }
+    lines.join("\n")
+}
+
+/// The person's last scan of an image, as Scout found it: the worst first,
+/// 300 at most and `most` characters at most — the end cut, not the head —,
+/// or why there is none. Never a scan.
+pub fn describe_vulnerabilities(
+    scan: Option<&crate::scans::Scan>,
+    image: &str,
+    now: jiff::Timestamp,
+    ago: impl Fn(jiff::Timestamp) -> String,
+    most: usize,
+) -> String {
+    use crate::scans::State;
+    let Some(scan) = scan else {
+        return format!(
+            "{image} hasn't been scanned. Docker Scout sends an image's packages to Docker's service, so only the user starts a scan: the Docker page ▸ Images ▸ the image ▸ Vulnerabilities ▸ Scan."
+        );
+    };
+    match &scan.state {
+        State::Scanning { since, .. } => format!(
+            "Docker Scout is scanning {} now (started {} s ago).",
+            scan.image,
+            (now.as_second() - since.as_second()).max(0)
+        ),
+        State::Failed { failure, .. } => {
+            format!("The last scan of {} failed: {}", scan.image, failure.message())
+        }
+        State::Done { report, at } => {
+            let version =
+                report.scout_version.as_ref().map(|it| format!(" {it}")).unwrap_or_default();
+            let mut text = format!(
+                "{} — Docker Scout{version}, scanned {}: {}.",
+                scan.image,
+                ago(*at),
+                report.sentence()
+            );
+            let groups = crate::scout::Filter::default().groups(&report.findings);
+            let findings: Vec<crate::scout::Finding> =
+                groups.into_iter().flat_map(|it| it.findings).collect();
+            if !findings.is_empty() {
+                let room = most.saturating_sub(text.chars().count() + 1);
+                text.push('\n');
+                text.push_str(&report.lines(&findings, 300, Some(room)));
+            }
+            text
+        }
+    }
+}
+
+/// Model Runner's models and where a program reaches them, or why there are
+/// none to say: `contents` None where Docker Desktop's runner is off.
+pub fn describe_models(
+    place: &crate::model_runner::Place,
+    contents: Option<&crate::model_runner::Contents>,
+) -> String {
+    use crate::model_runner::{Place, endpoints};
+    match place {
+        Place::Remote => {
+            return "The engine is remote; its Model Runner isn't read from here.".into();
+        }
+        Place::Stopped { name, .. } => {
+            return format!("Model Runner's container, {name}, is stopped.");
+        }
+        Place::Absent { .. } => {
+            return "This engine has no Docker Model Runner. The user can install it (docker model install-runner).".into();
+        }
+        Place::Desktop | Place::Container { .. } => {}
+    }
+    let Some(contents) = contents else {
+        return "Docker Desktop's Model Runner is off. The user can turn it on (docker desktop enable model-runner).".into();
+    };
+    let mut lines = Vec::new();
+    if let Some((containers, here)) = endpoints(place) {
+        let here = here.map(|it| format!("; from this Mac: {it}")).unwrap_or_default();
+        lines.push(format!("OpenAI-compatible API — from a container: {containers}{here}"));
+    }
+    if contents.models.is_empty() {
+        lines.push("No models pulled.".to_owned());
+    }
+    for model in &contents.models {
+        let summary = model.summary();
+        let summary = if summary.is_empty() { String::new() } else { format!(" ({summary})") };
+        let loaded = contents
+            .running
+            .iter()
+            .find(|it| it.runs(model))
+            .map(|it| format!(" — loaded in {}", it.backend_name))
+            .unwrap_or_default();
+        lines.push(format!("- {}{summary}{loaded}", model.reference()));
+    }
+    lines.join("\n")
+}

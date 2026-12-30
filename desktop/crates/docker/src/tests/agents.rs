@@ -55,6 +55,9 @@ fn bench_on(writes: bool, yes: bool, entry: Option<Value>) -> Bench {
                     Ask::Files(_, answer) => {
                         let _ = answer.send(None);
                     }
+                    Ask::Say(_, answer) => {
+                        let _ = answer.send("said by the app".into());
+                    }
                 }
             }
         });
@@ -106,7 +109,7 @@ fn the_tools_are_described_as_swifts_are() {
         assert_eq!(described, case.answer, "{name}");
         seen += 1;
     }
-    assert_eq!(seen, 8);
+    assert_eq!(seen, 12);
 }
 
 #[test]
@@ -204,4 +207,52 @@ fn a_production_engine_is_changed_by_agents_only_where_its_entry_says() {
     assert_eq!(said.unwrap_err(), "The user declined.");
     assert_eq!(allowed.asked.lock().unwrap().len(), 1);
     assert_eq!(allowed.typed_names.lock().unwrap().as_slice(), [Some("Docker Engine".to_owned())]);
+}
+
+#[test]
+fn docker_update_is_checked_asked_and_sent() {
+    let reading = bench(false, true);
+    let said = reading.call("docker_update", json!({"container": "shop-web-1", "memory": "512m"}));
+    assert!(said.unwrap_err().starts_with("Agents only read Docker here."));
+    let bench = bench(true, true);
+    let wrong =
+        bench.call("docker_update", json!({"container": "shop-web-1", "restart": "on-failure:x"}));
+    assert!(wrong.is_err(), "a count that isn't one is refused");
+    assert!(bench.asked.lock().unwrap().is_empty());
+    let said = bench
+        .call("docker_update", json!({"container": "shop-web-1", "memory": "512m", "cpus": 1.5}))
+        .unwrap();
+    assert!(said.starts_with("shop-web-1: "), "{said}");
+    assert!(said.contains("Compose puts back what shop's file says"), "{said}");
+    let asked = bench.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        asked[0].starts_with("An agent wants to change “shop-web-1” | docker update"),
+        "{asked:?}"
+    );
+    let sent = bench._fake.engine.requests();
+    assert!(sent.iter().any(|it| it.path.contains("/containers/w1/update")));
+    let again = bench
+        .call("docker_update", json!({"container": "shop-web-1", "memory": "512m", "cpus": 1.5}))
+        .unwrap();
+    assert_eq!(again, "shop-web-1 already has those settings.");
+}
+
+#[test]
+fn what_is_held_in_memory_is_read_never_asked_for() {
+    let bench = bench(false, false);
+    let models = bench.call("docker_models", json!({})).unwrap();
+    assert_eq!(
+        models,
+        "This engine has no Docker Model Runner. The user can install it (docker model install-runner)."
+    );
+    let wrong = bench.call("docker_image_updates", json!({"project": "nope"}));
+    assert_eq!(wrong.unwrap_err(), "“project” is one of: shop.");
+    let updates = bench.call("docker_image_updates", json!({"project": "shop"})).unwrap();
+    assert_eq!(updates, "said by the app");
+    let missing = bench.call("docker_vulnerabilities", json!({}));
+    assert!(missing.unwrap_err().contains("needs “image”"));
+    let scan = bench.call("docker_vulnerabilities", json!({"image": "nginx:1.27"})).unwrap();
+    assert_eq!(scan, "said by the app");
+    assert!(bench._fake.engine.requests().iter().all(|it| !it.path.contains("/models")));
 }
