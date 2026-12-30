@@ -66,6 +66,9 @@ pub struct Reach {
     pub live: Option<(Processes, Environment)>,
     /// The person's home: never searched for `.apns` files, nor above it.
     pub home: PathBuf,
+    /// A test's run: the camera's copy goes to the window's own clipboard,
+    /// never the system's.
+    pub isolated: bool,
 }
 
 /// The column, on a Mac; none elsewhere.

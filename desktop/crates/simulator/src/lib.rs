@@ -19,6 +19,7 @@
 //! - [`mirror`]: the screenshots' fallback, and what the pane says;
 //! - [`ocr`]: a picture's secrets boxed by what is read in it (the reader
 //!   is the desktop's);
+//! - [`shots`]: the camera's pictures, named and kept as files;
 //! - [`tools`]: the agents' `sim_` tools as the bridge lists them, and their
 //!   calls over a `simctl` and a pane handed in;
 //! - [`simctl`]: `xcrun simctl` run through `overterm-platform`, bounded in
@@ -35,6 +36,7 @@ pub mod mirror;
 pub mod ocr;
 pub mod push;
 pub mod setting;
+pub mod shots;
 pub mod simctl;
 pub mod tools;
 pub mod verbs;

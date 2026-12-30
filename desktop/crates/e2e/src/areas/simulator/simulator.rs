@@ -36,6 +36,9 @@ case "$*" in
     if [ -f "$here/booted" ]; then cat "$here/list-after"; else cat "$here/list"; fi; exit 0;;
   "simctl boot $SHUT") touch "$here/booted"; exit 0;;
   "simctl boot $REFUSES") echo 'Unable to boot the iOS 18.6 runtime: it is not installed' >&2; exit 148;;
+  "simctl io "*" screenshot --type png "*)
+    for last; do :; done
+    cp "$here/shot.png" "$last"; exit 0;;
   "simctl io "*" screenshot --type "*)
     for last; do :; done
     cp "$here/shot.bmp" "$last"; exit 0;;
@@ -75,6 +78,20 @@ fn bmp() -> Vec<u8> {
     bytes
 }
 
+/// Three lines drawn by AppKit, a GitHub token on the first (1400×480 px).
+const PICTURE: &[u8] = include_bytes!("../../../../simulator-kit/tests/pictures/secrets.png");
+
+/// The camera's pictures this run kept: its simctl folder's `screenshots`.
+fn kept(run: &mut Run<'_>) -> Vec<PathBuf> {
+    let temporary = run.drive().platform().folders().path(overterm_platform::Folder::Temporary).to_owned();
+    let folders = std::fs::read_dir(temporary).into_iter().flatten().flatten();
+    let shots = folders.filter(|it| it.file_name().to_string_lossy().starts_with("simulator-"));
+    shots
+        .flat_map(|it| std::fs::read_dir(it.path().join("screenshots")).into_iter().flatten().flatten())
+        .map(|it| it.path())
+        .collect()
+}
+
 /// Where the stand-in writes what it was asked.
 struct StandIn(PathBuf);
 
@@ -104,6 +121,7 @@ fn given(given: &mut Given) -> Result<(), String> {
     std::fs::write(folder.join("list"), list("Shutdown")).map_err(made)?;
     std::fs::write(folder.join("list-after"), list("Booted")).map_err(made)?;
     std::fs::write(folder.join("shot.bmp"), bmp()).map_err(made)?;
+    std::fs::write(folder.join("shot.png"), PICTURE).map_err(made)?;
     // A checkout with two payloads, and a dependency's that Push never offers.
     let shop = given.root().join("work").join("shop");
     for (file, payload) in [
@@ -176,6 +194,36 @@ fn steps(run: &mut Run<'_>) {
     run.check("the screen says it takes no taps", status.contains("no taps"), || status.clone());
     let home = view.find("simulator.home").is_some_and(|it| it.is("disabled"));
     run.check("Home is grey without live input", home, || view.to_string());
+
+    let camera = view.find("simulator.camera").is_some();
+    run.check("the simulator's camera is there while its screen shows", camera, || view.to_string());
+    let _ = run.drive().press("simulator.camera");
+    let masked = run.eventually(Duration::from_secs(90), |drive: &mut dyn Drive| {
+        text(&drive.view(), "simulator.shot").contains("1 region hidden · read by OCR")
+            || text(&drive.view(), "simulator.note").starts_with("No screenshot was taken")
+    });
+    let view = run.view();
+    let shot = text(&view, "simulator.shot");
+    if shot.is_empty() {
+        let note = text(&view, "simulator.note");
+        let why = masked && note.contains("couldn't be read to mask it");
+        run.check("where this Mac's OCR can't read, no picture is kept and why is said", why, || note.clone());
+    } else {
+        let named = shot.starts_with("iPhone 17 Pro ") && shot.contains(".png · ");
+        run.check("the picture is kept masked, its token boxed by what OCR read, and says so", masked && named, || shot.clone());
+        let files = kept(run);
+        let boxed = files.iter().any(|it| std::fs::read(it).is_ok_and(|it| !it.is_empty() && it != PICTURE));
+        run.check("…as a PNG in this run's own folder", boxed, || format!("{files:?}"));
+        let _ = run.drive().press("simulator.cameraUnmasked");
+        let plain = run.eventually(Duration::from_secs(30), |drive: &mut dyn Drive| {
+            text(&drive.view(), "simulator.shot").ends_with("· Not masked")
+        });
+        let view = run.view();
+        run.check("⌥-click: the screen as it shows, nothing boxed", plain, || view.to_string());
+        let files = kept(run);
+        let whole = files.iter().any(|it| std::fs::read(it).is_ok_and(|it| it == PICTURE));
+        run.check("…kept beside the first", whole && files.len() == 2, || format!("{files:?}"));
+    }
 
     let _ = run.drive().press(&format!("simulator.device.{SHUT}"));
     let booted = run.eventually(Duration::from_secs(10), |_| {
