@@ -12,6 +12,7 @@ use overterm_git::refs::{Branch, Remote, Tag};
 use overterm_git::stash::Stash;
 use overterm_git::worktree::Worktree;
 use overterm_github::pull_request::Summary;
+use overterm_github::stack::BranchStack;
 
 /// The collapsible parts, in the order they are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -86,6 +87,8 @@ pub struct Sections {
     pub tags: Option<Result<Vec<Tag>, String>>,
     pub remotes: Option<Result<Vec<Remote>, String>>,
     pub reflog: Option<Result<Vec<ReflogEntry>, String>>,
+    /// The stacked branches, read with the branches.
+    pub stacks: Vec<BranchStack>,
 }
 
 /// The commits and where each sits in the graph.
@@ -117,6 +120,10 @@ pub enum Row {
     Commit(usize),
     /// "Older commits…", under the last.
     Older,
+    /// A stack's header: its trunk, Restack and Push.
+    Stack(usize),
+    /// A branch of a stack, by the stack and its row.
+    StackBranch(usize, usize),
     Branch(BranchNode),
     Pull(usize),
     Worktree(usize),
@@ -186,6 +193,15 @@ impl Sections {
                             true => folders.clone(),
                             false => branch_tree::folders(&shown).into_iter().collect(),
                         };
+                        // The stacks stand over the tree, unless a search is typed.
+                        if query.trim().is_empty() {
+                            for (at, stack) in self.stacks.iter().enumerate() {
+                                rows.push(Row::Stack(at));
+                                rows.extend(
+                                    (0..stack.rows.len()).map(|row| Row::StackBranch(at, row)),
+                                );
+                            }
+                        }
                         rows.extend(
                             branch_tree::rows(&shown, &folders).into_iter().map(Row::Branch),
                         );

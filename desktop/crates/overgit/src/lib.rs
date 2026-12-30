@@ -6,6 +6,7 @@
 //! | Module | What |
 //! |---|---|
 //! | `read` | git, run on the runner's threads: what is read, and what the panel has git do |
+//! | `stacks` | Branches ▸ Stacks: Restack, Push Stack, Retarget, each asked |
 //! | `section` | the sections, which are open, and the one list of rows they make |
 //! | `ci` | CI gone red on a tab's branch: the tab marked, from the list the panel reads |
 //! | `editing` | an earlier commit reworded, squashed, fixed up or dropped: `git rebase -i` over a todo of ours |
@@ -25,6 +26,7 @@ mod gutter;
 mod panel;
 mod read;
 mod section;
+mod stacks;
 #[cfg(test)]
 mod tests;
 mod view;

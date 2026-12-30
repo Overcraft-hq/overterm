@@ -84,13 +84,15 @@ pub(crate) struct OvergitPanel {
     opens_pull: Option<OpensPull>,
     /// When gh was last asked, and whether the next read asks it anyway.
     pulls_at: Option<Instant>,
-    pulls_due: bool,
+    pub(crate) pulls_due: bool,
     /// What the last pull request list said of CI: the tabs it marks.
     pub(crate) ci: crate::ci::CiWatch,
     /// A commit's message being written again, below the list.
     pub(crate) rewording: Option<crate::editing::Rewording>,
     /// Fix Up's older commits are listed.
     pub fixup_open: bool,
+    /// What a stack's verb said when it was done, or why it wasn't.
+    pub said: Option<String>,
     _query: Subscription,
     /// Which sections were read, in order: the tests' check that a closed one never is.
     #[cfg(test)]
@@ -156,6 +158,7 @@ impl OvergitPanel {
             ci: crate::ci::CiWatch::default(),
             rewording: None,
             fixup_open: false,
+            said: None,
             _query: listening,
             #[cfg(test)]
             read_log: Vec::new(),
@@ -336,6 +339,7 @@ impl OvergitPanel {
         #[cfg(test)]
         self.read_log.extend(open.iter().copied());
         let asked = open.clone();
+        let listed = self.sections.pulls.clone();
         let read = cx.background_spawn(async move {
             let overview = reader.overview(&root).await;
             let mut sections = Sections::default();
@@ -343,6 +347,11 @@ impl OvergitPanel {
                 for section in &asked {
                     read_section(&reader, &root, *section, limit, &mut sections).await;
                 }
+            }
+            // The stacks, with the branches: from the pull requests last listed.
+            if let Some(Ok(branches)) = sections.branches.clone() {
+                let pulls = sections.pulls.clone().or(listed).and_then(Result::ok);
+                sections.stacks = reader.stacks(&root, branches, pulls.unwrap_or_default()).await;
             }
             (overview, sections)
         });
@@ -379,7 +388,10 @@ impl OvergitPanel {
         for section in open {
             match section {
                 Section::Commits => s.commits = read.commits.clone(),
-                Section::Branches => s.branches = read.branches.clone(),
+                Section::Branches => {
+                    s.branches = read.branches.clone();
+                    s.stacks = read.stacks.clone();
+                }
                 Section::PullRequests => s.pulls = read.pulls.clone(),
                 Section::Worktrees => s.worktrees = read.worktrees.clone(),
                 Section::Stashes => s.stashes = read.stashes.clone(),

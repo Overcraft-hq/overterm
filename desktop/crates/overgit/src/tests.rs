@@ -479,3 +479,96 @@ fn a_merge_after_it_is_refused_not_flattened(cx: &mut TestAppContext) {
     assert!(failed.contains("A merge comes after it"), "{failed}");
     assert_eq!(subjects(&stage)[0], "Merge branch 'fix'");
 }
+
+/// s1 on main, s2 on s1; then s1 moves on: s2 needs a restack.
+fn stacked(stage: &mut Stage<'_>) {
+    let commit = |stage: &mut Stage<'_>, name: &str| {
+        stage.home.write(&format!("shop/{name}.txt"), &format!("{name}\n"));
+        stage.home.git(&["add", "--all"]);
+        stage.home.git(&["commit", "--quiet", &format!("--message={name}")]);
+    };
+    stage.home.git(&["checkout", "--quiet", "-b", "s1"]);
+    commit(stage, "one on s1");
+    stage.home.git(&["checkout", "--quiet", "-b", "s2"]);
+    commit(stage, "one on s2");
+    // As gh-stack and git-town say a branch's parent.
+    stage.home.git(&["config", "branch.s2.gh-merge-base", "s1"]);
+    stage.home.git(&["checkout", "--quiet", "s1"]);
+    commit(stage, "two on s1");
+    stage.home.git(&["checkout", "--quiet", "main"]);
+    stage.show();
+    stage.until("the stack", |it| it.sections.stacks.iter().any(|s| s.needs_restack()));
+}
+
+#[gpui::test]
+fn a_stack_is_drawn_and_restacked_bottom_up(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stacked(&mut stage);
+    let stack = stage.read(|it| it.sections.stacks[0].clone());
+    assert_eq!(stack.trunk, "main");
+    assert_eq!(stack.branches(), ["s1", "s2"]);
+    assert!(stage.read(|it| it.rows.contains(&Row::Stack(0))));
+    assert!(stage.read(|it| it.rows.contains(&Row::StackBranch(0, 1))));
+    assert!(stage.cx.debug_bounds("needs restack s2").is_some());
+    let (reader, shop) = (stage.home.reader(), stage.home.shop());
+    let ready =
+        futures::executor::block_on(reader.restack_plan(&shop, &stack, Vec::new(), Vec::new()));
+    let crate::stacks::Prepared::Ready(ready) = ready else { panic!("refused") };
+    assert_eq!(ready.question.title, "Restack s1's stack?");
+    assert!(ready.question.detail.contains("• s2 onto s1"), "{}", ready.question.detail);
+    assert_eq!(ready.question.typed_name, None, "nothing pushed");
+    stage.panel.update(stage.cx, |it, cx| it.run_restack(*ready, cx));
+    stage.until("restacked", |it| !it.is_doing());
+    let said = stage.read(|it| it.said.clone()).unwrap_or_default();
+    assert!(said.starts_with("Restacked 1 branch"), "{said}");
+    stage.home.git(&["merge-base", "--is-ancestor", "s1", "s2"]);
+    stage.until("no restack needed", |it| it.sections.stacks.iter().all(|s| !s.needs_restack()));
+}
+
+#[gpui::test]
+fn a_restack_refuses_a_checkout_with_changes_or_an_agent(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stacked(&mut stage);
+    let stack = stage.read(|it| it.sections.stacks[0].clone());
+    let s2 = stage.home.path("shop-s2");
+    stage.home.git(&["worktree", "add", "--quiet", s2.to_str().unwrap(), "s2"]);
+    stage.home.write("shop-s2/one on s2.txt", "changed\n");
+    let (reader, shop) = (stage.home.reader(), stage.home.shop());
+    let plan =
+        |busy| futures::executor::block_on(reader.restack_plan(&shop, &stack, Vec::new(), busy));
+    let crate::stacks::Prepared::Refused { title, words } = plan(Vec::new()) else {
+        panic!("not refused")
+    };
+    assert_eq!(title, "Restack refused");
+    assert!(words.contains("s2 has uncommitted changes"), "{words}");
+    stage.home.git_in("shop-s2", &["checkout", "--quiet", "--", "."]);
+    let busy = vec![(s2.clone(), "Claude Code (tab “s2”)".to_owned())];
+    let crate::stacks::Prepared::Refused { words, .. } = plan(busy) else { panic!("not refused") };
+    assert!(words.contains("where Claude Code (tab “s2”) is working"), "{words}");
+}
+
+#[gpui::test]
+fn push_stack_publishes_each_branch_to_a_bare_repository(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.home.git_in("remote.git", &["init", "--quiet", "--bare"]);
+    let remote = stage.home.path("remote.git");
+    stage.home.git(&["remote", "add", "origin", remote.to_str().unwrap()]);
+    stacked(&mut stage);
+    let stack = stage.read(|it| it.sections.stacks[0].clone());
+    let branches = stage.read(|it| it.branches().to_vec());
+    let (reader, shop) = (stage.home.reader(), stage.home.shop());
+    let (pushes, skipped) = futures::executor::block_on(reader.push_plan(&shop, &stack, branches));
+    assert!(skipped.is_empty());
+    assert_eq!(pushes.iter().map(|it| it.branch.as_str()).collect::<Vec<_>>(), ["s1", "s2"]);
+    assert!(pushes.iter().all(|it| !it.forced), "nothing to replace yet");
+    stage.panel.update(stage.cx, |it, cx| it.run_push_stack(pushes, cx));
+    stage.until("pushed", |it| !it.is_doing());
+    let said = stage.read(|it| it.said.clone()).unwrap_or_default();
+    assert!(said.starts_with("Pushed 2 branches"), "{said}");
+    for branch in ["s1", "s2"] {
+        assert_eq!(
+            stage.home.git_in("remote.git", &["rev-parse", branch]),
+            stage.home.git(&["rev-parse", branch])
+        );
+    }
+}
