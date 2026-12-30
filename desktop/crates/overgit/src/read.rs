@@ -206,6 +206,31 @@ impl Reader {
         push_remote::choose(Some(branch), &remotes, &config)
     }
 
+    /// What git printed for `arguments`.
+    pub(crate) async fn read_words(
+        &self,
+        root: &Path,
+        arguments: &[String],
+    ) -> Result<String, GitError> {
+        self.run_owned(root, arguments).await
+    }
+
+    /// Runs `arguments` with `extra` in git's environment, for as long as it
+    /// takes: a rebase given its todo. git's own words when it refuses.
+    pub(crate) async fn work_with(
+        &self,
+        root: &Path,
+        arguments: &[String],
+        extra: &[(String, String)],
+    ) -> Result<(), String> {
+        let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        let extra: Vec<(&str, &str)> =
+            extra.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let run = self.git.read_with(root, &words, &extra).timeout(None);
+        let ended = self.runner.run(run).await;
+        answer(&words, ended).map(|_| ()).map_err(|it| failure(&it))
+    }
+
     /// Does `work`, for as long as it takes; git's own words when it refuses.
     pub async fn work(&self, root: &Path, work: &Work) -> Result<String, String> {
         let words: Vec<&str> = work.arguments.iter().map(String::as_str).collect();

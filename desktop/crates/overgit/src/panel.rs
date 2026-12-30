@@ -41,7 +41,7 @@ pub type OpensPull = Rc<dyn Fn(i64, &mut Window, &mut App)>;
 const PULLS_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) struct OvergitPanel {
-    reader: Option<Reader>,
+    pub(crate) reader: Option<Reader>,
     platform: Platform,
     pub workspace: WeakEntity<Workspace>,
     pub theme: ChromeTheme,
@@ -77,9 +77,9 @@ pub(crate) struct OvergitPanel {
     pub failed: Option<String>,
     reading: Option<Task<()>>,
     is_due: bool,
-    generation: u64,
+    pub(crate) generation: u64,
     hearing: Option<Task<()>>,
-    doing: Option<Task<()>>,
+    pub(crate) doing: Option<Task<()>>,
     opens: Option<Opens>,
     opens_pull: Option<OpensPull>,
     /// When gh was last asked, and whether the next read asks it anyway.
@@ -87,6 +87,10 @@ pub(crate) struct OvergitPanel {
     pulls_due: bool,
     /// What the last pull request list said of CI: the tabs it marks.
     pub(crate) ci: crate::ci::CiWatch,
+    /// A commit's message being written again, below the list.
+    pub(crate) rewording: Option<crate::editing::Rewording>,
+    /// Fix Up's older commits are listed.
+    pub fixup_open: bool,
     _query: Subscription,
     /// Which sections were read, in order: the tests' check that a closed one never is.
     #[cfg(test)]
@@ -150,6 +154,8 @@ impl OvergitPanel {
             pulls_at: None,
             pulls_due: false,
             ci: crate::ci::CiWatch::default(),
+            rewording: None,
+            fixup_open: false,
             _query: listening,
             #[cfg(test)]
             read_log: Vec::new(),
@@ -491,6 +497,11 @@ impl OvergitPanel {
         self.doing.is_some()
     }
 
+    /// git stopped half way through a merge, rebase, cherry-pick or revert.
+    pub fn in_progress(&self) -> bool {
+        matches!(&self.overview, Some(Some(it)) if it.in_progress.is_some())
+    }
+
     /// Runs `work`; then everything open is read again.
     pub fn work(&mut self, work: Work, cx: &mut Context<Self>) {
         let (Some(root), Some(reader)) = (self.front.clone(), self.reader.clone()) else { return };
@@ -532,7 +543,7 @@ impl OvergitPanel {
         });
     }
 
-    fn scope(&self) -> Option<gpui::SharedString> {
+    pub(crate) fn scope(&self) -> Option<gpui::SharedString> {
         self.front.as_ref().map(|it| it.display().to_string().into())
     }
 

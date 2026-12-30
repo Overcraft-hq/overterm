@@ -6500,6 +6500,7 @@ dependencies = [
  "overterm-layout",
  "overterm-platform",
  "overterm-window",
+ "tempfile",
 ]
 
 [[package]]
