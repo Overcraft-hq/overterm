@@ -3194,9 +3194,12 @@ the window with `Workspace::lay_over`, and the key again puts it away.
   `.bash_history`, never in an isolated run. Ranked as it is typed — the front terminal's
   folder first, then recency, then how often — the newest twelve before anything is
   typed; Return types it into the terminal in front and runs it, ⌥Return only types it.
-  Clear Command History… asks, then forgets all of it.
-- Not yet: a history row's Forget, the snippets scope's own store beside the window's
-  rows, and a row made of what is typed (an address, a port).
+  Clear Command History… asks, then forgets all of it. A history row marked has
+  Forget at the list's foot (`Entry::forget`; a scenario's `palette.forget`, through
+  `Workspace::press_over`): out of the history and out of the list, the shell's own
+  left alone.
+- Not yet: the snippets scope's own store beside the window's rows, and a row made of
+  what is typed (an address, a port).
 
 ### The settings page
 
@@ -3216,6 +3219,16 @@ and a follow of changes kept only while the page is on screen.
   value out of range is refused in the schema's words, empty is the default —,
   Esc leaves it), the theme picked in the gallery, and anything larger said and
   opened in `settings.json`. Reset beside what the person set.
+- **Reset Section…** beside UI | JSON over a section drawn as rows (not Keyboard
+  Shortcuts, which has Reset All, nor Themes or About), greyed while nothing
+  there is set: asked over the window (`Workspace::confirm`) with every setting
+  it takes back named by title and key, then taken out of settings.json in one
+  write (`Store::reset`, `Hands::reset`). A security setting is never reset with
+  the rest — its default can let agents in again —: it is named as left
+  (`overterm_settings::section_reset`, the Swift answers' words).
+- **`overterm://settings/<key or section>`** opens the page there (the app's
+  `links.rs`): its section, the setting found; a name this version hasn't is
+  refused in the corner.
 - **Themes' gallery**: every theme drawn as a little window in its own colours,
   the catalogue read beside the interface once the section is shown; filtered by
   name and Popular / Dark / Light / All; a press uses it, writing the dark or the
@@ -3250,11 +3263,9 @@ and a follow of changes kept only while the page is on screen.
   Swift's). The other file or the controls ask Save / Discard / Cancel in the page
   first; the page put away keeps the draft. "Edit in settings.json" opens it at
   the setting.
-- Not yet: Reset Section
-  and Reset All, the held settings' history list, the agents' table, Accessibility's
-  follow-macOS rows, the font list's search, `overterm://settings/<key>` links, a
-  theme dropped on the gallery, a colour picker beside the typed colour, and the
-  `look::settings` scenario.
+- Not yet: the held settings' history list, the agents' table, Accessibility's
+  follow-macOS rows, the font list's search, a theme dropped on the gallery, and a
+  colour picker beside the typed colour.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing

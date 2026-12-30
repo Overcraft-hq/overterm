@@ -27,7 +27,7 @@ const LIST: f32 = 220.0;
 
 pub struct SettingsPage {
     pub(crate) hands: Rc<dyn Hands>,
-    workspace: WeakEntity<Workspace>,
+    pub(crate) workspace: WeakEntity<Workspace>,
     pub(crate) theme: ChromeTheme,
     search: Entity<Field>,
     index: SearchIndex<'static>,

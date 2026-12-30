@@ -24,6 +24,13 @@ impl SettingsPage {
             Mode::Json => "JSON",
         };
         all.push(Node::new("tab").id("settings.mode").text(mode));
+        if self.offers_section_reset() && !results.searching() {
+            let mut node = Node::new("button").id("settings.resetSection").text("Reset Section…");
+            if self.section_reset(self.section, cx).0.is_empty() {
+                node = node.state("disabled");
+            }
+            all.push(node);
+        }
         let sections = if results.searching() { results.sections() } else { vec![self.section] };
         let showing_json = self.mode == Mode::Json && !results.searching();
         for section in &sections {
@@ -67,6 +74,9 @@ impl SettingsPage {
         let shortcuts = sections.contains(&Section::Shortcuts) && !showing_json;
         if shortcuts {
             let keys = shortcuts::bindings(Some(self.hands.text(crate::File::Keys, cx)));
+            if !keys.entries().is_empty() {
+                all.push(Node::new("button").id("settings.keys.resetAll").text("Reset All"));
+            }
             let commands: Vec<_> = if results.searching() {
                 results.commands.clone()
             } else {
@@ -163,6 +173,17 @@ impl SettingsPage {
         let answered = match id {
             "settings.mode.json" => {
                 self.show_json(cx);
+                return Some(Ok(()));
+            }
+            "settings.keys.resetAll" => {
+                self.reset_all_keys(cx);
+                return Some(Ok(()));
+            }
+            "settings.resetSection" => {
+                if self.section_reset(self.section, cx).0.is_empty() {
+                    return Some(Err("every setting here is at its default".into()));
+                }
+                self.ask_section_reset(window, cx);
                 return Some(Ok(()));
             }
             "settings.mode.ui" => {

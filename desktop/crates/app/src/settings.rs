@@ -216,6 +216,20 @@ impl Settings {
         });
     }
 
+    /// Every one back to its default in one write (Reset Section…).
+    pub fn reset(&mut self, keys: Vec<&'static str>, cx: &mut Context<Self>) {
+        self.does(cx, move |store| {
+            if store.reset(&keys) {
+                keys.iter().for_each(|key| marks::is_said(store, key));
+            }
+        });
+    }
+
+    /// Whether somebody else's change of this security setting waits for the person.
+    pub fn is_held(&self, key: &str) -> bool {
+        self.now.about.held.contains_key(key)
+    }
+
     /// Changes a setting that holds several things by what the file has, all else in it kept,
     /// and tells how that went. Where somebody else's change waits for the person, or a mark
     /// in it can't be understood, that is settled first: this would settle it unseen.
@@ -864,6 +878,14 @@ impl overterm_settings_page::Hands for Page {
 
     fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App) {
         self.settings.update(cx, |it, cx| it.set(key, value, cx));
+    }
+
+    fn is_held(&self, key: &str, cx: &App) -> bool {
+        self.settings.read(cx).is_held(key)
+    }
+
+    fn reset(&self, keys: Vec<&'static str>, cx: &mut App) {
+        self.settings.update(cx, |it, cx| it.reset(keys, cx));
     }
 
     fn file(&self, which: overterm_settings_page::File, cx: &App) -> PathBuf {

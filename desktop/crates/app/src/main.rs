@@ -139,6 +139,9 @@ fn open(
     })
     .detach();
     let editing = Editing::new(launch, settings, configuration, servers, cx);
+    // For a link a scenario in a real window hands the app.
+    #[cfg(feature = "e2e")]
+    cx.set_global(e2e_window::EditingHere(editing.clone()));
     terraform::asks_before_a_close(&editing.terraforms, &editing.panes, cx);
     editing.reads.asks_before_a_quit(cx);
     let settings = editing.settings.clone();

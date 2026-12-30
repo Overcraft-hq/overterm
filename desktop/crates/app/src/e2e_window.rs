@@ -347,7 +347,24 @@ impl Drive for Real {
     fn platform(&self) -> &Platform {
         &self.platform
     }
+
+    fn open_link(&mut self, link: &str) -> Result<(), String> {
+        let link = link.to_owned();
+        let done = self.ask(move |cx| {
+            let editing =
+                cx.try_global::<EditingHere>().ok_or_else(|| "no app".to_owned())?.0.clone();
+            crate::links::open(&link, &editing, cx);
+            Ok(())
+        });
+        self.caught_up();
+        done.and_then(|it| it)
+    }
 }
+
+/// The app's part of every window, for a link a scenario hands it: set by the app as it starts.
+pub struct EditingHere(pub crate::editing::Editing);
+
+impl Global for EditingHere {}
 
 /// The agents of the app, for what they ask over a pane: set by the app as it makes them.
 pub struct AgentsHere(pub gpui::Entity<crate::agents::Agents>);

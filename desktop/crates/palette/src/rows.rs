@@ -70,6 +70,7 @@ pub fn setting_entries(values: Values, set: &Set, open: &Open) -> Vec<Entry> {
             does,
             alternate: row.alternate.map(|words| (words, opens)),
             is_failed: false,
+            forget: None,
         });
     }
     entries

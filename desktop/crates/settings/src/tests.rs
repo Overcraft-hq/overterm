@@ -684,3 +684,36 @@ fn themes_of_ones_own_are_imported_made_edited_and_deleted(cx: &mut TestAppConte
     assert_eq!(*stage.host.hands.0.trashed.borrow(), [themes.join("Calm")]);
     assert!(!stage.read(|it, cx| it.shown_themes(cx)).contains(&"Calm".to_owned()));
 }
+
+#[gpui::test]
+fn reset_section_asks_and_leaves_the_security_settings(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    let in_database = |held: bool| {
+        let found = SPECS.iter().find(|it| {
+            it.section == Section::Database && it.held == held && matches!(it.kind, Kind::Toggle)
+        });
+        found.expect("a toggle of Database").key
+    };
+    let (plain, held) = (in_database(false), in_database(true));
+    stage.on_page(|it, _, cx| it.go(Section::Database, cx));
+    let offered = stage.read(|it, cx| it.section_reset(Section::Database, cx).0.len());
+    assert_eq!(offered, 0, "nothing set: nothing to take back");
+    for key in [plain, held] {
+        stage.host.hands.0.set.borrow_mut().insert(key, Value::Bool(true));
+    }
+    stage.on_page(|it, window, cx| it.ask_section_reset(window, cx));
+    let asks = stage.update(|it, _, cx| it.confirmation(cx).cloned()).expect("asked first");
+    assert_eq!(asks.title.as_ref(), "Reset Database to Its Defaults?");
+    let lines = asks.lines.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n");
+    assert!(lines.contains(&format!("({plain})")), "{lines}");
+    assert!(lines.contains("Left as they are") && lines.contains(&format!("({held})")), "{lines}");
+    assert!(stage.host.hands.0.set.borrow().contains_key(plain), "nothing before the yes");
+    stage.update(|it, window, cx| it.press_node("confirmation.yes", window, cx)).unwrap();
+    stage.cx.run_until_parked();
+    let set = stage.host.hands.0.set.borrow().clone();
+    assert!(!set.contains_key(plain), "taken back");
+    assert!(set.contains_key(held), "a security setting is left");
+    stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
+    assert!(!stage.read(|it, _| it.offers_section_reset()), "Keyboard Shortcuts has its own");
+}

@@ -1,8 +1,10 @@
-//! Swift's `settingsScenario`, `shortcutClashChecks`, `jsonEditorChecks` and
-//! `unsavedDraftChecks`, the parts the Rust page has (docs/scenarios/161-look.md):
+//! Swift's `settingsScenario`, `shortcutClashChecks`, `jsonEditorChecks`,
+//! `unsavedDraftChecks`, `sectionResetChecks` and the link check of
+//! `chromeScenario`, the parts the Rust page has (docs/scenarios/161-look.md):
 //! the page shown, searched, a setting turned from it into settings.json, a key
 //! recorded on Keyboard Shortcuts and written to keybindings.json, a taken key
-//! asked about, and the JSON view showing each section's file.
+//! asked about, Reset All, the JSON view showing each section's file, Reset
+//! Section… asked and written, and a setting's `overterm://` link.
 
 use std::time::Duration;
 
@@ -149,4 +151,64 @@ fn steps(run: &mut Run<'_>) {
     run.check("UI is pressed", pressed.is_ok(), || format!("{pressed:?}"));
     let view = run.view();
     run.check("the controls again", text(&view, "settings.mode") == "UI", || view.to_string());
+
+    // Reset All on Keyboard Shortcuts: the defaults back.
+    let _ = run.drive().press("settings.section.shortcuts");
+    run.drive().settle(Duration::from_millis(100));
+    let pressed = run.drive().press("settings.keys.resetAll");
+    run.check("Reset All is offered while a key is chosen", pressed.is_ok(), || format!("{pressed:?}"));
+    let reset = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let folder = drive.platform().folders().path(Folder::Settings).to_owned();
+        let text = std::fs::read_to_string(folder.join("keybindings.json")).unwrap_or_default();
+        !text.contains("tabs.pin")
+    });
+    let keys = file(run, "keybindings.json");
+    run.check("Reset All puts the defaults back", reset, || keys.clone());
+    let view = run.view();
+    run.check("and isn't offered once nothing is chosen", view.find("settings.keys.resetAll").is_none(), || {
+        view.to_string()
+    });
+    run.check("Keyboard Shortcuts has no Reset Section…", view.find("settings.resetSection").is_none(), || {
+        view.to_string()
+    });
+
+    // Reset Section…: asked with every setting named, then written.
+    let _ = run.drive().press("settings.section.editor");
+    run.drive().settle(Duration::from_millis(100));
+    let view = run.view();
+    let offered = view.find("settings.resetSection").is_some_and(|it| !it.is("disabled"));
+    run.check("Editor offers Reset Section… with Vim mode set", offered, || view.to_string());
+    let pressed = run.drive().press("settings.resetSection");
+    run.check("Reset Section… is pressed", pressed.is_ok(), || format!("{pressed:?}"));
+    let view = run.view();
+    let question = text(&view, "confirmation");
+    run.check("it asks first", question.starts_with("Reset Editor to Its Defaults?"), || view.to_string());
+    run.check("naming each setting it takes back", question.contains("(editor.vimMode)"), || question.clone());
+    let settings = file(run, "settings.json");
+    run.check("nothing is written while it asks", settings.contains("editor.vimMode"), || settings.clone());
+    let pressed = run.drive().press("confirmation.yes");
+    run.check("Reset is pressed", pressed.is_ok(), || format!("{pressed:?}"));
+    let written = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let folder = drive.platform().folders().path(Folder::Settings).to_owned();
+        let text = std::fs::read_to_string(folder.join("settings.json")).unwrap_or_default();
+        !text.contains("editor.vimMode")
+    });
+    let settings = file(run, "settings.json");
+    run.check("the section's settings are out of settings.json", written, || settings.clone());
+    let view = run.view();
+    let greyed = view.find("settings.resetSection").is_some_and(|it| it.is("disabled"));
+    run.check("then Reset Section… is greyed", greyed, || view.to_string());
+
+    // A setting's link opens Settings there.
+    let opened = run.drive().open_link("overterm://settings/appearance.paneHeaders");
+    run.check("a setting's link is taken", opened.is_ok(), || format!("{opened:?}"));
+    let there = run.eventually(Duration::from_secs(3), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        view.find("page.settings").is_some() && text(&view, "settings.section") == "Appearance"
+    });
+    let view = run.view();
+    run.check("a setting's link opens Settings there", there, || view.to_string());
+    run.check("…at that setting", view.find("setting.appearance.paneHeaders").is_some(), || {
+        view.to_string()
+    });
 }

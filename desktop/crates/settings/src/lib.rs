@@ -30,6 +30,7 @@ mod gallery;
 mod json;
 mod page;
 mod rows;
+mod section_reset;
 mod shortcuts;
 mod theme_editor;
 
@@ -90,6 +91,16 @@ pub trait Hands: 'static {
     fn is_set(&self, key: &str, cx: &App) -> bool;
     /// The page's own edit, written in place; None takes it back to its default.
     fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App);
+    /// Whether an outside change of this security setting waits for the person.
+    fn is_held(&self, _key: &str, _: &App) -> bool {
+        false
+    }
+    /// Every one back to its default in one write: Reset Section….
+    fn reset(&self, keys: Vec<&'static str>, cx: &mut App) {
+        for key in keys {
+            self.set(key, None, cx);
+        }
+    }
     fn file(&self, which: File, cx: &App) -> PathBuf;
     /// The file's text as it was last read, a fresh one where there is none.
     fn text(&self, which: File, cx: &App) -> String;

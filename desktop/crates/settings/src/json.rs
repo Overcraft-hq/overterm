@@ -320,6 +320,8 @@ impl SettingsPage {
             .child(tab("mode ui", "UI", Mode::Controls))
             .child(tab("mode json", "JSON", Mode::Json))
             .children(dot)
+            .child(div().flex_1())
+            .children(self.section_reset_button(cx))
     }
 
     pub(crate) fn json_view(&self, cx: &Context<Self>) -> Div {
