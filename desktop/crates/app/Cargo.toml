@@ -97,6 +97,7 @@ overterm-search = { path = "../../../core/crates/search" }
 overterm-search-view = { path = "../search" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-settings-page = { path = "../settings" }
+overterm-saved-layouts = { path = "../../../core/crates/saved-layouts" }
 overterm-snippets = { path = "../../../core/crates/snippets" }
 overterm-snippets-view = { path = "../snippets" }
 overterm-terraform = { path = "../../../core/crates/terraform" }

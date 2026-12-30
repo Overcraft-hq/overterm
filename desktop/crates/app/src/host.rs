@@ -220,6 +220,7 @@ impl Host for Editing {
         let document = front.as_ref().and_then(document_of);
         extra.extend(document.as_ref().and_then(|it| crate::noted::run_row(it, cx)));
         extra.extend(crate::sessions::row(self, workspace, cx));
+        extra.extend(crate::layouts::rows(self, workspace));
         let templates = document.and_then(|it| crate::noted::template_rows(&it, cx));
         let reading = std::iter::once(themes).chain(templates).collect();
         let front = front.map(|it| it.file(cx));
@@ -1235,6 +1236,8 @@ pub enum First {
     Session(Box<Session>),
     /// What another window has, and gives up.
     Taken(Takes),
+    /// A saved layout's island, its agents started anew.
+    Layout(Box<Session>),
 }
 
 /// What the last run left, for a window that is opened of it.
@@ -1307,6 +1310,10 @@ pub fn workspace(
         }
         First::Taken(takes) => {
             takes.put_into(&mut workspace, window, cx);
+        }
+        First::Layout(session) => {
+            let fresh = crate::layouts::Fresh(editing.agents.clone());
+            workspace.restore(&session, fresh, window, cx);
         }
     }
     here::observe(configuration, window, cx, |workspace, configuration, window, cx| {
