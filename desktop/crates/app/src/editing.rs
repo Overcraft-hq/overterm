@@ -207,6 +207,9 @@ impl Editing {
             apis: &apis,
         };
         let agents = Agents::new(&launch, &settings, given, cx);
+        // What an agent asks over a pane, for a scenario in a real window to read and answer.
+        #[cfg(feature = "e2e")]
+        cx.set_global(crate::e2e_window::AgentsHere(agents.clone()));
         let usage = {
             let (platform, processes) = (&launch.platform, &launch.processes);
             crate::usage::usage(platform, processes, &settings, &agents, &panes, &told, cx)

@@ -10,11 +10,10 @@ use std::time::Duration;
 use overterm_fakes::api::{FakeEcho, FakeMcp};
 
 use super::{opened, shop, text};
-use crate::{Drive, Given, Run, Scenario, System};
+use crate::{Drive, Given, Run, Scenario};
 
 pub fn scenario() -> Scenario {
     Scenario::new("The API client inspects the checkout's MCP server and calls its tool", steps)
-        .only(&[System::Mac, System::Linux])
     .given(given)
 }
 

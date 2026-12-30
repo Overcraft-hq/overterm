@@ -2,7 +2,10 @@
 //! the app once for each, `OVERTERM_E2E_ONE` naming it, and reads what it
 //! says. By default those that need a real window (`.window()`) and run on
 //! this system; `OVERTERM_E2E=<words>` picks others (`app`, `docker::engine`,
-//! `*`), the ones without a screen too, which then run in a real window. Only
+//! `default` — what runs without a screen by default, as CI does —, `*`), the
+//! ones without a screen too, which then run in a real window. What it reads is
+//! said as it comes, not held as a test's output is, so a run shows which
+//! scenarios ran and where one stands (`E2E PASS…`, `E2E FAIL…`). Only
 //! with `--features e2e` (`cargo test -p overterm-app --features e2e --test
 //! window`), on a screen: on Linux a virtual one (`xvfb-run`).
 
@@ -12,6 +15,16 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use overterm_e2e::{Needs, System, areas, runner};
+
+/// A line to the test's own output, not the one libtest holds back.
+macro_rules! say {
+    ($($it:tt)*) => {{
+        use std::io::Write as _;
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, $($it)*);
+        let _ = out.flush();
+    }};
+}
 
 /// How long one scenario's app may take, start to quit.
 const ONE_WITHIN: Duration = Duration::from_secs(300);
@@ -34,7 +47,7 @@ fn scenarios_in_a_real_window() {
             failed.push((name, failures));
         }
     }
-    println!("E2E DONE {}", failed.iter().map(|(_, it)| it).sum::<usize>());
+    say!("E2E DONE {}", failed.iter().map(|(_, it)| it).sum::<usize>());
     assert!(failed.is_empty(), "{failed:?}");
 }
 
@@ -57,7 +70,7 @@ fn remove(root: tempfile::TempDir) {
             return;
         }
     }
-    println!("E2E INFO the run's folder stays: {}", path.display());
+    say!("E2E INFO the run's folder stays: {}", path.display());
 }
 
 fn started(name: &str, root: &std::path::Path) -> usize {
@@ -86,11 +99,11 @@ fn started(name: &str, root: &std::path::Path) -> usize {
                 done = line.strip_prefix("E2E DONE ").and_then(|it| it.trim().parse().ok());
                 // Its own count is this run's, said once at the end.
                 if done.is_none() {
-                    println!("{line}");
+                    say!("{line}");
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                println!("E2E FAIL {name}: it ends within {ONE_WITHIN:?}");
+                say!("E2E FAIL {name}: it ends within {ONE_WITHIN:?}");
                 // This one, by its own pid: nothing else.
                 let _ = app.kill();
                 let _ = app.wait();
@@ -108,14 +121,14 @@ fn started(name: &str, root: &std::path::Path) -> usize {
         std::thread::sleep(Duration::from_millis(50));
     }
     if app.try_wait().ok().flatten().is_none() {
-        println!("E2E FAIL {name}: it quits once done");
+        say!("E2E FAIL {name}: it quits once done");
         let _ = app.kill();
         let _ = app.wait();
         return done.unwrap_or(0) + 1;
     }
     done.unwrap_or_else(|| {
         let status = app.wait().map(|it| it.to_string()).unwrap_or_default();
-        println!("E2E FAIL {name}: it ended without saying how it went ({status})");
+        say!("E2E FAIL {name}: it ended without saying how it went ({status})");
         1
     })
 }

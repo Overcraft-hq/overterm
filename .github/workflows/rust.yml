@@ -29,12 +29,27 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
     paths: *paths
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Which systems: all, or macOS alone (what `mac-again` asks)"
+        type: choice
+        options: [all, macOS]
+        default: all
+      again:
+        description: "How many times macOS was asked for again before this"
+        type: number
+        default: 0
 
 # A push to `rust` waits for the one before it, and a newer one takes the place
 # of whatever still waits: with a run for each commit, ones that nobody needed
 # any more kept the few macOS machines from the pull requests and from main.
+# A run is never cancelled once it has started, so the newest push always gets
+# a whole verdict, and it covers the pushes whose waiting runs it replaced:
+# GitHub keeps one waiting run a group, so "each push its own run" would mean a
+# group each, every run at once. `mac-again`'s runs (macOS alone) have a group
+# of their own, so they never take a push's place.
 concurrency:
-  group: rust-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'closed' && '-closed' || '' }}
+  group: rust-${{ inputs.only == 'macOS' && 'macOS-again' || github.event.pull_request.number || github.ref }}${{ github.event.action == 'closed' && '-closed' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: it only reads the repository.
@@ -106,28 +121,55 @@ jobs:
             awk -F'\t' '{ kind = $2; gsub(/^v0-rust-[0-9a-f]+-|(-[0-9a-f]+)+$/, "", kind); if (seen[kind]++) print $1 }' |
             while read -r id; do gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
 
+  # GitHub gives up on a macOS job it found no machine for in 15 minutes ("The
+  # job was not acquired by Runner of type hosted even after multiple
+  # attempts", arm64's capacity): the job is cancelled with no step run, and no
+  # setting makes it wait longer. So for a push to `rust` (and for its own runs),
+  # when macOS's job never started and this is still the branch's newest commit,
+  # this asks for a run of macOS alone, twice at most. A newer push has its own
+  # run, which says more.
+  mac-again:
+    if: always() && github.ref == 'refs/heads/rust' && (github.event_name == 'push' || inputs.only == 'macOS')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to start the run
+    steps:
+      - name: macOS again, if it never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGAIN: ${{ inputs.again || 0 }}
+        run: |
+          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "macOS") | select(.conclusion == "cancelled") | .steps | length')
+          if [ "$steps" != "0" ]; then echo "macOS ran (or wasn't cancelled before it began)."; exit 0; fi
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/rust" --jq .commit.sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then echo "rust moved on to $tip: its own run says more."; exit 0; fi
+          if [ "$AGAIN" -ge 2 ]; then echo "::warning::macOS got no machine three times; nothing more is asked."; exit 0; fi
+          gh workflow run rust.yml --repo "$GITHUB_REPOSITORY" --ref rust -f only=macOS -f again=$((AGAIN + 1))
+          echo "::notice::macOS got no machine; a run of macOS alone was asked for."
+
   test:
     if: github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     strategy:
       # One system's failure doesn't hide another's.
       fail-fast: false
+      # The three systems; `mac-again`'s run macOS alone. macOS is
+      # `macos-latest`, not ci.yml's `xcode-27`: nothing here needs that Xcode,
+      # and the preview has too few machines (the first run here never got one).
       matrix:
-        include:
-          - system: macOS
-            # Not ci.yml's `xcode-27`: nothing here needs that Xcode, and the
-            # preview has too few machines (the first run here never got one).
-            runner: macos-latest
-          - system: Linux
-            runner: ubuntu-latest
-          - system: Windows
-            runner: windows-latest
+        include: ${{ fromJSON(inputs.only == 'macOS' && '[{"system":"macOS","runner":"macos-latest"}]' || '[{"system":"macOS","runner":"macos-latest"},{"system":"Linux","runner":"ubuntu-latest"},{"system":"Windows","runner":"windows-latest"}]') }}
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.runner }}
     concurrency:
       group: rust-${{ matrix.system }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    # A cold build of GPUI's 600 crates and of Ghostty's terminal core.
-    timeout-minutes: 60
+    # A cold build of GPUI's 600 crates and of Ghostty's terminal core, the
+    # tests, the scenarios twice (without a screen, then in a real window), and
+    # on a push the app in release: 60 minutes ended macOS's and Windows's jobs
+    # in their last step, the release build, so a push to `rust` had no verdict.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 90 || 120 }}
     defaults:
       run:
         shell: bash
@@ -184,13 +226,24 @@ jobs:
 
       # The scenarios in a real window (docs/rust.md, Scenarios): the app built
       # with them (--features e2e) and started once for each, on Linux on a
-      # virtual screen with a software renderer (xvfb, Mesa's lavapipe). Those
-      # that need a window, and the app's and Docker's in one; the timed ones
-      # mean nothing on these machines.
+      # virtual screen with a software renderer (xvfb, Mesa's lavapipe). The
+      # same ones the tests ran without a screen (`default`: every area whose
+      # window is the app's, but the timed one), and those that need a window;
+      # each system runs those it can.
+      # A screen as wide as a person's: the first window is 1200 points wide, and
+      # Windows's 1024 × 768 made it narrower, so a view at the right put the
+      # sidebar's panel away (docker::panel). xvfb's own is 640 × 480.
+      - name: A 1920 × 1080 screen on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+
       - name: Scenarios in a real window
-        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }} cargo test --package overterm-app --features e2e --test window --locked
+        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"' || '' }} cargo test --package overterm-app --features e2e --test window --locked
         env:
-          OVERTERM_E2E: app,docker::page,docker::engine,browser::live
+          OVERTERM_E2E: default
 
       - name: Build the app
         run: cargo build --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins --locked ${{ github.event_name == 'push' && '--release' || '' }}

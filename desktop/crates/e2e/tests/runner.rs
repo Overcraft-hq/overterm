@@ -108,6 +108,20 @@ fn picked_by_name_area_or_all() {
     assert_eq!(names("here::on", System::Mac, true), Err("no scenario is \"here::on\"".to_owned()));
 }
 
+/// `default` is every area the app answers for, each named by a real scenario.
+#[test]
+fn default_names_the_areas_that_run_by_default() {
+    let all = areas::all();
+    for system in [System::Mac, System::Linux, System::Windows] {
+        let picked = runner::select(&all, "default", system, true).expect("each word names some");
+        let names: Vec<_> = picked.iter().map(|it| it.full_name()).collect();
+        assert!(names.contains(&"app::smoke".to_owned()), "{names:?}");
+        assert!(!names.contains(&"docker::perf".to_owned()), "{names:?}");
+        let absent = names.contains(&"simulator::absent".to_owned());
+        assert_eq!(absent, system != System::Mac, "{names:?}");
+    }
+}
+
 #[test]
 fn the_smoke_scenario_passes_where_the_window_does_what_it_asks() {
     let all = areas::all();

@@ -415,7 +415,7 @@ impl Agents {
     }
 
     /// The question that lies over this pane, and its buttons in their order.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "e2e"))]
     pub fn asked_over(&self, pane: PaneId, cx: &App) -> Option<(String, Vec<String>)> {
         let shown = self.shown.values().find(|it| it.pane == pane)?;
         let question = &shown.card.read(cx).request().question;
@@ -423,6 +423,13 @@ impl Agents {
         let mut answers = vec![question.cancel.clone(), question.button.clone()];
         answers.extend(question.choices.iter().cloned());
         Some((words, answers))
+    }
+
+    /// The card of the question over this pane: what a scenario in a real window presses
+    /// a button of, where nothing knows where the card is drawn.
+    #[cfg(feature = "e2e")]
+    pub fn card_over(&self, pane: PaneId) -> Option<Entity<Card>> {
+        self.shown.values().find(|it| it.pane == pane).map(|it| it.card.clone())
     }
 
     pub fn new(

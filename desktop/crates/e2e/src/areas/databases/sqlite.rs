@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use overterm_platform::Folder;
 
-use crate::{Drive, Given, Run, Scenario, System, View};
+use crate::{Drive, Given, Run, Scenario, View};
 
 /// The connection's id, as the file keeps it.
 const ID: &str = "0A1B2C3D-0000-4000-8000-0000000000D1";
@@ -19,7 +19,6 @@ pub fn scenario() -> Scenario {
         "A saved SQLite connection is listed, connected, run in its console and its table read",
         steps,
     )
-    .only(&[System::Mac, System::Linux])
     .given(given)
 }
 

@@ -7870,8 +7870,9 @@ window and over a real one, the app one fresh isolated run a scenario:
 **Without a screen it is the app's own** (`desktop/crates/app/src/e2e.rs`): each
 scenario gets a fresh `TestAppContext`, an isolated `Editing` and its first
 window, bash where there is one (its integration says the folder). `cargo test
--p overterm-app e2e::` runs `app`, `window` and `notes`; `OVERTERM_E2E=window::splits`
-(or an area, or `*`) picks others. The window describes itself
+-p overterm-app e2e::` runs `default` (`overterm_e2e::areas::DEFAULT`: every area
+whose window is the app's, the timed `docker::perf` left out); `OVERTERM_E2E=window::splits`
+(or an area, `default`, or `*`) picks others. The window describes itself
 (`Workspace::describe`, `overterm-window`'s `described.rs`): ids are the code's
 numbers while the window lives (`tab.<n>`, `island.<n>`, `pane.<n>`), a panel's
 by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
@@ -7902,21 +7903,59 @@ again until it stays the same a while (what the test window's
 `run_until_parked` is). What the system would ask in a dialog is asked in the
 window (`set_prompt_builder`) and answered as `prompt.<label>`. By default it
 runs those that say `.window()` (`app::real`); `OVERTERM_E2E` picks others, the
-ones without a screen too, which then run in a real window — every one of them
-passes there but `window_more::spotlight`, which types before the shell is up.
-On Linux it needs a screen: `xvfb-run --auto-servernum` (CI installs `xvfb` and
-Mesa's Vulkan drivers).
+ones without a screen too, which then run in a real window — `default` is what CI
+runs. The test says each line as it comes (`E2E PASS area::name: …`), not held
+back as a test's output is, so a log shows which ran. A scenario's folder is
+given to the app as its real path: on Windows the temporary folder is a short
+name (`C:\Users\RUNNER~1`) and a shell says its folder in long ones, so a panel
+that follows the tab's folder saw it move once the shell was up (`Given::root`).
+
+**Off the Mac.** On a Mac a real-window scenario opens its window on the
+screen in front of you; run them on Linux or Windows, or let CI. Each system
+runs the scenarios it can (`.only(…)` leaves the rest out, said by
+`runner::listing`): on Linux and Windows everything in `default` but
+`browser::pages` and `browser::live` (WebKit's, the Mac's) and `simulator` (the
+stand-in `xcrun`; `simulator::absent` runs instead); Windows also leaves out
+those that type into bash (`window::tabs`, `window::session`, `window_more::blocks`,
+`window_more::spotlight`, `window_more::snippets`): PowerShell says neither
+its folder nor what it runs as bash's integration does.
+
+- Linux: GPUI's Vulkan renderer needs a GPU or Mesa's software one, and a
+  screen: `sudo apt-get install libfontconfig-dev libxkbcommon-x11-dev xvfb
+  mesa-vulkan-drivers`, then `OVERTERM_E2E=default xvfb-run --auto-servernum
+  cargo test -p overterm-app --features e2e --test window`. A desktop session
+  of your own works without `xvfb-run`; Wayland's or X11's.
+- Windows: `$env:OVERTERM_E2E = "default"; cargo test -p overterm-app --features
+  e2e --test window`, in a signed-in session (a service's has no desktop). The
+  shells are PowerShell's.
+- One scenario: `OVERTERM_E2E=docker::engine` with the same command; or the app
+  alone, `OVERTERM_E2E_ONE=docker::engine cargo run -p overterm-app --features
+  e2e`, which says where its run's folder is and leaves it.
+- CI (`rust.yml`, below) runs `default` in a real window on all three, after the
+  tests; the job's log is the list of what ran there.
 
 ## CI
 
 `.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
 it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
 the tests (the scenarios without a screen among them), the scenarios in a real
-window (`app`, `docker::page`, `docker::engine`; on Linux on a virtual screen) and
+window (`default`, as above; on Linux on a virtual screen) and
 the app's build on macOS, Linux and Windows, DuckDB's pinned
 library fetched first for its crate (Building, DuckDB). A push builds the
 app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
 `main` alone and doesn't run for `rust`.
+
+Every push to `rust` gets a finished verdict for the branch: a run that has
+started is never cancelled; one push's waiting run is replaced by the next
+push's, whose run covers both (GitHub keeps one waiting run a group — a run for
+every push would be all of them at once, and they kept the few macOS machines
+from everyone). A pull request's run is cancelled by its next push. The test job
+may take 90 minutes for a pull request, 120 for a push (the release build). When
+GitHub finds no macOS machine for 15 minutes it cancels that job before any step
+("not acquired by Runner", arm64's capacity), and no setting makes it wait
+longer: `mac-again` then asks for a run of macOS alone (`workflow_dispatch`,
+`only: macOS`, a group of its own), if the commit is still the branch's newest,
+twice at most.
 
 The version hook does run on commits (`make hooks`), and `VERSION` stays
 `main`'s: `SKIP_VERSION_CHECK=1 git commit …` when a commit here touches
