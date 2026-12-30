@@ -14,9 +14,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui::{App, AppContext as _, Context, EntityId, Task, WeakEntity};
+use gpui::{App, AppContext as _, Context, EntityId, Task, WeakEntity, Window};
 use overterm_agents::attention::{Mark, Source};
-use overterm_github::ci::{Change, Failure};
+use overterm_agents::brief::Brief;
+use overterm_field::here;
+use overterm_github::ci::{self, Change, Failure};
 use overterm_github::lists::{self, Listed, PullLists};
 use overterm_github::pull_request::Summary;
 use overterm_layout::TabId;
@@ -184,6 +186,41 @@ impl CiPoll {
                 }
             });
         }));
+    }
+
+    /// Ask an Agent to Fix It (Swift's FLOW-N2): what failed on `tab`'s branch, the failed
+    /// steps' log tails (bounded, masked), the workflow files and the commit, handed to Ask an
+    /// Agent's sheet over the window — typed by it into the agent the person picks, never sent.
+    pub fn ask_to_fix(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(failure) = self.failure(tab).cloned() else { return };
+        let Some(reader) = self.reader.clone() else { return };
+        let workspace = self.workspace.clone();
+        let top = workspace.upgrade().and_then(|it| {
+            let it = it.read(cx);
+            it.tabs().get(tab).and_then(|tab| it.checkout(tab)).map(|it| it.top.clone())
+        });
+        let Some(top) = top else { return };
+        let (folder, asked) = (top.clone(), failure.clone());
+        let read = cx.background_spawn(async move {
+            let mut logs = Vec::new();
+            for check in asked.failing.iter().take(ci::BRIEF_CHECKS) {
+                logs.push(reader.ci_brief_log(&top, check).await);
+            }
+            ci::brief(&asked, &logs)
+        });
+        cx.spawn_in(window, async move |_, cx| {
+            let text = read.await;
+            let brief = Brief {
+                subject: failure.note(),
+                text,
+                question: format!("Fix CI on #{}", failure.number),
+                is_made: true,
+                folder: Some(folder),
+                ..Brief::default()
+            };
+            here::update(&workspace, cx, |it, window, cx| it.ask_agent(brief, window, cx));
+        })
+        .detach();
     }
 
     /// A list read of `checkout`'s repository, here or by Overgit, told to the window's tabs.

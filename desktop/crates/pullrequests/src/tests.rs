@@ -92,7 +92,7 @@ impl Home {
         let (answers, posted) = (answers.display(), posted.display());
         let script = format!(
             "#!/bin/sh\ncase \"$*\" in\n\
-             \"pr view fix --json\"*) cat '{answers}/detail.json' ;;\n\
+             \"pr view fix --json\"*|\"pr view 7 --json\"*) cat '{answers}/detail.json' ;;\n\
              \"pr view 12 --json\"*\"-R acme/web\") cat '{answers}/other.json' ;;\n\
              \"pr view \"*) echo 'no pull requests found for branch \"main\"' >&2; exit 1 ;;\n\
              \"api repos/{{owner}}/{{repo}}/pulls/7/comments --paginate\") cat '{answers}/comments.json' ;;\n\
@@ -356,4 +356,33 @@ fn a_branch_only_on_origin_is_fetched_and_begun_from_there(cx: &mut TestAppConte
     home.git(&["rev-parse", "--verify", "--quiet", "refs/remotes/origin/elsewhere"]);
     let missing = futures::executor::block_on(loader.task_base(&shop, "nowhere"));
     assert!(missing.unwrap_err().starts_with("nowhere couldn’t be fetched"));
+}
+
+/// An Inbox card's Show Log: the pull request picked by its number, its failed checks' logs
+/// open as it loads.
+#[gpui::test]
+fn show_log_picks_the_pull_request_and_opens_its_failed_logs(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let shop = stage.home.path("shop");
+    stage.pane.update(stage.cx, |it, cx| {
+        it.look_at(Some(shop), cx);
+        it.pick(7, None, cx);
+    });
+    let lint = overterm_github::pull_request::Check {
+        name: "Lint".into(),
+        state: CheckState::Failure,
+        url: Some("https://github.com/acme/shop/actions/runs/70/job/71".into()),
+        workflow: None,
+    };
+    stage.pane.update(stage.cx, |it, cx| {
+        it.open_log(&lint, cx);
+        it.set_shown(true, cx);
+    });
+    stage.until("its log", |it| {
+        it.phase == Phase::Loaded
+            && matches!(it.logs.get("Lint"), Some(Log::Loaded(text)) if text.contains("unused import"))
+    });
+    // Asked again, an open log stays open.
+    stage.pane.update(stage.cx, |it, cx| it.open_log(&lint, cx));
+    assert!(stage.read(|it| it.logs.contains_key("Lint")));
 }

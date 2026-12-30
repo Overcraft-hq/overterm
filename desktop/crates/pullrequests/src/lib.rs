@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
+use overterm_github::pull_request::Check;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
@@ -86,6 +87,26 @@ impl PullRequests {
     /// Shows a pull request of the checkout's repository by its number, and brings the pane.
     pub fn show(&self, number: i64, window: &mut Window, cx: &mut App) {
         self.0.update(cx, |it, cx| it.pick(number, None, cx));
+        self.bring(window, cx);
+    }
+
+    /// A pull request of `checkout`'s repository with these failed checks' logs open, and
+    /// the pane brought: an Inbox card's Show Log, for a branch whose CI went red.
+    pub fn show_logs(
+        &self,
+        checkout: PathBuf,
+        number: i64,
+        checks: &[Check],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |it, cx| {
+            it.look_at(Some(checkout), cx);
+            it.pick(number, None, cx);
+            for check in checks {
+                it.open_log(check, cx);
+            }
+        });
         self.bring(window, cx);
     }
 

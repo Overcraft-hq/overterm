@@ -51,6 +51,7 @@ fn picture(dark: bool) {
         list: Default::default(),
         shown: Default::default(),
         asked: Default::default(),
+        mended: Default::default(),
     });
     let made = host.clone();
     let opened = cx.open_window(size(px(1_240.), px(1_400.)), |window, cx| {

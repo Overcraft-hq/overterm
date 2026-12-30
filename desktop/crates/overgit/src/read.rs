@@ -13,8 +13,10 @@ use overterm_git::show::{self, CommitDetail};
 use overterm_git::stash::{self, Stash};
 use overterm_git::state::{InProgress, Tracking};
 use overterm_git::worktree::{self, Worktree};
+use overterm_github::ci::{self, BriefLog};
 use overterm_github::lists::{Listed, PullLists};
 use overterm_github::program::Gh;
+use overterm_github::pull_request::Check;
 use overterm_platform::process::{Processes, Runner};
 
 /// Commits a page lists.
@@ -88,6 +90,27 @@ impl Reader {
         force: bool,
     ) -> Listed {
         lists.read_on(self.gh.as_ref(), &self.runner, root, repository, force).await
+    }
+
+    /// What gh prints for `arguments` in `root`.
+    pub async fn gh_says(&self, root: &Path, arguments: &[String]) -> Result<String, String> {
+        let gh = self.gh.as_ref().ok_or("GitHub's gh isn't installed.")?;
+        overterm_github::program::answer(gh.start(&self.runner, root, arguments).await)
+            .map_err(|it| it.to_string())
+    }
+
+    /// What Ask an Agent to Fix It hands an agent of a failed check: its workflow's file and
+    /// the tail of its failed steps' log, where gh could read them.
+    pub async fn ci_brief_log(&self, root: &Path, check: &Check) -> BriefLog {
+        let mut read = BriefLog { check: check.clone(), workflow_path: None, log: None };
+        let Some((run, job)) = check.actions_job() else { return read };
+        if let Ok(said) = self.gh_says(root, &ci::log_arguments(run, job)).await {
+            read.log = Some(ci::log_tail(&said, ci::BRIEF_LINES, ci::LOG_BYTES));
+        }
+        if let Ok(said) = self.gh_says(root, &ci::workflow_path_arguments(run)).await {
+            read.workflow_path = Some(said.trim().to_owned()).filter(|it| !it.is_empty());
+        }
+        read
     }
 
     /// Where git keeps the objects of `root`'s repository: the pull requests' key.

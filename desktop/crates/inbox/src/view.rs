@@ -172,10 +172,22 @@ impl List {
                 .debug_selector(move || format!("ask why {}", tab.number()))
                 .on_click(move |_, window, cx| why(tab, window, cx))
         });
+        let mends = self.mends.clone().filter(|_| card.offers.contains(&Offer::Checks));
+        let (log, fix) = mends
+            .map(|(log, fix)| {
+                let log = push("Show Log", false, theme)
+                    .debug_selector(move || format!("ci log {}", tab.number()))
+                    .on_click(move |_, window, cx| log(tab, window, cx));
+                let fix = push("Ask Agent to Fix It", false, theme)
+                    .debug_selector(move || format!("ci fix {}", tab.number()))
+                    .on_click(move |_, window, cx| fix(tab, window, cx));
+                (log, fix)
+            })
+            .unzip();
         let open = push("Open Tab", false, theme)
             .on_click(cx.listener(move |this, _, _, cx| this.go(tab, cx)));
-        let row = div().flex().justify_end().gap(px(6.0));
-        row.children(dismiss).children(shows).children(why).child(open)
+        let row = div().flex().flex_wrap().justify_end().gap(px(6.0));
+        row.children(dismiss).children(shows).children(why).children(log).children(fix).child(open)
     }
 }
 

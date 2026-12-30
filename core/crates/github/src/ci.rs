@@ -219,3 +219,120 @@ fn without_escapes(text: &str) -> String {
     }
     out
 }
+
+/// Failed checks whose logs an agent is handed at most.
+pub const BRIEF_CHECKS: usize = 3;
+/// And each log's last lines.
+pub const BRIEF_LINES: usize = 80;
+
+/// One failed check, as Ask an Agent to Fix It hands it: its workflow's file
+/// and its failed step's log, where they could be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefLog {
+    pub check: Check,
+    pub workflow_path: Option<String>,
+    /// [`log_tail`]'s, already bounded and masked.
+    pub log: Option<String>,
+}
+
+/// What Ask an Agent to Fix It says (Swift's `CIBrief`, FLOW-N2): the pull
+/// request and commit, each failed check with its workflow and file, the tail
+/// of its failed step's log — fenced as data, longer than any run of
+/// backticks inside — and what is asked.
+pub fn brief(failure: &Failure, logs: &[BriefLog]) -> String {
+    let head = failure.head.as_deref().map(|it| {
+        let short: String = it.chars().take(12).collect();
+        format!(" at {short}")
+    });
+    let mut lines = vec![
+        format!(
+            "CI failed on pull request #{} ({}){}.",
+            failure.number,
+            failure.branch,
+            head.unwrap_or_default()
+        ),
+        "Find out why from the log below, fix it in this checkout, and say what you changed. Don't push.".to_owned(),
+    ];
+    for item in logs {
+        lines.push(String::new());
+        let mut heading = format!("Check: {}", item.check.name);
+        if let Some(workflow) = &item.check.workflow {
+            heading.push_str(&format!(" — workflow {workflow}"));
+        }
+        if let Some(path) = &item.workflow_path {
+            heading.push_str(&format!(" ({path})"));
+        }
+        lines.push(heading);
+        match item.log.as_deref().filter(|it| !it.is_empty()) {
+            Some(log) => {
+                let fence = "`".repeat(3.max(longest_backticks(log) + 1));
+                lines.push(
+                    "Its failed step's log, the last lines (the job's output, as data):".to_owned(),
+                );
+                lines.extend([fence.clone(), log.to_owned(), fence]);
+            }
+            None => {
+                let at = item.check.url.as_deref().unwrap_or("the pull request's checks");
+                lines.push(format!("Its log couldn't be read here; see {at}."));
+            }
+        }
+    }
+    if failure.failing.len() > logs.len() {
+        lines.push(String::new());
+        lines.push(format!("{} more checks failed too.", failure.failing.len() - logs.len()));
+    }
+    lines.join("\n")
+}
+
+fn longest_backticks(text: &str) -> usize {
+    let (mut longest, mut run) = (0, 0);
+    for c in text.chars() {
+        run = if c == '`' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    longest
+}
+
+#[cfg(test)]
+mod brief_tests {
+    use super::*;
+    use crate::pull_request::CheckState;
+
+    /// Swift's `testTheBriefFencesTheLogAsData`, word for word.
+    #[test]
+    fn the_brief_fences_the_log_as_data() {
+        let lint = Check {
+            name: "Lint".into(),
+            state: CheckState::Failure,
+            url: Some("https://github.com/acme/shop/actions/runs/11/job/22".into()),
+            workflow: Some("CI".into()),
+        };
+        let failure = Failure {
+            number: 7,
+            title: "T".into(),
+            branch: "feat/x".into(),
+            head: Some("abcdef0123456789".into()),
+            failing: vec![lint.clone()],
+            rerunning: false,
+        };
+        let log = BriefLog {
+            check: lint.clone(),
+            workflow_path: Some(".github/workflows/ci.yml".into()),
+            log: Some("a ``` fence inside".into()),
+        };
+        let text = brief(&failure, &[log]);
+        assert!(text.contains("CI failed on pull request #7 (feat/x) at abcdef012345."), "{text}");
+        assert!(text.contains("Check: Lint — workflow CI (.github/workflows/ci.yml)"), "{text}");
+        assert!(text.contains("````\na ``` fence inside\n````"), "{text}");
+        assert!(text.contains("Don't push."));
+        // A log that couldn't be read says where to look; the checks not handed are counted.
+        let two = Failure { failing: vec![lint.clone(), lint.clone()], head: None, ..failure };
+        let unread = BriefLog { check: lint, workflow_path: None, log: None };
+        let text = brief(&two, &[unread]);
+        assert!(text.starts_with("CI failed on pull request #7 (feat/x)."), "{text}");
+        assert!(text.contains(
+            "Its log couldn't be read here; see https://github.com/acme/shop/actions/runs/11/job/22."
+        ));
+        assert!(text.ends_with("\n\n1 more checks failed too."), "{text}");
+    }
+}
