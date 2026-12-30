@@ -14,6 +14,7 @@ use overterm_conflicts::ConflictPanes;
 use overterm_editor::{EditorEvent, EditorPane, NoteLink, Options, Target, VimMemory, Whereabouts};
 use overterm_field::edit::{Redo, Save, Undo};
 use overterm_field::{chosen, here};
+use overterm_git::conflict::Side;
 use overterm_kubernetes::{Begins, Clusters, Manifest};
 use overterm_layout::FilePlace;
 use overterm_notes_view::{Goes, Inside, Notes, Picture, Reader, ReaderEvent, ReaderLook, Written};
@@ -21,7 +22,7 @@ use overterm_platform::process::Processes;
 use overterm_platform::{Folder, checkout_of};
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
-use overterm_window::{ChromeTheme, Workspace, words_of_both};
+use overterm_window::{ChromeTheme, Node, Workspace, words_of_both};
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
@@ -906,6 +907,53 @@ impl Document {
         self.tell_live(window, cx);
     }
 
+    /// What a scenario reads of a file with conflicts left in it, or just resolved: the
+    /// strip's words, its switch, each side's title and Accept while the sides show, and
+    /// Mark Resolved while git holds the file unmerged (`conflicts…`).
+    pub fn conflict_nodes(&self, cx: &App) -> Vec<Node> {
+        let Some(panes) = self.conflicts.as_ref().map(|it| it.read(cx)) else { return Vec::new() };
+        let left = panes.left();
+        if left == 0 && !panes.offers_resolved() {
+            return Vec::new();
+        }
+        let words = match (panes.said(), left) {
+            (Some(said), _) => said.to_string(),
+            (None, 0) => "no conflict left".to_owned(),
+            (None, 1) => "1 conflict left".to_owned(),
+            (None, many) => format!("{many} conflicts left"),
+        };
+        let mut node = Node::new("group").id("conflicts").text(&words);
+        if left > 0 {
+            let name = if panes.shows_sides() { "File Alone" } else { "Three Panes" };
+            node = node.child(Node::new("button").id("conflicts.panes").text(name));
+        }
+        if let Some(sides) = panes.sides().filter(|_| panes.shows_sides()) {
+            for (side, id) in [(Side::Ours, "ours"), (Side::Theirs, "theirs")] {
+                let text = sides.side(side);
+                let lines: Vec<&str> = text.lines.iter().map(|it| it.as_ref()).collect();
+                let mut pane = Node::new("pane").id(&format!("conflicts.{id}")).text(&format!(
+                    "{}\n{}",
+                    text.title(side),
+                    lines.join("\n")
+                ));
+                if panes.current().is_some() {
+                    let accept = format!("conflicts.{id}.accept");
+                    pane = pane.child(Node::new("button").id(&accept).text("Accept"));
+                }
+                node = node.child(pane);
+            }
+        }
+        if panes.offers_resolved() {
+            node = node.child(Node::new("button").id("conflicts.resolve").text("Mark Resolved"));
+        }
+        vec![node]
+    }
+
+    /// The panes over its editor that its conflicts are shown in.
+    pub fn conflict_panes(&self) -> Option<Entity<ConflictPanes>> {
+        self.conflicts.clone()
+    }
+
     /// For a press on how it stands with the program beside the file's server.
     pub fn press(&self, cx: &App) -> Option<Pressed> {
         Some(self.terraforms.read(cx).press(self.editor.as_ref()?.read(cx)))
@@ -965,6 +1013,30 @@ impl Document {
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+/// One of [`Document::conflict_nodes`] pressed by a scenario, on `panes`.
+pub fn press_conflict(
+    panes: Entity<ConflictPanes>,
+    id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<(), String>> {
+    let side = match id {
+        "conflicts.panes" => None,
+        "conflicts.ours.accept" => Some(Some(Side::Ours)),
+        "conflicts.theirs.accept" => Some(Some(Side::Theirs)),
+        "conflicts.resolve" => Some(None),
+        _ => return None,
+    };
+    window.defer(cx, move |window, cx| {
+        panes.update(cx, |it, cx| match side {
+            None => it.toggle_sides(cx),
+            Some(None) => it.mark_resolved(window, cx),
+            Some(side) => it.accept(side, window, cx),
+        });
+    });
+    Some(Ok(()))
 }
 
 /// To a place in a checkout's code that a note names, or to the file where it names none.

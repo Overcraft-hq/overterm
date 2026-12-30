@@ -173,7 +173,7 @@ Sorted: kept 331 · kept (window) 0 · unit 100 · unit, to write 0 · dropped 5
 | `gitConflictsScenario` (E2ERunner+GitConflicts) | 3 | unit | the bar says which and offers Accept, each side's lines shaded, ⌘Z brings the conflict back: `overterm-editor src/tests/merging.rs::one_side_after_the_other` |
 | `gitConflictsScenario` (E2ERunner+GitConflicts) | 1 | unit | Accept Both keeps ours, then theirs: `overterm-editor src/tests/merging.rs::by_the_keys_and_round_the_end` |
 | `gitConflictsScenario` (E2ERunner+GitConflicts) | 2 | unit | ours is the file with our side taken, theirs likewise: `overterm-git tests/sides.rs::sides` |
-| `gitConflictsScenario` (E2ERunner+GitConflicts) | 24 | kept | the merge stopping, Conflicts alone, Ask to Resolve, Take Theirs, Three Panes, Mark Resolved saving and staging, Keep main's Deletion, Continue: `overgit::git_conflicts` |
+| `gitConflictsScenario` (E2ERunner+GitConflicts) | 24 | kept | the merge stopping, Conflicts alone, Ask to Resolve, Take Theirs, Three Panes, Mark Resolved saving and staging, Keep main's Deletion, Continue: `overgit::conflicts` asks Open from Changes, Three Panes, Accept Theirs and Mark Resolved saving and staging; the rest is to come |
 
 <details><summary>The checks</summary>
 

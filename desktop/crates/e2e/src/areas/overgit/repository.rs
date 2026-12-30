@@ -49,6 +49,23 @@ impl Repository {
         Ok(String::from_utf8_lossy(&ended.stdout).into_owned())
     }
 
+    /// `text` in the file at `name` in the home.
+    pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
+        std::fs::write(self.home.join(name), text).map_err(|it| format!("{name}: {it}"))
+    }
+
+    /// What the file at `name` holds; nothing where it can't be read.
+    pub fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.home.join(name)).unwrap_or_default()
+    }
+
+    /// Everything committed, with `subject`.
+    pub fn commit_all(&self, subject: &str) -> Result<(), String> {
+        self.git(&["add", "--all"])?;
+        self.git(&["commit", "--quiet", &format!("--message={subject}")])?;
+        Ok(())
+    }
+
     /// A file named after `subject`, committed with it.
     pub fn commit(&self, subject: &str) -> Result<(), String> {
         let name = subject.replace(' ', "-");

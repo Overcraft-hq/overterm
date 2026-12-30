@@ -154,6 +154,37 @@ impl Panel for PullRequests {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
     }
 
+    /// The pull request shown, by its number and title, and New Task… where it is offered:
+    /// `pullrequest.shown`, `pullrequest.newTask`.
+    fn nodes(&self, cx: &App) -> Vec<overterm_window::Node> {
+        use overterm_window::Node;
+        let pane = self.0.read(cx);
+        let Some(detail) = &pane.detail else { return Vec::new() };
+        let summary = &detail.summary;
+        let words = format!("#{} {}", summary.number, summary.title);
+        let mut shown = Node::new("text").id("pullrequest.shown").text(&words);
+        if detail.cross_repository {
+            shown = shown.state("fork");
+        }
+        let mut nodes = vec![shown];
+        if pane.offers_task() {
+            nodes.push(Node::new("button").id("pullrequest.newTask").text("New Task…"));
+        }
+        if let Some(said) = &pane.post_error {
+            nodes.push(Node::new("text").id("pullrequest.said").text(said));
+        }
+        nodes
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        if id != "pullrequest.newTask" {
+            return None;
+        }
+        let pane = self.0.clone();
+        window.defer(cx, move |window, cx| pane.update(cx, |it, cx| it.new_task(window, cx)));
+        Some(Ok(()))
+    }
+
     fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
         if command == INBOX {
             self.0.update(cx, |it, cx| it.set_mode(Mode::Inbox, cx));

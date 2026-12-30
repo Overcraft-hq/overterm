@@ -7,6 +7,9 @@ use gpui::{
     prelude::*, px,
 };
 
+use std::rc::Rc;
+
+use crate::Node;
 use crate::workspace::Workspace;
 
 pub(crate) struct Sheet {
@@ -17,7 +20,12 @@ pub(crate) struct Sheet {
     focus: FocusHandle,
     /// What had the keyboard before.
     before: Option<FocusHandle>,
+    /// How it says itself to a scenario, under the `sheet` node.
+    describe: Option<DescribeSheet>,
 }
+
+/// How a sheet says itself to a scenario.
+type DescribeSheet = Rc<dyn Fn(&App) -> Vec<Node>>;
 
 impl Workspace {
     /// Lays `view` over the window, in the place of one that is there. `first` has the
@@ -35,8 +43,23 @@ impl Workspace {
         if self.confirming.is_none() {
             window.focus(&first, cx);
         }
-        self.sheet = Some(Sheet { view: view.into(), first, focus: cx.focus_handle(), before });
+        let focus = cx.focus_handle();
+        self.sheet = Some(Sheet { view: view.into(), first, focus, before, describe: None });
         cx.notify();
+    }
+
+    /// How the sheet shown now says itself to a scenario ([`Workspace::describe`]): its
+    /// fields, under the `sheet` node.
+    pub fn describe_sheet(&mut self, describe: impl Fn(&App) -> Vec<Node> + 'static) {
+        if let Some(sheet) = &mut self.sheet {
+            sheet.describe = Some(Rc::new(describe));
+        }
+    }
+
+    /// What the sheet shown says of itself.
+    pub(crate) fn sheet_nodes(&self, cx: &App) -> Vec<Node> {
+        let describe = self.sheet.as_ref().and_then(|it| it.describe.clone());
+        describe.map(|it| it(cx)).unwrap_or_default()
     }
 
     /// It goes, and the keyboard is where it was.

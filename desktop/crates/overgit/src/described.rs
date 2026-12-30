@@ -119,6 +119,13 @@ impl OvergitPanel {
             self.select(&sha, cx);
             return Some(Ok(()));
         }
+        if let Some(number) = rest.strip_prefix("pull.") {
+            let number: i64 = number.parse().ok()?;
+            let is_listed = self.sections.pulls.as_ref()?.as_ref().ok()?;
+            is_listed.iter().find(|it| it.number == number)?;
+            self.open_pull(number, window, cx);
+            return Some(Ok(()));
+        }
         if let Some(stack) = rest.strip_prefix("stack.") {
             let (index, verb) = stack.split_once('.')?;
             let stack = self.sections.stacks.get(index.parse::<usize>().ok()?)?.clone();

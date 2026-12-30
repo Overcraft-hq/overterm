@@ -31,7 +31,7 @@ use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, SharedSt
 use overterm_files::Files;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Node, Panel, Stands, Workspace};
 
 pub use card::{Action, Card, Hunk, Picks, Side};
 pub use read::{Failure, Read, Reader};
@@ -104,5 +104,31 @@ impl Panel for Changes {
 
     fn badge(&self, cx: &App) -> Option<SharedString> {
         self.0.read(cx).badge.and_then(Badge::words).map(Into::into)
+    }
+
+    /// The conflicts of an operation that stopped, a row a file still in conflict with its
+    /// Open: `changes.conflicts`, `changes.conflict.<path>`, `….open`.
+    fn nodes(&self, cx: &App) -> Vec<Node> {
+        let pane = self.0.read(cx);
+        if pane.shown_scope() != Scope::Uncommitted {
+            return Vec::new();
+        }
+        let progress = pane.read.as_ref().and_then(|it| it.as_ref().ok()?.conflicts.as_ref());
+        let Some(progress) = progress else { return Vec::new() };
+        let mut node = Node::new("group").id("changes.conflicts").text(&progress.counter());
+        for file in &progress.unresolved {
+            let id = format!("changes.conflict.{}", file.path);
+            let open = Node::new("button").id(&format!("{id}.open")).text("Open");
+            node = node.child(Node::new("row").id(&id).text(&file.path).child(open));
+        }
+        vec![node]
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        let path = id.strip_prefix("changes.conflict.")?.strip_suffix(".open")?.to_owned();
+        let pane = self.0.clone();
+        window
+            .defer(cx, move |window, cx| pane.update(cx, |it, cx| it.open_file(&path, window, cx)));
+        Some(Ok(()))
     }
 }
