@@ -52,6 +52,22 @@ impl Panel for DockerSlot {
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
     }
+
+    /// What it shows, as the page's detail is said, under `docker.slot.`.
+    fn nodes(&self, cx: &App) -> Vec<overterm_e2e::Node> {
+        let page = self.0.read(cx);
+        let mut nodes = Vec::new();
+        if let Some(opened) = &page.opened {
+            let id = crate::described::row_id(opened);
+            nodes.push(overterm_e2e::Node::new("detail").id("docker.slot.detail").text(&id));
+        }
+        nodes.extend(page.detail_nodes("docker.slot", cx));
+        nodes
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        self.0.update(cx, |it, cx| it.press_detail(id, "docker.slot", window, cx))
+    }
 }
 
 impl DockerPage {

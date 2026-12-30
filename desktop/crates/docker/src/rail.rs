@@ -80,6 +80,56 @@ impl Panel for DockerRail {
             cx.notify();
         });
     }
+
+    /// Its lines as a scenario reads them: a heading, a row the keyboard
+    /// stands on as `docker.panel.<id>` (filled while the slot shows it), a
+    /// worktree's stack as `docker.worktree.<name>`.
+    fn nodes(&self, cx: &App) -> Vec<overterm_e2e::Node> {
+        use overterm_e2e::Node;
+        let rail = self.0.read(cx);
+        let page = rail.page.read(cx);
+        let picked = page.is_shown.then(|| page.picked()).flatten();
+        let mut nodes = Vec::new();
+        for item in rail.items(cx) {
+            let node = match &item {
+                Item::Heading(title) => Node::new("heading").text(title),
+                Item::Stack(row) => Node::new("row")
+                    .id(&format!("docker.worktree.{}", row.worktree.name))
+                    .text(&format!("{}, {}", row.worktree.name, row.state)),
+                Item::Nothing => Node::new("note").text("No compose project runs here."),
+                _ => {
+                    let Some(id) = item.id() else { continue };
+                    let text = match &item {
+                        Item::Project { project, .. } | Item::Planned { project, .. } => {
+                            project.name.clone()
+                        }
+                        Item::Container { container, failed, .. } => match failed {
+                            Some(why) => format!("{}, {why}", container.name()),
+                            None => container.name(),
+                        },
+                        _ => "Testcontainers".to_owned(),
+                    };
+                    let mut node = Node::new("row").id(&format!("docker.panel.{id}")).text(&text);
+                    if picked == Some(id.as_str()) {
+                        node = node.state("selected");
+                    }
+                    node
+                }
+            };
+            nodes.push(node);
+        }
+        nodes
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        let wanted = id.strip_prefix("docker.panel.")?;
+        self.0.update(cx, |it, cx| {
+            let items = it.items(cx);
+            let item = items.iter().find(|item| item.id().as_deref() == Some(wanted))?;
+            it.press(item, window, cx);
+            Some(Ok(()))
+        })
+    }
 }
 
 /// One line of the panel, in the order drawn.

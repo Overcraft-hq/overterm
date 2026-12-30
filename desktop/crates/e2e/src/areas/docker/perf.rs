@@ -94,6 +94,32 @@ fn steps(run: &mut Run<'_>) {
     // same, some 60 ms of the driver's own.
     run.check("20 steps in under 5 s", took < Duration::from_secs(5), || format!("{took:?}"));
 
+    // ⌘-click adds a row to what is chosen.
+    let _ = run.drive().press("docker.container.c250");
+    let _ = run.drive().press("docker.container.c251.add");
+    let view = run.view();
+    let both = ["c250", "c251"].iter().all(|id| {
+        view.find(&format!("docker.container.{id}")).is_some_and(|it| it.is("selected"))
+    });
+    run.check("⌘-click adds one", both, || view.to_string());
+
+    // A project's chevron folds it, and the list follows.
+    let _ = run.drive().press("docker.group.project:p01.fold");
+    let folded = run.eventually(Duration::from_secs(5), |drive| {
+        drive.view().find("docker.container.c010").is_none()
+    });
+    let count = containers_listed(run.drive());
+    run.check("a project's chevron folds it", folded, || format!("{count} listed"));
+    run.check("and the list follows", count == MANY - 10, || format!("{count} listed"));
+    let _ = run.drive().press("docker.group.project:p01.fold");
+
+    // The right-click menu: the chosen rows' verbs.
+    let _ = run.drive().press("docker.container.c250.menu");
+    let view = run.view();
+    let menu = view.find("menu").is_some_and(|it| !it.children.is_empty());
+    run.check("the list has a right-click menu", menu, || view.to_string());
+    let _ = run.drive().key("escape");
+
     // An engine's event: the container is stopped behind the page's back.
     engine.set_state("c003", "exited");
     engine.emit("container", "die", "c003");

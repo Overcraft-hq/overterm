@@ -235,7 +235,9 @@ impl Drive for Headless {
 #[test]
 fn scenarios_without_a_screen() {
     let all = areas::all();
-    let areas = "app,window,window_more,notes,api,look,browser,overgit";
+    // Docker's but the timed one, which means nothing on CI's machines.
+    let areas = "app,window,window_more,notes,api,look,browser,overgit,\
+                 docker::page,docker::engine,docker::project,docker::panel";
     let words = std::env::var("OVERTERM_E2E").unwrap_or_else(|_| match cfg!(target_os = "macos") {
         true => format!("{areas},simulator"),
         false => areas.to_owned(),
