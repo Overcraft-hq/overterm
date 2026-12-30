@@ -212,7 +212,8 @@ impl Engine {
                     forwards.socket(&target).map_err(|error| std::io::Error::other(error.message))
                 }))
             }
-            Address::Ssh(_) | Address::Pipe(_) | Address::Unsupported(_) => {
+            Address::Pipe(path) => NetAddress::Pipe(path.clone()),
+            Address::Ssh(_) | Address::Unsupported(_) => {
                 let host = endpoint.host();
                 NetAddress::Found(Arc::new(move || {
                     Err(std::io::Error::other(format!(

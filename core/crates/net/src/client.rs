@@ -528,8 +528,47 @@ impl Transport {
                     .map_err(|error| Error::Unreachable(error.to_string()))?;
                 unix(&path, upgrades, protocol).await
             }
+            Address::Pipe(path) => pipe(path, upgrades, protocol).await,
         }
     }
+}
+
+/// How long a pipe whose every instance is busy is waited for.
+#[cfg(windows)]
+const PIPE_BUSY_WAIT: Duration = Duration::from_secs(2);
+
+/// A named pipe's client end. Every instance busy, it is tried again for a
+/// while, as Docker's own client does; told apart by the system's number,
+/// never its words.
+#[cfg(windows)]
+async fn pipe(path: &str, upgrades: bool, protocol: Protocol) -> Result<Sender, Error> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    const ERROR_FILE_NOT_FOUND: i32 = 2;
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let start = std::time::Instant::now();
+    let client = loop {
+        match ClientOptions::new().open(path) {
+            Ok(client) => break client,
+            Err(error)
+                if error.raw_os_error() == Some(ERROR_PIPE_BUSY)
+                    && start.elapsed() < PIPE_BUSY_WAIT =>
+            {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(error) if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND) => {
+                return Err(Error::Refused(format!("no server at {path}: {error}")));
+            }
+            Err(error) => return Err(Error::Unreachable(format!("no server at {path}: {error}"))),
+        }
+    };
+    handshake(client, upgrades, protocol).await
+}
+
+#[cfg(not(windows))]
+async fn pipe(path: &str, _: bool, _: Protocol) -> Result<Sender, Error> {
+    Err(Error::Unreachable(format!(
+        "{path} is a Windows named pipe: there are none on this system"
+    )))
 }
 
 /// Told apart by what the system answered, never by its words: those are in

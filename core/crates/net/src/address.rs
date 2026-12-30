@@ -25,6 +25,9 @@ pub enum Address {
     Unix(PathBuf),
     /// A unix socket found when connecting.
     Found(Finder),
+    /// A Windows named pipe, `\\.\pipe\docker_engine`: Docker's on Windows.
+    /// Elsewhere there are none, and connecting says so.
+    Pipe(String),
 }
 
 impl fmt::Debug for Address {
@@ -42,6 +45,7 @@ impl fmt::Display for Address {
             }
             Address::Unix(path) => write!(f, "{}", path.display()),
             Address::Found(_) => f.write_str("the socket found when connecting"),
+            Address::Pipe(path) => f.write_str(path),
         }
     }
 }

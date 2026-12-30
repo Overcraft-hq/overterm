@@ -1,6 +1,6 @@
 [package]
 name = "overterm-net"
-description = "HTTP/1.1 or HTTP/2 over TCP, TLS or a unix socket, the socket found as it connects: a request, a stream read as it comes or line by line, an upgrade; bounded, cancellable"
+description = "HTTP/1.1 or HTTP/2 over TCP, TLS, a unix socket or a Windows named pipe, the socket found as it connects: a request, a stream read as it comes or line by line, an upgrade; bounded, cancellable"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
