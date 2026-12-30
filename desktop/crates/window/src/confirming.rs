@@ -111,7 +111,7 @@ impl Workspace {
     }
 
     /// The question goes, the keyboard is where it was, and whoever asked hears.
-    fn decide(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn decide(&mut self, yes: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(stood) = self.confirming.take() else { return };
         if let Some(before) = &stood.before {
             window.focus(before, cx);
