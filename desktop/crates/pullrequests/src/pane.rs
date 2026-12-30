@@ -42,6 +42,30 @@ pub struct TaskAsked {
 /// Who opens New Task, filled.
 pub type OpensTask = Rc<dyn Fn(TaskAsked, &mut Window, &mut App)>;
 
+/// The branch a fork's pull request is worked on here: none of the fork's names, which may be
+/// any of this repository's too.
+pub fn fork_branch(number: i64) -> String {
+    format!("pr-{number}")
+}
+
+/// What the agent of a task begun from a pull request is told: which one, where it is, and of a
+/// fork's, that its branch here is no branch of the fork's.
+pub fn task_text(summary: &overterm_github::pull_request::Summary, is_fork: bool) -> String {
+    let mut text = format!("Pull request #{}: {}", summary.number, summary.title);
+    if let Some(url) = &summary.url {
+        text.push('\n');
+        text.push_str(url);
+    }
+    if is_fork {
+        text.push_str(&format!(
+            "\nIt comes from a fork ({}): this branch, {}, begins at its head and isn't the fork's — a push from here doesn't update the pull request.",
+            summary.branch,
+            fork_branch(summary.number)
+        ));
+    }
+    text
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     /// The tab's branch's, or one picked.
@@ -198,16 +222,17 @@ impl PullRequestPane {
     }
 
     /// Whether New Task can be asked for the one shown: the checkout's own repository's, open
-    /// or a draft, from no fork — a fork's branch is no branch of this repository.
+    /// or a draft. A fork's too: its head is fetched from the repository's own pull request
+    /// ref, and the task's branch is a new one of this repository's (`pr-<number>`) — a fork's
+    /// branch is none of its.
     pub fn offers_task(&self) -> bool {
-        let detail = self.detail.as_ref();
-        let is_own_branch =
-            detail.is_some_and(|it| it.summary.state.is_live() && !it.cross_repository);
-        self.opens_task.is_some() && is_own_branch && self.shown_own().is_some()
+        let is_live = self.detail.as_ref().is_some_and(|it| it.summary.state.is_live());
+        self.opens_task.is_some() && is_live && self.shown_own().is_some()
     }
 
     /// New Task, filled with the pull request's branch: fetched from origin first where the
-    /// repository doesn't have it, and begun from there.
+    /// repository doesn't have it, and begun from there. A fork's begins at its head, fetched
+    /// by `pull/<number>/head`, on a branch of its own.
     pub fn new_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(root), Some(opens), Some(detail)) =
             (self.front.clone(), self.opens_task.clone(), self.detail.clone())
@@ -218,22 +243,27 @@ impl PullRequestPane {
             return;
         }
         let loader = self.loader.clone();
-        let summary = detail.summary.clone();
+        let (summary, is_fork) = (detail.summary.clone(), detail.cross_repository);
         self.post_error = None;
         cx.spawn_in(window, async move |this, cx| {
-            let base = loader.task_base(&root, &summary.branch).await;
-            let _ = overterm_field::here::update(&this, cx, |this, window, cx| match base {
+            let begins = match is_fork {
+                true => loader
+                    .fork_base(&root, summary.number)
+                    .await
+                    .map(|it| (fork_branch(summary.number), Some(it))),
+                false => loader
+                    .task_base(&root, &summary.branch)
+                    .await
+                    .map(|it| (summary.branch.clone(), it)),
+            };
+            let _ = overterm_field::here::update(&this, cx, |this, window, cx| match begins {
                 Err(said) => {
                     this.post_error = Some(said);
                     cx.notify();
                 }
-                Ok(base) => {
-                    let mut text = format!("Pull request #{}: {}", summary.number, summary.title);
-                    if let Some(url) = &summary.url {
-                        text.push('\n');
-                        text.push_str(url);
-                    }
-                    let asked = TaskAsked { branch: summary.branch.clone(), base, text };
+                Ok((branch, base)) => {
+                    let text = task_text(&summary, is_fork);
+                    let asked = TaskAsked { branch, base, text };
                     window.defer(cx, move |window, cx| opens(asked, window, cx));
                 }
             });
