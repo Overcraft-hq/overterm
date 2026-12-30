@@ -250,3 +250,87 @@ fn the_panel_pastes_into_the_terminal_it_was_opened_over(cx: &mut TestAppContext
     let gone = window.update(&mut cx, |it, _, _| it.laid_over().is_none()).unwrap();
     assert!(gone, "the panel goes with the pick");
 }
+
+#[gpui::test]
+fn the_detail_shows_the_marked_one_and_a_secret_only_when_shown(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    stage.apply(ClipboardOptions { record_secrets: true, ..on() }, cx);
+    stage.copy("hunter2", &[marks::CONCEALED], cx);
+    stage.copy("line one\nline two", &[], cx);
+    let window = cx.open_window(size(px(1_000.), px(700.)), |window, cx| {
+        Workspace::new(Rc::new(Bare), TerminalSettings::default(), true, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    window.update(&mut cx, crate::toggle).unwrap();
+    cx.run_until_parked();
+    let detail = |cx: &mut VisualTestContext| {
+        let view = window.update(cx, |it, window, cx| it.describe(window, cx)).unwrap();
+        view.find("clipboard.detail").map(|it| (it.text.clone(), it.states.clone()))
+    };
+    assert_eq!(detail(&mut cx).unwrap().0, "line one\nline two", "the whole text");
+    cx.simulate_keystrokes("down");
+    let (text, states) = detail(&mut cx).unwrap();
+    assert_eq!(text, overterm_clipboard::format::HIDDEN);
+    assert!(states.contains(&"hidden".to_owned()));
+    let picker = window
+        .update(&mut cx, |it, _, _| it.laid_over().cloned().unwrap().downcast::<crate::Picker>())
+        .unwrap()
+        .unwrap();
+    picker.update(&mut cx, |it, cx| it.reveal(cx));
+    assert_eq!(detail(&mut cx).unwrap().0, "hunter2", "shown when asked");
+}
+
+#[gpui::test]
+fn tab_lists_the_snippets_and_a_pick_fills_its_fields(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    stage.apply(on(), cx);
+    let snippets = vec![
+        overterm_snippets::Snippet::new("A", "Logs", "kubectl logs {{pod}}"),
+        overterm_snippets::Snippet::new("B", "Status", "git status"),
+    ];
+    stage.history.update(cx, |it, _| it.set_snippets(Rc::new(move |_| snippets.clone())));
+    let window = cx.open_window(size(px(1_000.), px(700.)), |window, cx| {
+        Workspace::new(Rc::new(Bare), TerminalSettings::default(), true, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    let id = window.update(&mut cx, |it, window, cx| it.new_tab(window, cx)).unwrap();
+    let terminal = window
+        .update(&mut cx, |it, _, _| it.terminals().find(|it| it.0 == id).map(|it| it.1.clone()))
+        .unwrap()
+        .unwrap();
+    window.update(&mut cx, crate::toggle).unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab");
+    let view = window.update(&mut cx, |it, window, cx| it.describe(window, cx)).unwrap();
+    assert!(view.find("clipboard.mode").is_some_and(|it| it.text == "snippets"), "{view}");
+    assert!(view.find("clipboard.snippet.1").is_some_and(|it| it.text == "Status"), "{view}");
+    assert!(view.find("clipboard.snippet.value.pod").is_some(), "its field: {view}");
+    // Typed into its field, the command is filled in as it is pasted.
+    let picker = window
+        .update(&mut cx, |it, _, _| it.laid_over().cloned().unwrap().downcast::<crate::Picker>())
+        .unwrap()
+        .unwrap();
+    let field = picker.read_with(&cx, |it, _| it.field_of("pod")).unwrap();
+    field.update(&mut cx, |it, cx| it.set_text("api-0", cx));
+    picker.update_in(&mut cx, |it, window, cx| it.choose(window, cx));
+    cx.run_until_parked();
+    let written = cx.update(|_, cx| terminal.read(cx).written());
+    assert!(String::from_utf8_lossy(&written).contains("kubectl logs api-0"));
+}
+
+#[gpui::test]
+fn settings_offers_try_again_and_delete_history(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    stage.keys.answer_next(KeyState::Taken(-9878));
+    stage.apply(on(), cx);
+    stage.copy("kept", &[], cx);
+    let (key, kept) = stage.history.read_with(cx, |it, _| {
+        (crate::SettingsPart::key_line(it), crate::SettingsPart::kept_line(it))
+    });
+    let (words, again) = key.unwrap();
+    assert!(words.ends_with("is taken by another app.") && again, "{words}");
+    assert_eq!(kept.as_deref(), Some("1 item kept, in Overterm's folder."));
+    stage.apply(ClipboardOptions::default(), cx);
+    let key = stage.history.read_with(cx, |it, _| crate::SettingsPart::key_line(it));
+    assert_eq!(key, None, "off: no key to speak of");
+}

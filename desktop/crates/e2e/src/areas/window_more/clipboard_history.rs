@@ -4,7 +4,7 @@
 //! would — and its key is a recorder. Off by default, nothing watched and no file; turned on
 //! from Settings, its key taken and its 0600 file made; a copy kept, Overterm's own secret
 //! and a token's not, the token's said; a pick goes back on the run's own clipboard and the
-//! panel goes; turned off, deleting the history is offered and does it; a key another app
+//! panel goes; the marked one's detail, ⇥ to the snippets; turned off, deleting the history is offered and does it; a key another app
 //! holds is said as a notice. What is kept and how, the marks and the pane's paste are
 //! `overterm-clipboard`'s and `overterm-clipboard-view`'s own tests; the panel floating over
 //! other apps needs a real window.
@@ -124,6 +124,13 @@ fn steps(run: &mut Run<'_>) {
     let kept = run.eventually(SOON, |drive| rows(&drive.view()).iter().any(|it| it == "hello from another app"));
     let view = run.view();
     run.check("a copy is kept", kept, || view.to_string());
+    let detail = text(&view, "clipboard.detail") == "hello from another app";
+    run.check("the marked one's detail says the whole of it", detail, || view.to_string());
+    let _ = run.drive().key("tab");
+    let view = run.view();
+    let snippets = text(&view, "clipboard.mode") == "snippets" && rows(&view).is_empty();
+    run.check("⇥ lists the snippets instead", snippets, || view.to_string());
+    let _ = run.drive().key("tab");
     copy(&support, 2, "a secret of Overterm's", &[SECRET], None);
     run.drive().settle(Duration::from_millis(1_200));
     copy(&support, 3, "ghp_0123456789abcdefghijABCDEFGHIJ012345", &[], None);

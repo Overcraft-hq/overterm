@@ -5516,6 +5516,7 @@ dependencies = [
  "overterm-platform",
  "overterm-settings",
  "overterm-settings-page",
+ "overterm-snippets",
  "overterm-terminal",
  "overterm-window",
  "serde_json",

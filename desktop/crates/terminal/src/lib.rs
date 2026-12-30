@@ -50,6 +50,7 @@ mod shell;
 mod sprites;
 
 pub use behind::Behind;
+pub use clipboard::{SecretCopies, mark_secret_copies};
 pub use element::TerminalSketch;
 pub use pane::{Launch, PaneEvent, PaneStats, TerminalPane, binding, performs};
 pub use paths::{Folders, Named};

@@ -298,7 +298,7 @@ impl TerminalPane {
             settings,
             focus,
             window: window.window_handle(),
-            clipboards: Clipboards::new(private),
+            clipboards: Clipboards::new(private).of(cx.entity_id()),
             _platform: launch.as_ref().map(|launch| launch.platform.clone()),
             launch,
             recalled: Arc::default(),
