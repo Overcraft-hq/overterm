@@ -7,6 +7,7 @@
 //! |---|---|
 //! | `read` | git, run on the runner's threads: what is read, and what the panel has git do |
 //! | `section` | the sections, which are open, and the one list of rows they make |
+//! | `ci` | CI gone red on a tab's branch: the tab marked, from the list the panel reads |
 //! | `gutter` | the graph's lanes beside a commit's row |
 //! | `panel` | the panel while it is on screen: what it reads, follows, and does |
 //! | `view` | the panel drawn, the pointer and the keys |
@@ -17,6 +18,7 @@
 //! Where the commits sit in the graph, the branch tree, the log's and the
 //! refs' readers are `overterm-git`'s, held to Swift's answers.
 
+mod ci;
 mod gutter;
 mod panel;
 mod read;
