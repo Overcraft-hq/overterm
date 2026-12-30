@@ -16,7 +16,18 @@ use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
 actions!(
     overterm,
-    [About, CheckForUpdates, Hide, HideOthers, SecureKeyboardEntry, Website, WhatsNew]
+    [
+        About,
+        CheckForUpdates,
+        CheckSetup,
+        GettingStarted,
+        Hide,
+        HideOthers,
+        ResetTips,
+        SecureKeyboardEntry,
+        Website,
+        WhatsNew
+    ]
 );
 
 const MAC: bool = cfg!(target_os = "macos");
@@ -284,6 +295,10 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         line::<MoveGroupOut>(),
     ]);
     let help = Menu::new("Help").items([
+        MenuItem::action("Getting Started", GettingStarted),
+        MenuItem::action("Check Setup…", CheckSetup),
+        MenuItem::action("Reset Tips", ResetTips),
+        MenuItem::separator(),
         MenuItem::action(format!("What’s New in {VERSION}"), WhatsNew),
         MenuItem::action("Overterm on GitHub", Website),
     ]);

@@ -1430,6 +1430,7 @@ impl Render for Workspace {
             .text_size(crate::card::TEXT)
             .text_color(theme.text)
             .child(strip)
+            .children(self.slot_drawn(crate::slots::Place::UnderStrip, window, cx))
             .child(body)
             .children(self.asked_shown(window, cx))
             .children(self.corner_shown(window, cx))

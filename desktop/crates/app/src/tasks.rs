@@ -391,6 +391,7 @@ fn begin(
     let folder = Some(made.worktree.clone());
     let tab = workspace.open_terminal(folder, Opening::Here, after, window, cx);
     workspace.name_tab(tab, &made.branch, window, cx);
+    cx.defer(|cx| crate::learning::note(overterm_onboarding::start_state::Event::TaskCreated, cx));
     let terminal = workspace.terminals().find(|it| it.0 == tab).map(|it| it.1.downgrade());
     let mut task = Task::new(&made.worktree, &request.repository, &made.branch, Timestamp::now());
     (task.base, task.text, task.agent) =

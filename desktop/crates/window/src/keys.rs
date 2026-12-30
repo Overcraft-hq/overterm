@@ -334,6 +334,20 @@ fn physical(name: &str) -> String {
     sign.into()
 }
 
+/// The key a command is on now, as a person reads it, by its name in the file of a
+/// person's keys: the window's own, or a panel's. None for one that has no key, or that is
+/// Ghostty's.
+pub fn key_words(id: &str, panels: &[&'static About], cx: &App) -> Option<String> {
+    if let Some(command) = commands::named(id) {
+        if command.ghostty().is_some() {
+            return None;
+        }
+        return words_of_own(command.own_keys(cx).first()?, &*command.action(), cx);
+    }
+    let about = panels.iter().find(|it| command_of(it) == id)?;
+    words_of_panel(about, cx)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

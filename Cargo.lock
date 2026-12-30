@@ -6519,6 +6519,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-window",
+ "serde_json",
 ]
 
 [[package]]

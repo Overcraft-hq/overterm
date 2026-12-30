@@ -61,6 +61,7 @@ impl Workspace {
             node.children.extend(aside.nodes(cx));
             root = root.child(focused(node, aside.focus_handle(cx).contains_focused(window, cx)));
         }
+        root.children.extend(self.slot_nodes(cx));
         if let Some(question) = self.question() {
             let mut node = Node::new("question")
                 .id("question")
@@ -305,6 +306,10 @@ impl Workspace {
             let pane = self.pane_numbered(number).ok_or_else(nothing)?;
             self.go_to_pane(pane, window, cx);
             return Ok(());
+        }
+        if let Some(done) = self.slot_press(id, window, cx) {
+            cx.notify();
+            return done;
         }
         // What is drawn of a page, a panel or an aside: theirs to press.
         let shown = [self.shown_page(), self.shown_panel(), self.shown_aside()];

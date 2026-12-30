@@ -48,9 +48,18 @@ impl Agents {
         let asked = cx.background_executor().spawn(ask);
         let hears = cx.spawn(async move |this, cx| {
             let Some(said) = asked.await else { return };
-            let _ = this.update(cx, |this, _| this.shell.said = Some(said));
+            let _ = this.update(cx, |this, cx| {
+                this.shell.said = Some(said);
+                // Getting Started's look at the computer waits for it.
+                cx.notify();
+            });
         });
         hears.detach();
+    }
+
+    /// The `PATH` the person's shell said; none before it did, or where it isn't asked.
+    pub fn shell_path(&self) -> Option<String> {
+        self.shell.said.as_ref()?.get("PATH")?.to_str().map(str::to_owned)
     }
 
     /// Finds Claude Code, with what it is to be started with, on a thread that may wait.

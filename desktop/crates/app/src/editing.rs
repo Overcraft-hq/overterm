@@ -237,7 +237,7 @@ impl Editing {
         panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
-        Self {
+        let editing = Self {
             launch,
             settings,
             terraforms,
@@ -267,7 +267,9 @@ impl Editing {
             updates,
             #[cfg(target_os = "macos")]
             glance,
-        }
+        };
+        crate::learning::install(&editing, cx);
+        editing
     }
 
     /// How the windows look by now goes into its file.
@@ -368,7 +370,7 @@ impl Editing {
         panes.update(cx, |it, _| it.know_owners(owners));
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
-        Self {
+        let editing = Self {
             launch,
             settings,
             terraforms,
@@ -398,7 +400,9 @@ impl Editing {
             updates,
             #[cfg(target_os = "macos")]
             glance,
-        }
+        };
+        crate::learning::install(&editing, cx);
+        editing
     }
 }
 
