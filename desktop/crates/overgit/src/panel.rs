@@ -226,7 +226,9 @@ impl OvergitPanel {
     pub fn look_at(&mut self, directory: Option<PathBuf>, cx: &mut Context<Self>) {
         let home = self.platform.folders().path(Folder::Home).to_owned();
         let front = directory.map(|it| checkout_of(&it, Some(&home)));
-        if self.front == front {
+        // The same folder spelled another way (Windows' `\\?\` and case, a link) is no other
+        // checkout: what was read and opened stays, and what was asked there goes on.
+        if self.front == front || same_place(self.front.as_deref(), front.as_deref()) {
             return;
         }
         self.front = front;
@@ -750,4 +752,16 @@ pub fn counts(change: &Change) -> bool {
         || path.contains("/objects/")
         || path.ends_with("/objects")
         || path.ends_with("FETCH_HEAD"))
+}
+
+/// Whether two folders are one, however they are spelled.
+fn same_place(one: Option<&Path>, other: Option<&Path>) -> bool {
+    let (Some(one), Some(other)) = (one, other) else { return false };
+    let real = |it: &Path| std::fs::canonicalize(it).unwrap_or_else(|_| it.to_owned());
+    let (one, other) = (real(one), real(other));
+    if cfg!(windows) {
+        one.to_string_lossy().to_lowercase() == other.to_string_lossy().to_lowercase()
+    } else {
+        one == other
+    }
 }
