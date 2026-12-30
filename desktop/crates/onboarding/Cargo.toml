@@ -1,0 +1,22 @@
+[package]
+name = "overterm-onboarding-view"
+description = "The welcome sheet a fresh install opens with: the panels to keep and the look, each its setting as it is pressed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+overterm-e2e = { path = "../e2e" }
+overterm-onboarding = { path = "../../../core/crates/onboarding" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+[lints]
+workspace = true

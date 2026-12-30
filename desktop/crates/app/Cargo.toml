@@ -86,6 +86,7 @@ overterm-notes-view = { path = "../notes" }
 overterm-notify = { path = "../notify" }
 overterm-palette-view = { path = "../palette" }
 overterm-onboarding = { path = "../../../core/crates/onboarding" }
+overterm-onboarding-view = { path = "../onboarding" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-overgit = { path = "../overgit" }

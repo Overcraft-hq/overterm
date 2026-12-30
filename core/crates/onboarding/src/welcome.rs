@@ -22,6 +22,9 @@ pub const PANELS: [Panel; 10] = [
     Panel::Tabs,
 ];
 
+/// Kept in the app's own file once the sheet was offered: never again by itself.
+pub const SHOWN_KEY: &str = "onboarding.welcomeShown";
+
 pub const TITLE: &str = "Welcome to Overterm";
 pub const PANELS_TITLE: &str = "What do you use?";
 pub const PANELS_LINE: &str = "Pick the panels for your sidebar. Settings changes them any time.";
