@@ -214,3 +214,40 @@ fn the_rail_reads_while_shown_and_opens_a_container_at_the_right(cx: &mut TestAp
     stage.cx.run_until_parked();
     assert!(!stage.hub.read_with(&stage.cx, |it, _| it.is_shown()));
 }
+
+#[gpui::test]
+fn a_project_pressed_opens_in_the_slot(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let (window, rail) = (stage.window, stage.rail());
+    window
+        .update(&mut stage.cx, |it, window, cx| it.show_panel("docker-panel", window, cx))
+        .unwrap();
+    stage.cx.run_until_parked();
+    let slot = rail.read_with(&stage.cx, |it, _| it.page.clone());
+    stage.cx.update(|_, cx| {
+        slot.update(cx, |it, _| it.checkout = Some("/work/shop".into()));
+        rail.update(cx, |_, cx| cx.notify());
+    });
+    stage.until("the project listed", |it| {
+        let rail = it.rail();
+        let items = rail.read_with(&it.cx, |it, cx| it.items(cx));
+        items.iter().any(|it| it.id().as_deref() == Some("project:shop"))
+    });
+    let items = rail.read_with(&stage.cx, |it, cx| it.items(cx));
+    let shop = items.iter().find(|it| it.id().as_deref() == Some("project:shop")).unwrap().clone();
+    stage.cx.update(|window, cx| rail.update(cx, |it, cx| it.press(&shop, window, cx)));
+    stage.cx.run_until_parked();
+    assert_eq!(
+        slot.read_with(&stage.cx, |it, _| it.opened.clone()),
+        Some(Name::Group("project:shop".into()))
+    );
+    assert_eq!(slot.read_with(&stage.cx, |it, _| it.tab), crate::page::Tab::Logs);
+    let shown =
+        window.read_with(&stage.cx, |it, _| it.shown_aside().map(|it| it.about().id)).unwrap();
+    assert_eq!(shown, Some(SLOT.id));
+    // The press didn't fold it: its containers are still listed under it.
+    let items = rail.read_with(&stage.cx, |it, cx| it.items(cx));
+    assert!(items.iter().any(|it| it.id().as_deref() == Some("w1")));
+    // Its merged logs are followed while the slot shows them.
+    stage.until("its logs followed", |it| slot.read_with(&it.cx, |it, _| it.logs.is_following()));
+}

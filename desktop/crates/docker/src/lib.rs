@@ -47,6 +47,7 @@ mod list;
 mod logs;
 mod page;
 mod panel;
+mod project;
 mod rail;
 mod registry;
 mod rows;

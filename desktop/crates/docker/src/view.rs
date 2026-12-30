@@ -308,7 +308,7 @@ impl DockerPage {
             Name::Container(id) => {
                 let container = snapshot.containers.iter().find(|it| it.id == *id)?.clone();
                 let body = match self.tab {
-                    Tab::Overview | Tab::Vulnerabilities => {
+                    Tab::Overview | Tab::Vulnerabilities | Tab::Services => {
                         let stale = self.stale_line(&container, cx);
                         self.container_overview(&container, stale, cx)
                     }
@@ -395,9 +395,14 @@ impl DockerPage {
                     .into_any_element();
                 (container.id.clone(), body)
             }
-            Name::Group(_) => return None,
+            Name::Group(_) => {
+                let project = self.opened_project(cx)?;
+                let body = self.project_body(&project, cx);
+                (project.name.clone(), body)
+            }
         };
         let is_container = matches!(opened, Name::Container(_));
+        let project = crate::page::project_of(&opened);
         let is_image = matches!(opened, Name::Image(_));
         let tab = |id: &'static str, tab: Tab, sign: &str, cx: &mut Context<Self>| {
             let is_on = self.tab == tab;
@@ -417,6 +422,16 @@ impl DockerPage {
                 .child(tab("Files", Tab::Files, "f", cx))
                 .child(tab("Inspect", Tab::Inspect, "y", cx))
                 .child(tab("Events", Tab::Events, "", cx))
+        });
+        let tabs = tabs.or_else(|| {
+            project.filter(|(_, planned)| !planned).map(|_| {
+                div()
+                    .flex()
+                    .gap(px(4.0))
+                    .child(tab("Logs", Tab::Logs, "l", cx))
+                    .child(tab("Services", Tab::Services, "", cx))
+                    .child(tab("Events", Tab::Events, "", cx))
+            })
         });
         let tabs = tabs.or_else(|| {
             is_image.then(|| {
@@ -570,8 +585,13 @@ impl DockerPage {
     }
 
     fn events_tab(&self, container: &ContainerSummary, cx: &gpui::App) -> AnyElement {
-        let theme = self.theme;
         let events = self.hub.read(cx).events.of_container(&container.id);
+        self.events_list(events)
+    }
+
+    /// What the engine said, newest last: a container's, or a project's.
+    pub(crate) fn events_list(&self, events: Vec<Event>) -> AnyElement {
+        let theme = self.theme;
         if events.is_empty() {
             let words = "Nothing yet: what the engine says of it from now on — started, died, \
                          health changed — is kept here while Overterm runs.";

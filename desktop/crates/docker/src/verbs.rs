@@ -121,6 +121,11 @@ pub enum Does {
         id: String,
         reference: String,
     },
+    /// A compose verb for one service, in a tab in the project's folder:
+    /// `up -d --build`, `pull`, `run --rm`, `logs -f --tail 100`.
+    Service(ComposeProject, String, &'static str),
+    /// The project's Logs tab, narrowed to the service.
+    ShowLogs(String, String),
 }
 
 /// One thing that can be done to the selection.
@@ -135,17 +140,17 @@ pub struct Verb {
     pub apart: bool,
 }
 
-fn verb(title: impl Into<String>, key: Option<&'static str>, does: Does) -> Verb {
+pub(crate) fn verb(title: impl Into<String>, key: Option<&'static str>, does: Does) -> Verb {
     Verb { title: title.into(), key, refused: None, does, apart: false }
 }
 
 impl Verb {
-    fn refused(mut self, why: Option<&str>) -> Self {
+    pub(crate) fn refused(mut self, why: Option<&str>) -> Self {
         self.refused = why.map(str::to_owned);
         self
     }
 
-    fn apart(mut self) -> Self {
+    pub(crate) fn apart(mut self) -> Self {
         self.apart = true;
         self
     }
@@ -590,9 +595,14 @@ impl DockerPage {
 
     /// The menu of the chosen rows, in their order.
     pub(crate) fn verbs_menu(&self, chosen: &[Name], cx: &Context<Self>) -> Vec<Entry> {
+        self.menu_of(self.verbs(chosen, cx), cx)
+    }
+
+    /// Those verbs as a menu, each run here.
+    pub(crate) fn menu_of(&self, verbs: Vec<Verb>, cx: &Context<Self>) -> Vec<Entry> {
         let page = cx.weak_entity();
         let mut entries = Vec::new();
-        for verb in self.verbs(chosen, cx) {
+        for verb in verbs {
             if verb.apart && !entries.is_empty() {
                 entries.push(Entry::Line);
             }
@@ -713,6 +723,10 @@ impl DockerPage {
             Does::ExportList => self.export_list(cx),
             Does::AskWhy(container) => self.ask_why(*container, window, cx),
             Does::RemoveModel { id, reference } => self.ask_remove_model(id, reference, window, cx),
+            Does::Service(project, service, verb) => {
+                self.service_compose(&project, &service, verb, window, cx);
+            }
+            Does::ShowLogs(project, service) => self.show_service_logs(&project, service, cx),
         }
         cx.notify();
     }
