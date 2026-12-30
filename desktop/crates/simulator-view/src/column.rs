@@ -84,6 +84,8 @@ pub(crate) struct Column {
     frame: Option<(Arc<Image>, Size)>,
     /// What the last verb did, or why it didn't.
     pub(crate) note: Option<String>,
+    /// What Ask Agent handed the window's sheet last.
+    pub(crate) asked: Option<String>,
     kit: Kit,
     live: Option<Live>,
     view: Option<Rc<ScreenView>>,
@@ -153,6 +155,7 @@ impl Column {
             status: Status::Stopped,
             frame: None,
             note: None,
+            asked: None,
             kit: Kit::Untried,
             live: None,
             view: None,
@@ -573,6 +576,7 @@ impl Column {
                     return;
                 };
                 it.note = None;
+                it.asked = Some(text.clone());
                 cx.notify();
                 let brief = Brief {
                     subject: "the simulator's screen".to_owned(),

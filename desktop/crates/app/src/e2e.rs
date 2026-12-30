@@ -2,7 +2,8 @@
 //! no screen, a fresh isolated run for each, everything through the app's own
 //! paths. `OVERTERM_E2E=<words>` picks which (`window::tabs`, `window`, `*`);
 //! by default the areas whose window is this app's: `app`, `window`, `window_more`,
-//! `notes`, `api`, `look`, `browser` and `overgit`.
+//! `notes`, `api`, `look`, `browser` and `overgit`; on a Mac `simulator` too, against
+//! the stand-in `xcrun` its scenarios hand the app.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -234,8 +235,11 @@ impl Drive for Headless {
 #[test]
 fn scenarios_without_a_screen() {
     let all = areas::all();
-    let words = std::env::var("OVERTERM_E2E")
-        .unwrap_or_else(|_| "app,window,window_more,notes,api,look,browser,overgit".to_owned());
+    let areas = "app,window,window_more,notes,api,look,browser,overgit";
+    let words = std::env::var("OVERTERM_E2E").unwrap_or_else(|_| match cfg!(target_os = "macos") {
+        true => format!("{areas},simulator"),
+        false => areas.to_owned(),
+    });
     let picked = runner::select(&all, &words, System::here(), false).unwrap();
     let mut out = std::io::stdout();
     let report =
