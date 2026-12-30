@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use base64::Engine as _;
 use overterm_bridge::{Feature, Reply, Trial};
 use overterm_platform::App;
 use overterm_platform::Platform;
@@ -13,7 +14,7 @@ use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_simulator::simctl::Simctl;
 use overterm_simulator::tools;
-use overterm_simulator_view::{AgentWishes, NO_PICTURE, agent_feature};
+use overterm_simulator_view::{AgentWishes, agent_feature};
 use serde_json::json;
 
 const APP: App =
@@ -25,6 +26,9 @@ here=$(dirname "$0")
 printf '%s\n' "$*" >> "$here/asked"
 case "$*" in
   "simctl list devices --json") cat "$here/list"; exit 0;;
+  "simctl io "*" screenshot --type png "*)
+    for last; do :; done
+    [ -f "$here/shot.png" ] && cp "$here/shot.png" "$last"; exit 0;;
   simctl*) exit 0;;
 esac
 exit 64
@@ -62,24 +66,89 @@ impl World {
 }
 
 fn feature(simctl: Simctl, on: Arc<AtomicBool>) -> Feature {
-    agent_feature(Some(simctl), move || AgentWishes { is_on: on.load(Ordering::Relaxed) })
-        .expect("a feature where there is simctl")
+    masking(simctl, on, true)
 }
+
+fn masking(simctl: Simctl, on: Arc<AtomicBool>, masked: bool) -> Feature {
+    agent_feature(Some(simctl), move || AgentWishes {
+        is_on: on.load(Ordering::Relaxed),
+        mask_screenshots: masked,
+    })
+    .expect("a feature where there is simctl")
+}
+
+/// Three lines drawn by AppKit, a token on the first (1400×480 px).
+const PICTURE: &[u8] = include_bytes!("../../simulator-kit/tests/pictures/secrets.png");
 
 #[test]
 fn there_is_no_feature_without_simctl() {
-    assert!(agent_feature(None, || AgentWishes { is_on: true }).is_none());
+    assert!(agent_feature(None, || AgentWishes { is_on: true, mask_screenshots: true }).is_none());
+}
+
+fn image_of(answer: &serde_json::Value) -> Option<Vec<u8>> {
+    let parts = answer["result"]["content"].as_array()?;
+    let data = parts.iter().find(|it| it["type"] == "image")?["data"].as_str()?;
+    base64::engine::general_purpose::STANDARD.decode(data).ok()
 }
 
 #[test]
-fn the_devices_are_listed_and_a_screenshot_never_leaves_unmasked() {
+fn a_screenshot_leaves_masked_by_what_is_read_on_it() {
+    let (world, simctl) = World::new();
+    std::fs::write(world.folder.join("shot.png"), PICTURE).unwrap();
+    let trial =
+        Trial::new(vec![feature(simctl, Arc::new(AtomicBool::new(true)))], |_| Reply::No).unwrap();
+    let answer = trial.answer("sim_screenshot", json!({}));
+    let said = trial.call("sim_screenshot", json!({}));
+    let shot = format!("simctl io {BOOTED} screenshot --type png ");
+    assert!(world.asked().iter().any(|it| it.starts_with(&shot)), "{:?}", world.asked());
+    match said {
+        Ok(text) => {
+            assert!(
+                text.starts_with(
+                    "iPhone 17 Pro — iOS 26.2, 1400×480 px. 1 region hidden · read by OCR"
+                ),
+                "{text}"
+            );
+            let png = image_of(&answer).expect("a picture");
+            assert_ne!(png, PICTURE, "the token was boxed");
+        }
+        // Where Vision can't read (CI's virtual Macs, off the Mac), nothing leaves.
+        Err(why) => {
+            assert!(why.starts_with("No screenshot left Overterm"), "{why}");
+            assert!(image_of(&answer).is_none());
+        }
+    }
+}
+
+#[test]
+fn masking_off_the_picture_leaves_as_it_is_and_says_so() {
+    let (world, simctl) = World::new();
+    std::fs::write(world.folder.join("shot.png"), PICTURE).unwrap();
+    let feature = masking(simctl, Arc::new(AtomicBool::new(true)), false);
+    let trial = Trial::new(vec![feature], |_| Reply::No).unwrap();
+    let answer = trial.answer("sim_screenshot", json!({}));
+    assert_eq!(image_of(&answer).as_deref(), Some(PICTURE));
+    let said = trial.call("sim_screenshot", json!({}));
+    assert_eq!(said, Ok("iPhone 17 Pro — iOS 26.2, 1400×480 px. Not masked".to_owned()));
+}
+
+#[test]
+fn no_screenshot_from_simctl_is_said() {
+    let (_world, simctl) = World::new();
+    let trial =
+        Trial::new(vec![feature(simctl, Arc::new(AtomicBool::new(true)))], |_| Reply::No).unwrap();
+    let said = trial.call("sim_screenshot", json!({}));
+    assert_eq!(said, Err("simctl took no screenshot of iPhone 17 Pro — iOS 26.2.".to_owned()));
+}
+
+#[test]
+fn the_devices_are_listed() {
     let (world, simctl) = World::new();
     let trial =
         Trial::new(vec![feature(simctl, Arc::new(AtomicBool::new(true)))], |_| Reply::No).unwrap();
     let listed = trial.call("sim_devices", json!({})).unwrap();
     assert!(listed.contains(&format!("* {BOOTED}  iPhone 17 Pro — iOS 26.2  booted")), "{listed}");
     assert!(listed.contains("sim_tap and sim_type are off"), "{listed}");
-    assert_eq!(trial.call("sim_screenshot", json!({})), Err(NO_PICTURE.to_owned()));
     assert!(world.asked().iter().all(|it| !it.contains("screenshot")), "{:?}", world.asked());
 }
 
