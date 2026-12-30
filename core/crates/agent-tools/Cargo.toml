@@ -15,9 +15,11 @@ overterm-activity = { path = "../activity" }
 overterm-agents = { path = "../agents" }
 overterm-bridge = { path = "../bridge" }
 overterm-disk = { path = "../disk" }
+overterm-git = { path = "../git" }
+overterm-github = { path = "../github" }
+overterm-platform = { path = "../platform" }
 serde_json.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
-overterm-platform = { path = "../platform" }
 tempfile.workspace = true

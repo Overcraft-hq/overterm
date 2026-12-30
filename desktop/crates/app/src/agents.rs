@@ -11,6 +11,7 @@
 mod aside;
 mod clusters;
 mod computer;
+mod git;
 mod looking;
 mod returning;
 mod roots;
@@ -74,6 +75,9 @@ struct Known {
 #[derive(Clone, PartialEq)]
 struct Set {
     coordination: bool,
+    /// `agents.gitAccess`, and whether it names the files a worktree changed.
+    git: bool,
+    worktree_names: bool,
     always_allowed: Vec<String>,
     has_terraform: bool,
     has_kubernetes: bool,
@@ -99,6 +103,8 @@ impl Set {
         let allowed = settings.value("agents.alwaysAllowedTools");
         Self {
             coordination: is_on("agents.coordination"),
+            git: is_on("agents.gitAccess"),
+            worktree_names: is_on("agents.worktreeFileNames"),
             always_allowed: allowed
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
@@ -293,6 +299,7 @@ fn features(
         notes(known, launch, asks.drawer),
         computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
+        git::feature(known, launch),
     ];
     features.extend(simulator);
     features
