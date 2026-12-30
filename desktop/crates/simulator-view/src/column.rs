@@ -28,6 +28,7 @@ use overterm_window::{
 
 use crate::agents::{Gesture, Seen};
 use crate::{Reach, SIMULATOR, Wishes};
+use overterm_agents::brief::Brief;
 
 /// How often the list is read again while the column shows: a device booted
 /// or shut down elsewhere (Simulator.app, a terminal) is followed.
@@ -551,6 +552,44 @@ impl Column {
 
     /// One of the Device menu's settings on the device shown: Shut Down asked,
     /// Erase asked with the device's name typed.
+    /// The header's Ask Agent (Swift's `askAboutSimulator`): the device the
+    /// tools act on, whether it takes taps, and its masked screenshot kept as
+    /// a file, to an agent the person picks in the window's sheet.
+    pub(crate) fn ask_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(simctl) = self.reach.simctl.clone() else { return };
+        let (seen, masked) = (self.seen.clone(), (self.wishes)(cx).mask_screenshots);
+        let folder = self.front.clone();
+        self.note = Some("Taking a screenshot for the agent…".to_owned());
+        cx.notify();
+        let made = cx.background_spawn(async move { crate::agents::brief(&simctl, &seen, masked) });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = made.await;
+            let _ = this.update_in(cx, |it, window, cx| {
+                let Some(text) = made else {
+                    it.note = Some(
+                        "No simulator is booted: boot one to ask an agent about it.".to_owned(),
+                    );
+                    cx.notify();
+                    return;
+                };
+                it.note = None;
+                cx.notify();
+                let brief = Brief {
+                    subject: "the simulator's screen".to_owned(),
+                    text,
+                    is_made: true,
+                    folder,
+                    ..Brief::default()
+                };
+                let workspace = it.workspace.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = workspace.update(cx, |it, cx| it.ask_agent(brief, window, cx));
+                });
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn apply(&mut self, setting: Setting, window: &mut Window, cx: &mut Context<Self>) {
         let Some(device) = self.shown_device().cloned() else { return };
         if setting.needs_booted() && !device.is_booted {
@@ -1046,6 +1085,11 @@ impl Column {
             button("simulator.home", Icon::UP, px(14.0), "Home", &theme)
                 .on_click(cx.listener(|this, _, _, cx| this.home(cx)))
         });
+        let booted = self.devices.iter().any(|it| it.is_booted);
+        let ask = (booted && self.has_simctl()).then(|| {
+            button("simulator.askAgent", Icon::SPEECH, px(14.0), "Ask Agent", &theme)
+                .on_click(cx.listener(|this, _, window, cx| this.ask_agent(window, cx)))
+        });
         let device_menu = button("simulator.menu", Icon::MORE, px(14.0), "Device", &theme)
             .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                 let entries = this.settings_entries(cx);
@@ -1056,6 +1100,7 @@ impl Column {
         panel_header("Simulator", "The iOS simulator beside the terminal", &theme)
             .child(picker)
             .children(home)
+            .children(ask)
             .child(device_menu)
             .child(close)
     }

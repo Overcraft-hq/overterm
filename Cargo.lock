@@ -6837,6 +6837,7 @@ dependencies = [
  "base64 0.22.1",
  "futures",
  "gpui",
+ "overterm-agents",
  "overterm-bridge",
  "overterm-browser",
  "overterm-field",

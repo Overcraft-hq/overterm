@@ -195,20 +195,52 @@ fn screenshot(call: &Call, simctl: &Simctl, masked: bool) -> Result<Answer, Tool
         Err(tools::ToolError::Arguments(why)) => return Err(ToolError::arguments(why)),
         Err(tools::ToolError::Result(why)) => return Ok(Answer::error(why)),
     };
-    let Some(png) = simctl.screenshot(&device.udid, Picture::Png, &Cancel::new()) else {
-        return Ok(Answer::error(format!("simctl took no screenshot of {}.", device.label())));
-    };
-    let values = masked.then(secret_values);
-    let shot = match ocr::mask(png, values.as_deref(), overterm_simulator_kit::recognize) {
+    let shot = match picture(&device, simctl, masked) {
         Ok(shot) => shot,
-        Err(why) => {
-            return Ok(Answer::error(format!(
-                "No screenshot left Overterm: its text couldn't be read to mask it ({why})."
-            )));
-        }
+        Err(why) => return Ok(Answer::error(why)),
     };
     Ok(Answer::image(base64::engine::general_purpose::STANDARD.encode(&shot.png), "image/png")
         .and_text(said(&device.label(), &shot)))
+}
+
+/// The device's screen, masked unless `masked` is false; a picture masking
+/// can't read never leaves: why, instead.
+fn picture(device: &Device, simctl: &Simctl, masked: bool) -> Result<ocr::Masked, String> {
+    let Some(png) = simctl.screenshot(&device.udid, Picture::Png, &Cancel::new()) else {
+        return Err(format!("simctl took no screenshot of {}.", device.label()));
+    };
+    let values = masked.then(secret_values);
+    ocr::mask(png, values.as_deref(), overterm_simulator_kit::recognize).map_err(|why| {
+        format!("No screenshot left Overterm: its text couldn't be read to mask it ({why}).")
+    })
+}
+
+/// Each brief's picture its own file name.
+static BRIEFS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// What the column's Ask Agent hands an agent: the device the tools would
+/// act on, whether `seen` takes its taps, and its screenshot — masked as
+/// `sim_screenshot` masks — kept as a file in the run's own folder. None
+/// with nothing booted. It blocks: simctl and Vision run on this thread.
+pub(crate) fn brief(simctl: &Simctl, seen: &Seen, masked: bool) -> Option<String> {
+    let devices = simctl.devices(&Cancel::new());
+    let device = tools::default_device(&devices, Some(seen as &dyn Screen))?.clone();
+    let takes_input = seen.takes_input() && seen.shown().is_some_and(|it| it.udid == device.udid);
+    let shot = match picture(&device, simctl, masked) {
+        Ok(shot) => {
+            let at = BRIEFS.fetch_add(1, Ordering::Relaxed);
+            let file = simctl.scratch().join(format!("simulator-{}-{at}.png", std::process::id()));
+            match std::fs::write(&file, &shot.png) {
+                Ok(()) => tools::BriefShot::Kept {
+                    path: file.display().to_string(),
+                    masked: shot.masked.then(|| shot.caption()),
+                },
+                Err(error) => tools::BriefShot::Missing(format!("it couldn't be kept: {error}")),
+            }
+        }
+        Err(why) => tools::BriefShot::Missing(why),
+    };
+    Some(tools::brief(&device, takes_input, &shot))
 }
 
 /// What a screenshot says of itself: the device, its size, what was hidden.

@@ -393,3 +393,74 @@ fn first_line(text: &str) -> String {
     let line = crate::text::lines(text).next().unwrap_or(text);
     crate::text::shortened(line, 300)
 }
+
+/// What the column's Ask Agent says of a screenshot it took for the brief.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BriefShot {
+    /// Kept at this path; the caption where it was masked.
+    Kept { path: String, masked: Option<String> },
+    /// None was kept, and why.
+    Missing(String),
+}
+
+/// What the column's Ask Agent hands an agent (Swift's `SimulatorMCP.brief`):
+/// the device, its OS, whether taps from Overterm reach it, and its
+/// screenshot — masked as `sim_screenshot` masks — kept as a file.
+pub fn brief(device: &Device, takes_input: bool, shot: &BriefShot) -> String {
+    let input = if takes_input {
+        "live — taps and keys from Overterm reach it (sim_tap, sim_type)"
+    } else {
+        "a picture here — sim_open_url and sim_launch still work"
+    };
+    let mut lines = vec![
+        format!("Simulator: {}", device.name),
+        format!("OS: {}", device.runtime),
+        format!("UDID: {}", device.udid),
+        format!("Input: {input}"),
+    ];
+    match shot {
+        BriefShot::Kept { path, masked } => {
+            if let Some(caption) = masked {
+                lines.push(format!("Screenshot masking: {caption}."));
+            }
+            lines.push(format!("Screenshot: {path}"));
+        }
+        BriefShot::Missing(why) => lines.push(format!("No screenshot: {why}")),
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device() -> Device {
+        Device {
+            udid: "11111111-2222-3333-4444-555555555555".into(),
+            name: "iPhone 17 Pro".into(),
+            runtime: "iOS 26.2".into(),
+            is_booted: true,
+        }
+    }
+
+    #[test]
+    fn the_brief_says_the_device_its_input_and_where_its_picture_is() {
+        let kept = BriefShot::Kept {
+            path: "/tmp/simulator-1.png".into(),
+            masked: Some("1 region hidden · read by OCR, may miss some".into()),
+        };
+        assert_eq!(
+            brief(&device(), true, &kept),
+            "Simulator: iPhone 17 Pro\nOS: iOS 26.2\nUDID: 11111111-2222-3333-4444-555555555555\n\
+             Input: live — taps and keys from Overterm reach it (sim_tap, sim_type)\n\
+             Screenshot masking: 1 region hidden · read by OCR, may miss some.\n\
+             Screenshot: /tmp/simulator-1.png"
+        );
+        let missing = BriefShot::Missing("simctl took no screenshot.".into());
+        let said = brief(&device(), false, &missing);
+        assert!(said.contains("Input: a picture here — sim_open_url and sim_launch still work"));
+        assert!(said.ends_with("No screenshot: simctl took no screenshot."), "{said}");
+        let plain = BriefShot::Kept { path: "/p.png".into(), masked: None };
+        assert!(!brief(&device(), false, &plain).contains("masking"));
+    }
+}
