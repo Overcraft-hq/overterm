@@ -121,6 +121,14 @@ pub enum TaskEvent {
     Said(Entity<Field>, FieldEvent),
 }
 
+/// What the sheet is filled with, where it is asked for something: a pull request's branch.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fill {
+    pub branch: String,
+    pub base: Option<String>,
+    pub text: String,
+}
+
 pub struct NewTask {
     offer: Offer,
     theme: ChromeTheme,
@@ -241,6 +249,19 @@ impl NewTask {
         this.apply(&theme, cx);
         this.look_at_base(Duration::ZERO, cx);
         this
+    }
+
+    /// Filled for a pull request: its branch, where that begins when it isn't one of the
+    /// repository's yet, and what the agent is told.
+    pub fn fill(&mut self, fill: &Fill, cx: &mut Context<Self>) {
+        self.branch.update(cx, |it, cx| it.set_text(&fill.branch, cx));
+        if let Some(base) = &fill.base {
+            self.base.update(cx, |it, cx| it.set_text(base, cx));
+            self.look_at_base(Duration::ZERO, cx);
+        }
+        self.text.update(cx, |it, cx| it.set_text(&fill.text, cx));
+        self.look_for_brief(cx);
+        cx.notify();
     }
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {

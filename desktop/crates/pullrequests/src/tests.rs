@@ -320,3 +320,40 @@ fn the_branchs_note_stands_over_its_pull_request(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert!(stage.cx.debug_bounds("open the branch's note").is_none());
 }
+
+#[gpui::test]
+fn new_task_is_asked_with_the_pull_requests_branch(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let told = asked.clone();
+    stage.pane.update(stage.cx, |it, _| {
+        it.set_opens_task(std::rc::Rc::new(move |asked, _, _| told.borrow_mut().push(asked)));
+    });
+    stage.pane.update(stage.cx, |it, cx| it.set_shown(true, cx));
+    stage.until("the pull request", |it| it.phase == Phase::Loaded);
+    assert!(stage.read(|it| it.offers_task()));
+    assert!(stage.cx.debug_bounds("New Task").is_some());
+    stage.pane.update_in(stage.cx, |it, window, cx| it.new_task(window, cx));
+    stage.until("asked", |_| !asked.borrow().is_empty());
+    let asked = asked.borrow()[0].clone();
+    assert_eq!(asked.branch, "fix");
+    assert_eq!(asked.base, None, "the repository has it: checked out as it is");
+    assert_eq!(asked.text, "Pull request #7: Faster prices\nhttps://github.com/acme/shop/pull/7");
+}
+
+#[gpui::test]
+fn a_branch_only_on_origin_is_fetched_and_begun_from_there(cx: &mut TestAppContext) {
+    let stage = open(cx);
+    let home = &stage.home;
+    home.git(&["init", "--quiet", "--bare", "../remote.git"]);
+    let remote = home.path("remote.git");
+    home.git(&["remote", "add", "origin", remote.to_str().unwrap()]);
+    home.git(&["push", "--quiet", "origin", "fix:elsewhere"]);
+    let loader = Loader::new(&home.processes, &home.platform.environment());
+    let shop = home.path("shop");
+    let base = futures::executor::block_on(loader.task_base(&shop, "elsewhere"));
+    assert_eq!(base, Ok(Some("origin/elsewhere".to_owned())));
+    home.git(&["rev-parse", "--verify", "--quiet", "refs/remotes/origin/elsewhere"]);
+    let missing = futures::executor::block_on(loader.task_base(&shop, "nowhere"));
+    assert!(missing.unwrap_err().starts_with("nowhere couldn’t be fetched"));
+}

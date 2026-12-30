@@ -38,7 +38,9 @@ use overterm_tasks::presets::{Preset, Presets};
 use overterm_tasks::setup::{Setup, Setups};
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
-use overterm_tasks_view::{Contexts, NewTask, Offer, Request, TaskEvent, changed, show_comparison};
+use overterm_tasks_view::{
+    Contexts, Fill, NewTask, Offer, Request, TaskEvent, changed, show_comparison,
+};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
 use overterm_window::{Answered, Corner, Front, Question, Row, RowKind, Workspace, windows};
@@ -178,6 +180,18 @@ pub fn ask(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
+    ask_filled(editing, workspace, preset, None, window, cx);
+}
+
+/// The same, its fields filled: a pull request's branch.
+pub fn ask_filled(
+    editing: &Editing,
+    workspace: &Workspace,
+    preset: Option<String>,
+    fill: Option<Fill>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
     let folder = workspace.directory().map(Path::to_owned);
     let folder =
         folder.unwrap_or_else(|| editing.launch.platform.folders().path(Folder::Home).to_owned());
@@ -232,7 +246,7 @@ pub fn ask(
                 if let Some(note) = note {
                     say(workspace, note, window, cx);
                 }
-                show(workspace, &editing, offer, preset, window, cx);
+                show(workspace, &editing, offer, preset, fill, window, cx);
             }
         });
     })
@@ -244,6 +258,7 @@ fn show(
     editing: &Editing,
     offer: Offer,
     preset: Option<String>,
+    fill: Option<Fill>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -258,6 +273,9 @@ fn show(
     sheet.update(cx, |it, cx| it.set_briefs(briefs, cx));
     if preset.is_some() {
         sheet.update(cx, |it, cx| it.pick(preset.as_deref(), cx));
+    }
+    if let Some(fill) = &fill {
+        sheet.update(cx, |it, cx| it.fill(fill, cx));
     }
     for agent in Agent::ALL {
         let Some(missing) = editing.agents.update(cx, |it, cx| it.is_missing(agent, cx)) else {
