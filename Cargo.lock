@@ -5248,6 +5248,7 @@ dependencies = [
  "overterm-pullrequests",
  "overterm-review",
  "overterm-runnables",
+ "overterm-saved-layouts",
  "overterm-search",
  "overterm-search-view",
  "overterm-settings",
