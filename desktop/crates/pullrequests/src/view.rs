@@ -267,13 +267,16 @@ impl PullRequestPane {
                 .on_click(cx.listener(|this, _, window, cx| this.review(window, cx))),
         );
         if self.offers_task() {
+            let said = match detail.cross_repository {
+                true => {
+                    "A fork's: a worktree at its head on a branch of its own, and an agent in it — New Task's sheet, filled"
+                }
+                false => "A worktree on its branch, and an agent in it — New Task's sheet, filled",
+            };
             verbs = verbs.child(
                 push("New Task…", false, &theme)
                     .debug_selector(|| "New Task".into())
-                    .tooltip(tip(
-                        "A worktree on its branch, and an agent in it — New Task's sheet, filled",
-                        &theme,
-                    ))
+                    .tooltip(tip(said, &theme))
                     .on_click(cx.listener(|this, _, window, cx| this.new_task(window, cx))),
             );
         }

@@ -386,3 +386,53 @@ fn show_log_picks_the_pull_request_and_opens_its_failed_logs(cx: &mut TestAppCon
     stage.pane.update(stage.cx, |it, cx| it.open_log(&lint, cx));
     assert!(stage.read(|it| it.logs.contains_key("Lint")));
 }
+
+/// A fork's pull request: New Task begins at its head, fetched by the repository's own
+/// `pull/7/head`, on a branch of its own — never one named as the fork's.
+#[gpui::test]
+fn a_forks_pull_request_begins_at_its_head_on_a_branch_of_its_own(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let home = &stage.home;
+    home.write(
+        "answers/detail.json",
+        &DETAIL.replace(r#""isCrossRepository":false"#, r#""isCrossRepository":true"#),
+    );
+    home.git(&["init", "--quiet", "--bare", "../remote.git"]);
+    let remote = home.path("remote.git");
+    home.git(&["remote", "add", "origin", remote.to_str().unwrap()]);
+    home.git(&["commit", "--quiet", "--allow-empty", "--message=the fork's"]);
+    home.git(&["push", "--quiet", "origin", "fix:refs/pull/7/head"]);
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(home.path("shop"))
+        .output()
+        .unwrap();
+    let head = String::from_utf8(head.stdout).unwrap().trim().to_owned();
+    // The checkout moves on: the fork's head is what is begun at, not where it stands.
+    home.git(&["commit", "--quiet", "--allow-empty", "--message=later"]);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let told = asked.clone();
+    stage.pane.update(stage.cx, |it, _| {
+        it.set_opens_task(std::rc::Rc::new(move |asked, _, _| told.borrow_mut().push(asked)));
+    });
+    stage.pane.update(stage.cx, |it, cx| it.set_shown(true, cx));
+    stage.until("the pull request", |it| it.phase == Phase::Loaded);
+    assert!(stage.read(|it| it.detail.as_ref().unwrap().cross_repository));
+    assert!(stage.read(|it| it.offers_task()));
+    stage.pane.update_in(stage.cx, |it, window, cx| it.new_task(window, cx));
+    stage.until("asked", |_| !asked.borrow().is_empty());
+    let asked = asked.borrow()[0].clone();
+    assert_eq!(asked.branch, "pr-7");
+    assert_eq!(asked.base.as_deref(), Some(head.as_str()));
+    assert!(
+        asked
+            .text
+            .starts_with("Pull request #7: Faster prices\nhttps://github.com/acme/shop/pull/7\n")
+    );
+    assert!(asked.text.contains("It comes from a fork (fix): this branch, pr-7"), "{}", asked.text);
+    // A pull request GitHub has no head of says so.
+    let loader = Loader::new(&stage.home.processes, &stage.home.platform.environment());
+    let shop = stage.home.path("shop");
+    let missing = futures::executor::block_on(loader.fork_base(&shop, 8));
+    assert!(missing.unwrap_err().starts_with("#8’s head couldn’t be fetched"));
+}

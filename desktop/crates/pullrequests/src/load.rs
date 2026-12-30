@@ -132,6 +132,24 @@ impl Loader {
         Ok(Some(format!("origin/{branch}")))
     }
 
+    /// Where New Task begins a fork's pull request: its head, fetched from origin's own ref of
+    /// it (`pull/<number>/head`, which GitHub keeps for every pull request), as a commit.
+    pub async fn fork_base(&self, root: &Path, number: i64) -> Result<String, String> {
+        let git = self.git.as_ref().ok_or("There is no git on this app’s PATH.")?;
+        let head = format!("pull/{number}/head");
+        let arguments = ["fetch", "--quiet", "origin", "--", &head];
+        let ended = self.runner.run(git.read(root, &arguments).timeout(None)).await;
+        git_answer(&arguments, ended).map_err(|it| match it {
+            overterm_git::program::GitError::Failed { stderr, .. } if !stderr.trim().is_empty() => {
+                let first = stderr.lines().map(str::trim).find(|it| !it.is_empty());
+                format!("#{number}’s head couldn’t be fetched: {}", first.unwrap_or_default())
+            }
+            other => format!("#{number}’s head couldn’t be fetched: {other}"),
+        })?;
+        let fetched = self.git(root, &["rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}"]);
+        fetched.await.ok_or_else(|| format!("#{number}’s head couldn’t be fetched."))
+    }
+
     /// The base, the commits, whether the branch is pushed, the repository's name.
     pub async fn facts(&self, root: &Path) -> Facts {
         let head =
