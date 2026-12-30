@@ -162,6 +162,21 @@ fn a_panel_and_a_view_close_each_other(cx: &mut TestAppContext) {
     assert_eq!(shown(&mut stage), [Some("one"), None, Some("inbox")]);
 }
 
+/// A view the sidebar's panel opened for one of its rows keeps the panel beside it, however
+/// tight: its row says what the view shows. Another panel's ask closes it as ever.
+#[gpui::test]
+fn a_panel_stays_beside_the_view_it_opened(cx: &mut TestAppContext) {
+    let mut stage = stage(cx);
+    wide(900.0, &mut stage);
+    assert_eq!(shown(&mut stage), [Some("one"), None, None]);
+    stage.update(|it, window, cx| it.show_aside_from("two", "inbox", window, cx));
+    assert_eq!(shown(&mut stage), [None, None, Some("inbox")]);
+    stage.update(|it, window, cx| it.press_icon("one", window, cx));
+    assert_eq!(shown(&mut stage), [Some("one"), None, None]);
+    stage.update(|it, window, cx| it.show_aside_from("one", "inbox", window, cx));
+    assert_eq!(shown(&mut stage), [Some("one"), None, Some("inbox")]);
+}
+
 /// A page and a view: where there is no room for both, the one that came last stays.
 #[gpui::test]
 fn a_page_is_never_covered(cx: &mut TestAppContext) {

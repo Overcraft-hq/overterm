@@ -45,6 +45,20 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.change_aside_beside(change, None, window, cx);
+    }
+
+    /// As [`change_aside`](Self::change_aside), but the sidebar's panel `keeps`, where it
+    /// is the one on screen, stays beside what comes, however tight.
+    fn change_aside_beside(
+        &mut self,
+        change: impl FnOnce(&mut Aside, &[&str]),
+        keeps: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let keeps =
+            keeps.is_some_and(|id| self.shown_panel().is_some_and(|it| it.about().id == id));
         let had = self.has_keyboard(self.shown_aside(), window, cx);
         let before = self.aside.clone();
         let views = self.at_right();
@@ -58,7 +72,7 @@ impl Workspace {
         if came && self.page.is_some() && self.is_tight(window, cx) {
             self.set_page(None, window, cx);
         }
-        if came && self.is_tight(window, cx) {
+        if came && !keeps && self.is_tight(window, cx) {
             self.put_panel_away(window, cx);
         }
         self.tell_panels(window, cx);
@@ -73,6 +87,21 @@ impl Workspace {
     pub fn show_aside(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.at_right().contains(&id) {
             self.change_aside(|aside, _| aside.show(id), window, cx);
+        }
+    }
+
+    /// Brings a view the sidebar's panel `from` opened for one of its rows: the panel stays
+    /// beside it, since its row says what the view shows, and where there is no room for
+    /// both and the terminal, the terminal is the narrower — as by the window's edge.
+    pub fn show_aside_from(
+        &mut self,
+        from: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.at_right().contains(&id) {
+            self.change_aside_beside(|aside, _| aside.show(id), Some(from), window, cx);
         }
     }
 

@@ -413,7 +413,8 @@ impl Rail {
                 self.page.update(cx, |it, cx| it.pick(name, cx));
                 let workspace = self.workspace.clone();
                 window.defer(cx, move |window, cx| {
-                    let _ = workspace.update(cx, |it, cx| it.show_aside(SLOT.id, window, cx));
+                    let _ = workspace
+                        .update(cx, |it, cx| it.show_aside_from(RAIL.id, SLOT.id, window, cx));
                 });
             }
             Item::TestRuns { .. } => self.open_page(window, cx),
@@ -789,7 +790,8 @@ impl Rail {
                     this.page.update(cx, |it, cx| it.pick(name, cx));
                     let workspace = this.workspace.clone();
                     window.defer(cx, move |window, cx| {
-                        let _ = workspace.update(cx, |it, cx| it.show_aside(SLOT.id, window, cx));
+                        let _ = workspace
+                            .update(cx, |it, cx| it.show_aside_from(RAIL.id, SLOT.id, window, cx));
                     });
                 }),
             ));

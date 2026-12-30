@@ -2687,13 +2687,18 @@ Nothing in `overterm-window` changes for it. Besides that there are:
 - `Workspace::show_aside`: a feature brings its view, and the keyboard stays
   where it is. The view's key brings the keyboard too, and closes the view when
   it has that already.
+- `Workspace::show_aside_from`: a view the sidebar's panel opened for one of its
+  rows (the rail's Docker panel's container in its slot): the panel stays beside
+  it, since its row says what the view shows.
 - `Workspace::close_aside`: for the view's own ×.
 
 **It lies over nothing.** In a narrower window the view gets narrower first, down
 to 340 points, so that a terminal beside it keeps 80 columns in its own letters;
 after that the terminal gets narrower, down to 440 points, as a page does. Where
 there is no room for both, what was opened last closes the other: a view closes
-the page, and beside a terminal the sidebar's panel, whose rail stays; a page or
+the page, and beside a terminal the sidebar's panel, whose rail stays — but not
+the panel that opened it (`show_aside_from`), beside which the terminal gets
+narrower, as by the window's edge; a page or
 a panel closes the view. Dragging the window's edge closes nothing: what is there
 shares what is left. Each view is as
 wide as the person dragged it, a double click on its edge undoes that, and both
