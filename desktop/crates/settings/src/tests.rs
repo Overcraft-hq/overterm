@@ -16,6 +16,7 @@ use overterm_settings::value::Value;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Panel, Runs, ShowPanel, Takes, Workspace};
 
+use crate::picker::Target;
 use crate::{File, Hands, SETTINGS, Settings, SettingsPage};
 
 /// The settings, in memory: what was set, and every change heard.
@@ -642,6 +643,17 @@ fn themes_of_ones_own_are_imported_made_edited_and_deleted(cx: &mut TestAppConte
     });
     stage.on_page(|it, window, cx| it.edit_theme(ghosttys.clone(), true, window, cx));
     stage.on_page(|it, window, cx| it.type_colour("background", window, cx));
+    let target = stage.read(|it, _| it.picking.as_ref().map(|it| it.target.clone()));
+    assert_eq!(target, Some(Target::Well("background".into())), "a well's picker beside its line");
+    stage.draw();
+    stage.on_page(|it, _, cx| it.pick_swatch("palette 1", cx)).unwrap();
+    let (background, red, typed) = stage.read(|it, cx| {
+        let edit = it.yours.editing.as_ref().unwrap();
+        let typed = edit.typing.as_ref().map(|it| it.1.read(cx).text().to_owned());
+        (edit.colours.get("background").copied(), edit.colours.get("palette 1").copied(), typed)
+    });
+    assert_eq!(background, red, "one of the theme's sixteen, picked");
+    assert_eq!(typed, red.map(|it| it.hex()), "the line follows the picker");
     stage.on_page(|it, window, cx| it.take_colour("not a colour", window, cx));
     assert!(stage.read(|it, _| it.yours.editing.as_ref().unwrap().error.is_some()));
     stage.on_page(|it, window, cx| it.take_colour("#123456", window, cx));
@@ -716,4 +728,22 @@ fn reset_section_asks_and_leaves_the_security_settings(cx: &mut TestAppContext) 
     assert!(set.contains_key(held), "a security setting is left");
     stage.on_page(|it, _, cx| it.go(Section::Shortcuts, cx));
     assert!(!stage.read(|it, _| it.offers_section_reset()), "Keyboard Shortcuts has its own");
+}
+
+#[gpui::test]
+fn a_colour_is_picked_beside_its_line(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    let key = "appearance.cursorColor";
+    stage.on_page(|it, _, cx| it.go(Section::Appearance, cx));
+    stage.on_page(|it, _, cx| it.open_picker(Target::Setting(key), None, cx));
+    stage.draw();
+    assert!(stage.said().is_empty(), "opening it writes nothing");
+    stage.on_page(|it, _, cx| it.pick_swatch("Blue", cx)).unwrap();
+    assert_eq!(stage.said(), [(key, Some(Value::String("#007aff".into())))]);
+    let hsv = stage.read(|it, _| it.picking.as_ref().map(|it| it.hsv.colour().hex()));
+    assert_eq!(hsv.as_deref(), Some("#007aff"), "the square and the strip at it");
+    assert!(stage.on_page(|it, _, cx| it.pick_swatch("Mauve", cx)).is_err());
+    stage.on_page(|it, _, cx| it.open_picker(Target::Setting(key), None, cx));
+    assert!(stage.read(|it, _| it.picking.is_none()), "its well again puts it away");
 }

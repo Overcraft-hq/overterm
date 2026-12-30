@@ -3219,6 +3219,13 @@ and a follow of changes kept only while the page is on screen.
   value out of range is refused in the schema's words, empty is the default —,
   Esc leaves it), the theme picked in the gallery, and anything larger said and
   opened in `settings.json`. Reset beside what the person set.
+- **A colour is picked beside its typed line** (Swift's `ColorPicker`): its well
+  opens a picker under the row — a square of saturation and brightness over a
+  strip of hues, both dragged, a row of swatches, Done — drawn by the page on
+  every system alike (`picker.rs`), the system's own panel being another window
+  on each. A setting takes the colour when the drag ends or a swatch is pressed,
+  one write; the theme editor's picker opens beside a well's line, its swatches
+  the theme's sixteen, and the well, the line and the preview follow the drag.
 - **Reset Section…** beside UI | JSON over a section drawn as rows (not Keyboard
   Shortcuts, which has Reset All, nor Themes or About), greyed while nothing
   there is set: asked over the window (`Workspace::confirm`) with every setting
@@ -3238,7 +3245,7 @@ and a follow of changes kept only while the page is on screen.
   Ghostty theme file under a free name and uses the last (`overterm_themes::yours`);
   a card's ⋯ offers Duplicate and Edit… for any theme, Edit… and Delete… for one of
   theirs. The editor, in the gallery's place: the name of a copy, the four wells
-  and the sixteen, each a colour typed as `#rrggbb`, the preview following; Save
+  and the sixteen, each a colour typed as `#rrggbb` or picked, the preview following; Save
   writes only the colours' lines into the file as it stands (a copy of Ghostty's
   starts from all its file says) and uses it. Delete… asks, then the file goes to
   the Trash (`Hands::trash`; an isolated run's own).
@@ -3264,8 +3271,7 @@ and a follow of changes kept only while the page is on screen.
   first; the page put away keeps the draft. "Edit in settings.json" opens it at
   the setting.
 - Not yet: the held settings' history list, the agents' table, Accessibility's
-  follow-macOS rows, the font list's search, a theme dropped on the gallery, and a
-  colour picker beside the typed colour.
+  follow-macOS rows, the font list's search, and a theme dropped on the gallery.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing

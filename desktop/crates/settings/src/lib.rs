@@ -4,8 +4,8 @@
 //! file and what is held back are the app's, reached through [`Hands`].
 //!
 //! - **Every setting by its section**, under its group, with what it does;
-//!   a toggle, a choice, a number or a text is set in place, anything larger
-//!   is said and opened in `settings.json`. A setting the person set has
+//!   a toggle, a choice, a number, a text or a colour (typed, or picked) is set
+//!   in place, anything larger is said and opened in `settings.json`. A setting the person set has
 //!   Reset beside it, which takes it back to its default.
 //! - **The search** is the Swift app's (`SearchIndex`): the sections that
 //!   have something are listed with how many, every match shown under its
@@ -29,6 +29,7 @@ mod described;
 mod gallery;
 mod json;
 mod page;
+mod picker;
 mod rows;
 mod section_reset;
 mod shortcuts;

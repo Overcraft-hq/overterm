@@ -8,7 +8,7 @@ Written so far (in the app's default list, headless and in CI's real window): `l
 — the page shown and searched, a setting turned into settings.json, a key recorded on
 Keyboard Shortcuts and written to keybindings.json, a taken key asked about (Keep Both),
 Reset All, the JSON view showing each section's file, Reset Section… asked and written, a
-setting's `overterm://` link; `look::themes` — the gallery's popular ten, a pick written,
+colour picked from its row's picker, a setting's `overterm://` link; `look::themes` — the gallery's popular ten, a pick written,
 Back; `look::palette` — actions and tabs listed with keys, a setting found and turned in
 place without Settings, "font size" found, Esc and the key putting it away, a history row
 found and forgotten. The rest of the kept checks wait for what

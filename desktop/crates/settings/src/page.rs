@@ -11,13 +11,15 @@ use gpui::{
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_settings::keybindings::{COMMANDS, Command};
-use overterm_settings::schema::{Choice, Section, Spec, spec};
+use overterm_settings::schema::{Choice, Kind, Section, Spec, spec};
 use overterm_settings::search::{SearchIndex, SearchResults, SpecGroup};
 use overterm_settings::value::Value;
+use overterm_themes::ThemeColor;
 use overterm_window::{ChromeTheme, Workspace};
 
 use crate::gallery::Gallery;
 use crate::json::{After, Draft, Mode};
+use crate::picker::Target;
 use crate::rows::{self, Control};
 use crate::shortcuts::{Clash, Recording};
 use crate::theme_editor::Yours;
@@ -59,6 +61,8 @@ pub struct SettingsPage {
     pub(crate) file_changed: bool,
     /// The person's own themes: the editor, a card's verbs, Delete's question.
     pub(crate) yours: Yours,
+    /// The colour picker that is open, and where its colour goes.
+    pub(crate) picking: Option<crate::picker::Picking>,
 }
 
 impl Focusable for SettingsPage {
@@ -120,6 +124,7 @@ impl SettingsPage {
             wants_key: None,
             file_changed: false,
             yours: Yours::default(),
+            picking: None,
         };
         this.apply(&theme, cx);
         this
@@ -156,7 +161,7 @@ impl SettingsPage {
             }
         } else {
             (self.following, self.editing, self.open_choice) = (None, None, None);
-            (self.recording, self.clash) = (None, None);
+            (self.recording, self.clash, self.picking) = (None, None, None);
         }
         cx.notify();
     }
@@ -184,7 +189,7 @@ impl SettingsPage {
             return;
         }
         (self.section, self.open_choice, self.editing, self.problem) = (section, None, None, None);
-        (self.recording, self.clash) = (None, None);
+        (self.recording, self.clash, self.picking) = (None, None, None);
         self.body.scroll_to_item(0);
         if section == Section::Themes && self.is_shown {
             self.read_themes(cx);
@@ -596,13 +601,16 @@ impl SettingsPage {
                     .into_any_element(),
                 _ => {
                     let said = rows::said(spec, value.as_ref());
-                    self.button(named("edit", key), said)
-                        .max_w(px(260.0))
-                        .truncate()
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.begin_edit(key, window, cx);
-                        }))
-                        .into_any_element()
+                    let typed =
+                        self.button(named("edit", key), said).max_w(px(260.0)).truncate().on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                this.begin_edit(key, window, cx);
+                            }),
+                        );
+                    match spec.kind {
+                        Kind::Color => self.colour_control(key, value.as_ref(), typed, cx),
+                        _ => typed.into_any_element(),
+                    }
                 }
             },
             Control::Theme => {
@@ -632,6 +640,40 @@ impl SettingsPage {
                     .into_any_element()
             }
         }
+    }
+
+    /// A colour's row: a well that opens the picker, beside the typed line.
+    fn colour_control(
+        &self,
+        key: &'static str,
+        value: Option<&Value>,
+        typed: Stateful<Div>,
+        cx: &Context<Self>,
+    ) -> gpui::AnyElement {
+        let theme = self.theme;
+        let colour = value.and_then(Value::as_str).and_then(ThemeColor::parse);
+        let title = spec_title(key).unwrap_or(key);
+        let well = div()
+            .id(named("colour", key))
+            .role(Role::ColorWell)
+            .aria_label(SharedString::from(format!("{title}: pick a colour")))
+            .flex_none()
+            .size(px(22.0))
+            .rounded(px(5.0))
+            .border_1()
+            .border_color(theme.border)
+            .when_some(colour, |it, colour| it.bg(crate::gallery::rgb(colour)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.open_picker(Target::Setting(key), colour, cx);
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap(px(6.0))
+            .child(div().flex().items_center().gap(px(6.0)).child(well).child(typed))
+            .children(self.picker(&Target::Setting(key), cx))
+            .into_any_element()
     }
 
     fn choices(

@@ -4,7 +4,8 @@
 //! the page shown, searched, a setting turned from it into settings.json, a key
 //! recorded on Keyboard Shortcuts and written to keybindings.json, a taken key
 //! asked about, Reset All, the JSON view showing each section's file, Reset
-//! Section… asked and written, and a setting's `overterm://` link.
+//! Section… asked and written, a colour picked beside its typed line, and a
+//! setting's `overterm://` link.
 
 use std::time::Duration;
 
@@ -198,6 +199,30 @@ fn steps(run: &mut Run<'_>) {
     let view = run.view();
     let greyed = view.find("settings.resetSection").is_some_and(|it| it.is("disabled"));
     run.check("then Reset Section… is greyed", greyed, || view.to_string());
+
+    // A colour picked beside its line.
+    let _ = run.drive().press("settings.section.appearance");
+    run.drive().settle(Duration::from_millis(100));
+    let pressed = run.drive().press("settings.colour.appearance.cursorColor");
+    run.check("a colour's well is pressed", pressed.is_ok(), || format!("{pressed:?}"));
+    let view = run.view();
+    let picker = text(&view, "settings.picker");
+    run.check("its picker opens beside it", picker.starts_with("appearance.cursorColor"), || view.to_string());
+    let pressed = run.drive().press("settings.picker.swatch.Blue");
+    run.check("a swatch is pressed", pressed.is_ok(), || format!("{pressed:?}"));
+    let picked = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let folder = drive.platform().folders().path(Folder::Settings).to_owned();
+        let text = std::fs::read_to_string(folder.join("settings.json")).unwrap_or_default();
+        text.contains(r##""appearance.cursorColor": "#007aff""##)
+    });
+    let settings = file(run, "settings.json");
+    run.check("settings.json holds the colour picked", picked, || settings.clone());
+    let view = run.view();
+    let row = text(&view, "setting.appearance.cursorColor");
+    run.check("the row says it", row.ends_with("#007aff"), || view.to_string());
+    let _ = run.drive().press("settings.picker.done");
+    let view = run.view();
+    run.check("Done puts the picker away", view.find("settings.picker").is_none(), || view.to_string());
 
     // A setting's link opens Settings there.
     let opened = run.drive().open_link("overterm://settings/appearance.paneHeaders");
