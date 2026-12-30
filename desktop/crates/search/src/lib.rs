@@ -11,11 +11,14 @@
 //!   panes' text once, on the first such query.
 //! - **↩ opens** a file or a line in the editor, a pane in its tab with its find bar; ⌥↩ types a
 //!   file's path into the terminal and ⌘↩ opens it in the app files are opened with.
+//! - **⇧↩ opens the results in a tab** ([`Results`]): the file contents' search kept open
+//!   at the right of the window, read while it shows.
 //! - **The notes are the app's to look in** ([`InNotes`]): their names at once, what they say
 //!   after typing settles. Without a vault there is no such scope.
 
 mod notes;
 mod read;
+mod results;
 mod view;
 
 // The tab's folder is said by an OSC 7 URL of a Unix path.
@@ -32,6 +35,7 @@ use overterm_window::Workspace;
 pub use notes::{InNotes, Lines, Names};
 pub use overterm_search::spotlight::Scope;
 pub use read::{Listing, Reader, count_in};
+pub use results::{OPEN_RESULTS, RESULTS, Results, ResultsView};
 pub use view::Spotlight;
 
 /// The most lines of a pane that are searched: its newest.

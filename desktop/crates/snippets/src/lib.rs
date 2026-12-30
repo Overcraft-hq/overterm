@@ -63,6 +63,12 @@ impl Kept {
         cx.notify();
     }
 
+    /// `id` put where `target` stands: the panel's drag, the saved order the list's.
+    pub fn move_onto(&mut self, id: &str, target: &str, cx: &mut Context<Self>) {
+        self.store.move_onto(id, target);
+        cx.notify();
+    }
+
     fn upsert(&mut self, snippet: Snippet, cx: &mut Context<Self>) -> bool {
         let saved = self.store.upsert(snippet);
         cx.notify();
@@ -203,6 +209,35 @@ pub fn run(workspace: &WeakEntity<Workspace>, command: &str, window: &mut Window
     workspace_now.update(cx, |it, cx| {
         form::show(it, format!("Run “{command}”"), "Run", lines, done, window, cx);
     });
+}
+
+/// What [`fill_then`] does with the line once it is filled.
+pub type Filled = Rc<dyn Fn(String, &mut Window, &mut App)>;
+
+/// Run… on a file: `command`'s placeholders that `values` doesn't fill asked first, then
+/// `done` with the line filled — typed by whoever asked, never run.
+pub fn fill_then(
+    workspace: &mut Workspace,
+    command: &str,
+    values: std::collections::BTreeMap<String, String>,
+    done: Filled,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    use overterm_snippets::on_file;
+    let names = on_file::unfilled(command, &values);
+    if names.is_empty() {
+        let line = on_file::fill(command, &values);
+        return window.defer(cx, move |window, cx| done(line, window, cx));
+    }
+    let lines = names.iter().map(|it| (it.clone(), String::new())).collect();
+    let command = command.to_owned();
+    let asked: form::Done = Rc::new(move |typed, window, cx| {
+        let mut values = values.clone();
+        values.extend(names.iter().cloned().zip(typed));
+        done(on_file::fill(&command, &values), window, cx);
+    });
+    form::show(workspace, "Run… on the file", "Type It", lines, asked, window, cx);
 }
 
 /// Typed as a paste, then Return: the person asked for it to run.

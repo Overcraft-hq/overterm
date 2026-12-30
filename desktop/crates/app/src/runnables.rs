@@ -4,13 +4,21 @@
 //!
 //! At the prompt that is in front, where it is certain that there is one with nothing
 //! typed and nothing else to hear the line; in a new terminal wherever it isn't.
+//!
+//! Then the snippets about a file — the checkout's own (`.overterm/snippets.json`) and the
+//! person's — whose `{{file}}`, `{{line}}` and `{{selection}}` are filled from where Run…
+//! was asked: the file relative to its checkout, the editor's caret and selection. Any
+//! other placeholder is asked first; the line is typed at the checkout's prompt.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui::{Context, Window};
 use overterm_field::here;
 use overterm_platform::{Folder, checkout_of};
 use overterm_runnables::Found;
+use overterm_snippets::{Snippet, on_file};
 use overterm_window::{Corner, Entry, MenuItem, Workspace};
 
 use crate::editing::Editing;
@@ -20,25 +28,120 @@ pub fn offer(editing: &Editing, file: &Path, window: &mut Window, cx: &mut Conte
     let home = editing.launch.platform.folders().path(Folder::Home).to_owned();
     // Where it was asked for: the answer is a moment away.
     let (file, at) = (file.to_owned(), window.mouse_position());
+    let kept = overterm_snippets::file(editing.launch.platform.folders());
     let looks = cx.background_executor().spawn(async move {
+        // As the file says now, read and nothing written: another program may have written it.
+        let bytes = std::fs::read(&kept).unwrap_or_default();
+        let mine: Vec<Snippet> = overterm_snippets::decode(&bytes)
+            .map(overterm_snippets::without_planted)
+            .unwrap_or_default();
         let top = checkout_of(file.parent()?, Some(&home));
-        Some(overterm_runnables::of(&file, &top))
+        let theirs = match overterm_snippets::repo::read(&top) {
+            overterm_snippets::repo::Read::Contents(it) => it.snippets,
+            _ => Vec::new(),
+        };
+        let about = |command: &str| on_file::is_about_a_file(command);
+        let theirs: Vec<(String, String)> = theirs
+            .into_iter()
+            .filter(|it| about(&it.command))
+            .map(|it| (it.name, it.command))
+            .collect();
+        let mine: Vec<(String, String)> = mine
+            .into_iter()
+            .filter(|it| about(&it.command))
+            .map(|it| (it.name, it.command))
+            .collect();
+        let snippets = About { top: top.clone(), values: BTreeMap::new(), theirs, mine };
+        Some((overterm_runnables::of(&file, &top), snippets, file))
     });
     cx.spawn_in(window, async move |this, cx| {
-        let found = looks.await.unwrap_or_default();
+        let Some((found, mut snippets, file)) = looks.await else { return };
         here::update(&this, cx, |workspace, window, cx| {
-            if found.is_empty() {
+            // The window is free now: where its editor's caret is.
+            let (line, selection) = caret_of(workspace, &file, cx);
+            let (path, top) = (file.to_string_lossy(), snippets.top.to_string_lossy().into_owned());
+            snippets.values = on_file::values(&path, Some(&top), line, selection.as_deref());
+            if found.is_empty() && snippets.is_empty() {
                 let words = "There is no Makefile, package.json or justfile with something to run, \
-                             from this file's folder up to its checkout's";
+                             from this file's folder up to its checkout's, nor a snippet about a file";
                 let corner = Corner { title: "Run".into(), words: words.into(), open: None };
                 workspace.show_corner(corner, |_, _, _| (), window, cx);
                 return;
             }
-            let entries = entries(found, cx);
+            let mut entries = entries(found, cx);
+            entries.extend(snippet_entries(snippets, !entries.is_empty(), cx));
             workspace.open_menu(entries, at, window, cx);
         });
     })
     .detach();
+}
+
+/// The snippets about a file there are for one, filled as far as Run… fills them.
+struct About {
+    top: PathBuf,
+    values: BTreeMap<String, String>,
+    theirs: Vec<(String, String)>,
+    mine: Vec<(String, String)>,
+}
+
+impl About {
+    fn is_empty(&self) -> bool {
+        self.theirs.is_empty() && self.mine.is_empty()
+    }
+}
+
+/// The editor's caret line, 1-based, and its selection, where the file asked about is the
+/// one in front.
+fn caret_of(workspace: &Workspace, file: &Path, cx: &gpui::App) -> (Option<i64>, Option<String>) {
+    let Some(item) = workspace.front_item().cloned() else { return (None, None) };
+    if item.file(cx) != file {
+        return (None, None);
+    }
+    let Some(document) = crate::host::document_of(&item) else { return (None, None) };
+    let Some(editor) = document.read(cx).editor().cloned() else { return (None, None) };
+    let editor = editor.read(cx);
+    let text = editor.text();
+    let selection = editor.selections(cx).into_iter().find(|it| !it.is_empty());
+    let caret = editor.selections(cx).into_iter().next().map(|it| it.start);
+    let line = caret.and_then(|it| i64::try_from(overterm_text::position::line(text, it)).ok());
+    let line = line.map(|it| it + 1);
+    let selected = selection.map(|it| text.slice(it).to_string());
+    (line, selected)
+}
+
+fn snippet_entries(about: About, after: bool, cx: &Context<Workspace>) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    let folder =
+        about.top.file_name().map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+    let groups =
+        [(format!("{folder}'s snippets"), about.theirs), ("Your snippets".to_owned(), about.mine)];
+    for (title, snippets) in groups {
+        if snippets.is_empty() {
+            continue;
+        }
+        entries.extend((after || !entries.is_empty()).then_some(Entry::Line));
+        entries.push(MenuItem::path(title).into());
+        for (name, command) in snippets {
+            let preview = on_file::fill(&command, &about.values);
+            let (this, top, values) = (cx.weak_entity(), about.top.clone(), about.values.clone());
+            let item = MenuItem::new(name, move |window, cx| {
+                let (top, command, values) = (top.clone(), command.clone(), values.clone());
+                let typed = this.clone();
+                let _ = this.update(cx, |workspace, cx| {
+                    let done: overterm_snippets_view::Filled = Rc::new(move |line, window, cx| {
+                        let top = top.clone();
+                        let _ =
+                            typed.update(cx, |workspace, cx| put(workspace, top, line, window, cx));
+                    });
+                    overterm_snippets_view::fill_then(
+                        workspace, &command, values, done, window, cx,
+                    );
+                });
+            });
+            entries.push(item.detail(Some(preview.into())).into());
+        }
+    }
+    entries
 }
 
 fn entries(found: Vec<Found>, cx: &Context<Workspace>) -> Vec<Entry> {
@@ -161,6 +264,43 @@ mod tests {
         let here = Path::new(here.trim()).canonicalize().unwrap();
         assert_eq!(here, web.canonicalize().unwrap());
         assert!(!web.join("built").exists());
+    }
+
+    /// A snippet about a file is offered after the checkout's runnables, its `{{file}}`
+    /// filled relative to the checkout, and typed at the checkout's prompt — not run.
+    #[gpui::test]
+    fn a_snippet_about_the_file_is_filled_and_typed(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(overterm_editor::init);
+        let mut editing = cx.update(Editing::isolated);
+        editing.launch.shell = Some("/bin/sh".into());
+        let folders = editing.launch.platform.folders().clone();
+        let saved = r#"[{"id": "0B5C4D2E-6F7A-4B8C-9D0E-1F2A3B4C5D6E", "name": "lint it", "command": "lint {{file}}"},
+                        {"id": "1B5C4D2E-6F7A-4B8C-9D0E-1F2A3B4C5D6E", "name": "plain", "command": "ls"}]"#;
+        std::fs::create_dir_all(folders.path(Folder::Support)).unwrap();
+        std::fs::write(overterm_snippets::file(&folders), saved).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(folder.path().join(".git")).unwrap();
+        std::fs::create_dir_all(folder.path().join("web/src")).unwrap();
+        let file = folder.path().join("web/src/a b.ts");
+        std::fs::write(&file, "a").unwrap();
+        let first = First::File(file.clone());
+        let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
+        cx.run_until_parked();
+        window.update(cx, |it, window, cx| it.offer_runnables(&file, window, cx)).unwrap();
+        let menu =
+            |cx: &mut TestAppContext| window.update(cx, |it, _, cx| it.menu_labels(cx)).unwrap();
+        until("the menu", cx, |cx| menu(cx).is_some());
+        assert_eq!(menu(cx).unwrap(), ["(Your snippets)", "lint it"], "only the one about a file");
+        VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("l enter");
+        let text = |cx: &mut TestAppContext| {
+            window
+                .update(cx, |it, _, cx| Some(it.front_terminal()?.read(cx).text()))
+                .unwrap()
+                .unwrap_or_default()
+        };
+        until("typed", cx, |cx| text(cx).contains("lint"));
+        assert!(text(cx).trim_end().ends_with("lint 'web/src/a b.ts'"), "{}", text(cx));
     }
 
     /// The shells there are here whose marks say when they wait.

@@ -245,3 +245,40 @@ fn a_broken_file_is_said_and_never_listed(cx: &mut TestAppContext) {
     let warned = lines.iter().any(|it| matches!(it, Line::Note { text, warning: true } if text.contains("doesn't read as JSON")));
     assert!(warned, "{lines:?}");
 }
+
+#[gpui::test]
+fn yours_are_put_in_order_one_onto_another(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let file = stage.folder.path().join("support/snippets.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let saved = r#"[{"id": "0B5C4D2E-6F7A-4B8C-9D0E-1F2A3B4C5D6E", "name": "first", "command": "a"},
+                    {"id": "1B5C4D2E-6F7A-4B8C-9D0E-1F2A3B4C5D6E", "name": "second", "command": "b"}]"#;
+    std::fs::write(&file, saved).unwrap();
+    let kept = stage.kept();
+    stage.cx.update(|_, cx| kept.update(cx, |it, cx| it.reload(cx)));
+    stage.show();
+    let names = |stage: &mut Stage| -> Vec<String> {
+        stage
+            .lines()
+            .into_iter()
+            .filter_map(|it| match it {
+                Line::Mine(it) => Some(it.name),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(names(&mut stage), ["first", "second"]);
+    // The keyboard in the list, at the first: ⌥↓ moves it below the second.
+    let list = stage.list.clone();
+    stage.update(|_, window, cx| {
+        let focus = list.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    stage.keys("down");
+    stage.keys("alt-down");
+    assert_eq!(names(&mut stage), ["second", "first"]);
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(written.find("second") < written.find("first"), "the saved order: {written}");
+    stage.keys("alt-up");
+    assert_eq!(names(&mut stage), ["first", "second"]);
+}

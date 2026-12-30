@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, Subscription, Task,
-    WeakEntity, Window, div, prelude::*, px,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Render, Subscription,
+    Task, WeakEntity, Window, div, prelude::*, px,
 };
 use overterm_e2e::Node;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
@@ -20,6 +20,29 @@ use overterm_window::{ChromeTheme, Entry, Front, Icon, MenuItem, Workspace, butt
 use crate::{Kept, checkout_of, mine_shown};
 
 const ROW: Pixels = px(40.0);
+
+/// One of yours, dragged onto another.
+#[derive(Clone, Debug)]
+pub(crate) struct Dragged {
+    id: String,
+    name: String,
+    theme: ChromeTheme,
+}
+
+impl Render for Dragged {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(10.0))
+            .py(px(4.0))
+            .rounded(px(6.0))
+            .bg(self.theme.menu)
+            .border_1()
+            .border_color(self.theme.border)
+            .text_size(px(12.0))
+            .text_color(self.theme.text)
+            .child(self.name.clone())
+    }
+}
 
 /// One line of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,8 +260,35 @@ impl List {
         cx.notify();
     }
 
+    /// ⌥↑ ⌥↓: one of yours moved by one, as a drag onto its neighbour does.
+    fn shift(&mut self, by: isize, cx: &mut Context<Self>) {
+        let lines = self.lines(cx);
+        let mine: Vec<String> = lines
+            .iter()
+            .filter_map(|it| match it {
+                Line::Mine(it) => Some(it.id.clone()),
+                _ => None,
+            })
+            .collect();
+        let Some(lead) = self.lead.clone() else { return };
+        let Some(at) = mine.iter().position(|it| *it == lead) else { return };
+        let Some(target) = at.checked_add_signed(by).and_then(|it| mine.get(it)).cloned() else {
+            return;
+        };
+        self.kept.update(cx, |it, cx| it.move_onto(&lead, &target, cx));
+        cx.notify();
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let held = event.keystroke.modifiers;
+        if held.alt && !held.control && !held.platform {
+            match event.keystroke.key.as_str() {
+                "up" => self.shift(-1, cx),
+                "down" => self.shift(1, cx),
+                _ => return,
+            }
+            return cx.stop_propagation();
+        }
         if held.control || held.alt || held.platform || held.function {
             return;
         }
@@ -404,7 +454,11 @@ impl List {
                     _ => unreachable!("a row"),
                 };
                 let (clicked, pressed) = (line.clone(), line.clone());
-                div()
+                let mine = match line {
+                    Line::Mine(it) => Some(it.clone()),
+                    _ => None,
+                };
+                let row = div()
                     .id(("snippet", at))
                     .role(Role::ListItem)
                     .aria_label(format!("{name}, {detail}"))
@@ -433,7 +487,19 @@ impl List {
                             cx.stop_propagation();
                             this.menu(&pressed, event.position, window, cx);
                         }),
-                    )
+                    );
+                // Yours are put in order by dragging one onto another.
+                let Some(mine) = mine else { return row.into_any_element() };
+                let dragged = Dragged { id: mine.id.clone(), name: mine.name.clone(), theme };
+                let target = mine.id;
+                let accent = theme.accent;
+                row.on_drag(dragged, |it, _, _, cx| cx.new(|_| it.clone()))
+                    .drag_over::<Dragged>(move |style, _, _, _| {
+                        style.border_t_2().border_color(accent)
+                    })
+                    .on_drop(cx.listener(move |this, dragged: &Dragged, _, cx| {
+                        this.kept.update(cx, |it, cx| it.move_onto(&dragged.id, &target, cx));
+                    }))
                     .into_any_element()
             }
         }
