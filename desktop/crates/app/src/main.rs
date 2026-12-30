@@ -40,6 +40,7 @@ mod owners;
 mod panes;
 mod pinned;
 mod prompts;
+mod pulls;
 mod records;
 mod runnables;
 mod session;

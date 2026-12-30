@@ -18,6 +18,7 @@ use overterm_git::push_remote::Choice;
 use overterm_git::refs::Branch;
 use overterm_git::show::CommitDetail;
 use overterm_git::stash::Stash;
+use overterm_github::lists::PullLists;
 use overterm_layout::Opening;
 use overterm_platform::watch::{Change, Following, Reach};
 use overterm_platform::{Folder, Platform, checkout_of};
@@ -35,10 +36,6 @@ const AT_MOST: Duration = Duration::from_secs(2);
 pub type Opens = Rc<dyn Fn(PathBuf, String, &mut Window, &mut App)>;
 /// Who shows a pull request of the checkout's repository: its number.
 pub type OpensPull = Rc<dyn Fn(i64, &mut Window, &mut App)>;
-
-/// The pull requests are asked of gh at most this often, whatever moves in
-/// git's folders: a pressed Refresh or the section opened asks at once.
-const PULLS_EVERY: Duration = Duration::from_secs(60);
 
 pub(crate) struct OvergitPanel {
     pub(crate) reader: Option<Reader>,
@@ -82,11 +79,13 @@ pub(crate) struct OvergitPanel {
     pub(crate) doing: Option<Task<()>>,
     opens: Option<Opens>,
     opens_pull: Option<OpensPull>,
-    /// When gh was last asked, and whether the next read asks it anyway.
-    pulls_at: Option<Instant>,
+    /// Whether the next read asks gh even where the app's list is under a minute old: a
+    /// pressed Refresh, or something written to GitHub.
     pub(crate) pulls_due: bool,
-    /// What the last pull request list said of CI: the tabs it marks.
-    pub(crate) ci: crate::ci::CiWatch,
+    /// The app's pull request lists, one a repository (`overterm_github::lists`).
+    pub(crate) lists: PullLists,
+    /// Who marks the tabs whose CI went red: told of every list read here.
+    pub(crate) ci: Option<WeakEntity<crate::ci::CiPoll>>,
     /// A commit's message being written again, below the list.
     pub(crate) rewording: Option<crate::editing::Rewording>,
     /// Fix Up's older commits are listed.
@@ -153,9 +152,9 @@ impl OvergitPanel {
             doing: None,
             opens: None,
             opens_pull: None,
-            pulls_at: None,
             pulls_due: false,
-            ci: crate::ci::CiWatch::default(),
+            lists: PullLists::default(),
+            ci: None,
             rewording: None,
             fixup_open: false,
             said: None,
@@ -238,7 +237,7 @@ impl OvergitPanel {
         (self.selected, self.detail, self.detail_reading) = (None, None, None);
         (self.marked, self.failed, self.limit, self.folders) =
             (None, None, read::PAGE, HashSet::new());
-        (self.pulls_at, self.pulls_due) = (None, false);
+        self.pulls_due = false;
         self.lay(cx);
         if self.is_shown {
             self.reads(cx);
@@ -264,7 +263,6 @@ impl OvergitPanel {
     pub fn toggle(&mut self, section: Section, cx: &mut Context<Self>) {
         if !self.open.remove(&section) {
             self.open.insert(section);
-            self.pulls_due |= section == Section::PullRequests;
             self.reads(cx);
         }
         let open: Vec<&str> = self.open.iter().map(|it| it.id()).collect();
@@ -330,23 +328,30 @@ impl OvergitPanel {
             self.is_due = true;
             return;
         }
-        let (generation, mut open, limit) = (self.generation, self.open.clone(), self.limit);
-        // gh once a minute at most, unless asked.
-        let recent = self.pulls_at.is_some_and(|it| it.elapsed() < PULLS_EVERY);
-        if recent && !self.pulls_due {
-            open.remove(&Section::PullRequests);
-        } else if open.contains(&Section::PullRequests) {
-            (self.pulls_at, self.pulls_due) = (Some(Instant::now()), false);
-        }
+        let (generation, open, limit) = (self.generation, self.open.clone(), self.limit);
+        // gh once a minute at most for the whole app, unless asked.
+        let force = open.contains(&Section::PullRequests) && std::mem::take(&mut self.pulls_due);
         #[cfg(test)]
         self.read_log.extend(open.iter().copied());
         let asked = open.clone();
         let listed = self.sections.pulls.clone();
+        let lists = self.lists.clone();
         let read = cx.background_spawn(async move {
             let overview = reader.overview(&root).await;
             let mut sections = Sections::default();
-            if overview.is_some() {
+            let mut pulls = None;
+            if let Some(overview) = &overview {
                 for section in &asked {
+                    if *section == Section::PullRequests {
+                        let Some(repository) = overview.repository() else { continue };
+                        let read = reader.pull_list(&lists, &root, &repository, force).await;
+                        sections.pulls = Some(match &read.why {
+                            Some(why) if read.list.is_empty() => Err(why.clone()),
+                            _ => Ok(read.open()),
+                        });
+                        pulls = Some(read);
+                        continue;
+                    }
                     read_section(&reader, &root, *section, limit, &mut sections).await;
                 }
             }
@@ -355,10 +360,10 @@ impl OvergitPanel {
                 let pulls = sections.pulls.clone().or(listed).and_then(Result::ok);
                 sections.stacks = reader.stacks(&root, branches, pulls.unwrap_or_default()).await;
             }
-            (overview, sections)
+            (overview, sections, pulls)
         });
         self.reading = Some(cx.spawn(async move |this, cx| {
-            let (overview, sections) = read.await;
+            let (overview, sections, pulls) = read.await;
             let _ = this.update(cx, |this, cx| {
                 this.reading = None;
                 if this.generation != generation {
@@ -369,10 +374,11 @@ impl OvergitPanel {
                 {
                     this.hearing = this.follow(dirs, cx);
                 }
-                let pulls = open.contains(&Section::PullRequests).then(|| sections.pulls.clone());
                 this.takes(overview, sections, &open);
-                if let Some(Some(Ok(list))) = pulls {
-                    this.tell_ci(&list, cx);
+                let ci = this.ci.as_ref().and_then(WeakEntity::upgrade);
+                if let (Some(ci), Some(read)) = (ci, pulls.filter(|it| it.is_fresh)) {
+                    let root = this.front.clone();
+                    ci.update(cx, |it, cx| it.heard(root.as_deref(), &read, cx));
                 }
                 this.find_notes(cx);
                 this.lay(cx);
@@ -729,7 +735,8 @@ async fn read_section(
             into.commits = Some(read.map(|(commits, more)| History::new(commits, more)));
         }
         Section::Branches => into.branches = Some(reader.branches(root).await),
-        Section::PullRequests => into.pulls = Some(reader.pulls(root).await),
+        // The app's list, read beside the others.
+        Section::PullRequests => {}
         Section::Worktrees => into.worktrees = Some(reader.worktrees(root).await),
         Section::Stashes => into.stashes = Some(reader.stashes(root).await),
         Section::Tags => into.tags = Some(reader.tags(root).await),

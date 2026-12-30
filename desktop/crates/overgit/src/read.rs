@@ -13,8 +13,8 @@ use overterm_git::show::{self, CommitDetail};
 use overterm_git::stash::{self, Stash};
 use overterm_git::state::{InProgress, Tracking};
 use overterm_git::worktree::{self, Worktree};
-use overterm_github::program::{self as gh, Gh};
-use overterm_github::pull_request::{LIST_FIELDS, Summary};
+use overterm_github::lists::{Listed, PullLists};
+use overterm_github::program::Gh;
 use overterm_platform::process::{Processes, Runner};
 
 /// Commits a page lists.
@@ -32,9 +32,6 @@ pub struct Reader {
     runner: Runner,
 }
 
-/// Open pull requests listed at most.
-pub const PULLS: usize = 50;
-
 /// What stands above the sections, read every time: the branch, its
 /// upstream, and an operation that stopped half way.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,6 +44,13 @@ pub struct Overview {
     /// Where git keeps this checkout's own state, and the repository's: what
     /// the panel follows.
     pub git_dirs: Vec<PathBuf>,
+}
+
+impl Overview {
+    /// The repository as the pull request lists know it: where git keeps its objects.
+    pub fn repository(&self) -> Option<PathBuf> {
+        self.git_dirs.last().map(|it| overterm_github::lists::key(it))
+    }
 }
 
 /// A command that changes the repository or reaches a server.
@@ -74,16 +78,22 @@ impl Reader {
         self
     }
 
-    /// The repository's open pull requests, newest first: one `gh pr list`.
-    pub async fn pulls(&self, root: &Path) -> Result<Vec<Summary>, String> {
-        let gh = self.gh.as_ref().ok_or("GitHub's gh isn't installed.")?;
-        let arguments: Vec<String> =
-            ["pr", "list", "--state", "open", "--limit", &PULLS.to_string(), "--json", LIST_FIELDS]
-                .map(str::to_owned)
-                .to_vec();
-        let said = gh::answer(gh.start(&self.runner, root, &arguments).await)
-            .map_err(|it| it.to_string())?;
-        Summary::parse_list(said.as_bytes()).map_err(|it| it.to_string())
+    /// The repository's pull requests: the app's one list (`overterm_github::lists`), kept a
+    /// minute unless `force`. `repository`: its key, [`Overview::repository`].
+    pub async fn pull_list(
+        &self,
+        lists: &PullLists,
+        root: &Path,
+        repository: &Path,
+        force: bool,
+    ) -> Listed {
+        lists.read_on(self.gh.as_ref(), &self.runner, root, repository, force).await
+    }
+
+    /// Where git keeps the objects of `root`'s repository: the pull requests' key.
+    pub async fn repository(&self, root: &Path) -> Option<PathBuf> {
+        let said = self.trimmed(root, &["rev-parse", "--git-common-dir"]).await?;
+        Some(overterm_github::lists::key(&root.join(said)))
     }
 
     async fn run(&self, root: &Path, arguments: &[&str]) -> Result<String, GitError> {

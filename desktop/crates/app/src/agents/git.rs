@@ -44,5 +44,6 @@ pub(super) fn feature(known: &Arc<Known>, launch: &Launch) -> Feature {
     let (environment, on) = (launch.platform.environment(), known.clone());
     let git = Git::new(&launch.processes, &environment);
     let gh = Gh::find(&launch.processes, &environment);
-    overterm_agent_tools::git::feature(known.clone(), git, gh, move || on.set().git)
+    let lists = crate::pulls::lists();
+    overterm_agent_tools::git::feature(known.clone(), git, gh, lists, move || on.set().git)
 }
