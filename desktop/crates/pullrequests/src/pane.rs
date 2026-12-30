@@ -481,6 +481,13 @@ impl PullRequestPane {
 
     // A check's log.
 
+    /// A check's log opened, where it isn't already.
+    pub fn open_log(&mut self, check: &Check, cx: &mut Context<Self>) {
+        if !self.logs.contains_key(&check.name) {
+            self.toggle_log(check, cx);
+        }
+    }
+
     pub fn toggle_log(&mut self, check: &Check, cx: &mut Context<Self>) {
         if self.logs.remove(&check.name).is_some_and(|it| it != Log::Loading) {
             return cx.notify();

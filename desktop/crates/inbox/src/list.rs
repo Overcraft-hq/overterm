@@ -65,6 +65,18 @@ impl Inbox {
         self.0.update(cx, |it, _| it.asks_why = Some(Rc::new(why)));
         self
     }
+
+    /// The cards of a branch whose CI went red have Show Log, which does `log`, and Ask
+    /// Agent to Fix It, which does `fix`, in the window that the list is in.
+    pub fn mending(
+        self,
+        log: impl Fn(TabId, &mut Window, &mut App) + 'static,
+        fix: impl Fn(TabId, &mut Window, &mut App) + 'static,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
+        self.0.update(cx, |it, _| it.mends = Some((Rc::new(log), Rc::new(fix))));
+        self
+    }
 }
 
 impl Panel for Inbox {
@@ -169,6 +181,9 @@ pub(crate) struct List {
     pub left_behind: Option<Shows>,
     /// Has an agent asked why what a tab's checkout deploys fails.
     pub asks_why: Option<Shows>,
+    /// A tab whose branch's CI went red: its failed checks' logs in the pull request pane,
+    /// and an agent asked to fix it.
+    pub mends: Option<(Shows, Shows)>,
 }
 
 impl List {
@@ -187,6 +202,7 @@ impl List {
             is_due: false,
             left_behind: None,
             asks_why: None,
+            mends: None,
         }
     }
 

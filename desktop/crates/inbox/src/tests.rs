@@ -29,6 +29,8 @@ pub struct Scripted {
     shown: Rc<std::cell::RefCell<Vec<TabId>>>,
     /// Those of whose failure an agent was to be asked.
     asked: Rc<std::cell::RefCell<Vec<TabId>>>,
+    /// Those whose CI's log was to be shown, or mended by an agent.
+    mended: Rc<std::cell::RefCell<Vec<(&'static str, TabId)>>>,
 }
 
 impl Host for Scripted {
@@ -54,8 +56,14 @@ impl Host for Scripted {
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let shown = self.shown.clone();
         let asked = self.asked.clone();
+        let (logs, fixes) = (self.mended.clone(), self.mended.clone());
         let inbox = Inbox::showing(move |tab, _, _| shown.borrow_mut().push(tab), cx)
-            .asking(move |tab, _, _| asked.borrow_mut().push(tab), cx);
+            .asking(move |tab, _, _| asked.borrow_mut().push(tab), cx)
+            .mending(
+                move |tab, _, _| logs.borrow_mut().push(("log", tab)),
+                move |tab, _, _| fixes.borrow_mut().push(("fix", tab)),
+                cx,
+            );
         self.list.replace(Some(inbox.0.clone()));
         vec![Rc::new(inbox)]
     }
@@ -95,6 +103,7 @@ impl Stage {
             list: std::cell::RefCell::default(),
             shown: Rc::default(),
             asked: Rc::default(),
+            mended: Rc::default(),
         });
         let made = host.clone();
         let window = cx.open_window(size(px(1_300.), px(700.)), |window, cx| {
@@ -480,4 +489,23 @@ fn why_something_of_a_cluster_fails_is_asked(cx: &mut TestAppContext) {
     stage.click(format!("ask why {}", first.number()));
     assert_eq!(*stage.host.asked.borrow(), [first]);
     assert_eq!(stage.cards().len(), 1);
+}
+
+/// A branch whose CI went red: the card shows the failed checks' log, or asks an agent to fix
+/// it, and stays while CI is red.
+#[gpui::test]
+fn red_ci_shows_its_log_or_asks_an_agent_to_fix_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let first = stage.ids()[0];
+    let pane = stage.update(|it, _, _| it.tabs().get(first).unwrap().focused);
+    stage.update(|it, window, cx| {
+        assert!(it.tell(pane, Source::Checks, Mark::Failed, "CI failed: Lint", window, cx));
+    });
+    stage.show();
+    assert_eq!(stage.cards(), ["tab 1 — CI failed: Lint"]);
+    assert!(stage.cx.debug_bounds("ask why 1").is_none());
+    stage.click(format!("ci log {}", first.number()));
+    stage.click(format!("ci fix {}", first.number()));
+    assert_eq!(*stage.host.mended.borrow(), [("log", first), ("fix", first)]);
+    assert_eq!(stage.cards().len(), 1, "it stays while CI is red");
 }

@@ -373,6 +373,7 @@ impl Host for Editing {
             .with_lists(crate::pulls::lists(), cx);
         let pulls = pull_requests.clone();
         overgit.on_pull_request(move |number, window, cx| pulls.show(number, window, cx), cx);
+        crate::pulls::keep(cx.entity_id(), overgit.clone(), pull_requests.clone(), cx);
         let reviews = review.clone();
         overgit.on_review(
             move |root, sha, window, cx| {
@@ -572,7 +573,11 @@ impl Host for Editing {
             Rc::new(graph),
             Rc::new(sessions),
             Rc::new(snippets),
-            Rc::new(Inbox::showing(left_behind, cx).asking(asks_why, cx)),
+            Rc::new(Inbox::showing(left_behind, cx).asking(asks_why, cx).mending(
+                |tab, _, cx| crate::pulls::show_log(tab, cx),
+                |tab, _, cx| crate::pulls::fix(tab, cx),
+                cx,
+            )),
             Rc::new(changes),
             Rc::new(overterm_search_view::Results::new(
                 overterm_search_view::Reader::new(

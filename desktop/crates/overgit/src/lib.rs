@@ -103,6 +103,19 @@ impl Overgit {
         self.1.read(cx).failure(tab).cloned()
     }
 
+    /// Ask an Agent to Fix It, for a tab whose branch's CI went red: what failed and its
+    /// logs, on Ask an Agent's sheet.
+    pub fn ask_to_fix(&self, tab: TabId, window: &mut Window, cx: &mut App) {
+        self.1.update(cx, |it, cx| it.ask_to_fix(tab, window, cx));
+    }
+
+    /// The checkout a tab of this window is in.
+    pub fn checkout_of(&self, tab: TabId, cx: &App) -> Option<PathBuf> {
+        let workspace = self.0.read(cx).workspace.upgrade()?;
+        let workspace = workspace.read(cx);
+        workspace.tabs().get(tab).and_then(|it| workspace.checkout(it)).map(|it| it.top.clone())
+    }
+
     /// Who opens a commit for review (the review page): its checkout and sha.
     pub fn on_review(
         &self,
