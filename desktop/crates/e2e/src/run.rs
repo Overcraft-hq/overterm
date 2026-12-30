@@ -42,6 +42,12 @@ pub trait Drive {
     /// The isolated run the app is: its folders are the scenario's to fill
     /// (a checkout, a settings file), and nothing else is touched.
     fn platform(&self) -> &Platform;
+
+    /// An `overterm://` link, as the system hands one to the app: read and
+    /// done, or refused in the corner, as any other.
+    fn open_link(&mut self, _link: &str) -> Result<(), String> {
+        Err("this app opens no link".into())
+    }
 }
 
 /// One scenario's run: its checks said as they are made, in the Swift

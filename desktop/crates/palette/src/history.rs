@@ -240,6 +240,10 @@ pub(crate) fn rows(
             let typed: Run = Rc::new(move |window, cx| type_into_front(&types, false, window, cx));
             row.alternate = Some(("type it", typed));
             row.is_failed = entry.failed();
+            let (history, forgotten) = (history.clone(), entry.command.clone());
+            row.forget = Some(Rc::new(move |cx| {
+                history.update(cx, |it, cx| it.forget(&forgotten, cx));
+            }));
             row
         })
         .collect()

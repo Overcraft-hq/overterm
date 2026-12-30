@@ -251,6 +251,28 @@ impl Palette {
         window.defer(cx, move |window, cx| run(window, cx));
     }
 
+    /// The marked row's Forget: out of the history, and out of the list.
+    pub(crate) fn forget_marked(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(forget) = self.marked(cx).and_then(|it| it.forget) else { return false };
+        forget(cx);
+        self.ask_typed(cx);
+        let last = self.shown(cx).len().saturating_sub(1);
+        self.at = self.at.min(last);
+        cx.notify();
+        true
+    }
+
+    /// A scenario's press: `palette.forget`, the marked row's Forget.
+    pub(crate) fn press(&mut self, id: &str, cx: &mut Context<Self>) -> Option<Result<(), String>> {
+        match id {
+            "palette.forget" => Some(match self.forget_marked(cx) {
+                true => Ok(()),
+                false => Err("the marked row has no Forget".into()),
+            }),
+            _ => None,
+        }
+    }
+
     /// What is shown, a line a row, the marked one with `> `.
     #[cfg(test)]
     pub(crate) fn lines(&self, cx: &gpui::App) -> Vec<String> {
@@ -287,6 +309,9 @@ impl Palette {
                 row = row.state("failed");
             }
             node = node.child(row);
+        }
+        if self.marked(cx).is_some_and(|it| it.forget.is_some()) {
+            node = node.child(Node::new("button").id("palette.forget").text("Forget"));
         }
         node
     }
@@ -390,6 +415,29 @@ impl Palette {
             .children(tabs)
     }
 
+    /// Forget, at the foot's end while a history row is marked.
+    fn forget_button(&self, cx: &Context<Self>) -> Option<Stateful<gpui::Div>> {
+        self.marked(cx).and_then(|it| it.forget)?;
+        let theme = self.theme;
+        let words = "Out of Overterm's command history — the shell's own is left alone";
+        Some(
+            div()
+                .id("forget")
+                .role(Role::Button)
+                .aria_label("Forget")
+                .ml_auto()
+                .px(px(6.0))
+                .rounded(px(4.0))
+                .text_color(theme.accent)
+                .hover(move |it| it.bg(theme.row_hovered))
+                .child("Forget")
+                .tooltip(overterm_window::tip(words, &theme))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.forget_marked(cx);
+                })),
+        )
+    }
+
     fn keys(&self, cx: &Context<Self>) -> Vec<(&'static str, SharedString)> {
         let [enter, alt, tab, escape] = match MAC {
             true => ["↩", "⌥↩", "⇥", "esc"],
@@ -466,7 +514,7 @@ impl Render for Palette {
             .children(tabs)
             .children(heading)
             .child(rows)
-            .child(over_keys(self.keys(cx), &theme));
+            .child(over_keys(self.keys(cx), &theme).children(self.forget_button(cx)));
         let ground = over_ground(card).capture_key_down(cx.listener(Self::key)).on_any_mouse_down(
             cx.listener(|_, _: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();

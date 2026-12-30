@@ -311,6 +311,12 @@ impl Workspace {
             cx.notify();
             return done;
         }
+        if let Some(press) = self.over.as_ref().and_then(|it| it.press.clone())
+            && let Some(done) = press(id, window, cx)
+        {
+            cx.notify();
+            return done;
+        }
         // What is drawn of a page, a panel or an aside: theirs to press.
         let shown = [self.shown_page(), self.shown_panel(), self.shown_aside()];
         for panel in shown.into_iter().flatten().cloned().collect::<Vec<_>>() {

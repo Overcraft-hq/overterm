@@ -105,11 +105,16 @@ pub(crate) struct Over {
     pub view: AnyView,
     /// What it says of itself to a scenario, where it says anything.
     pub describe: Option<Describe>,
+    /// What a scenario's press on one of its nodes does, where it has any.
+    pub press: Option<Press>,
     _ending: Subscription,
 }
 
 /// What is laid over the window, as a scenario reads it.
 pub(crate) type Describe = Rc<dyn Fn(&Window, &App) -> Node>;
+
+/// A press on a node of what is laid over the window: None where it isn't its.
+pub(crate) type Press = Rc<dyn Fn(&str, &mut Window, &mut App) -> Option<Result<(), String>>>;
 
 impl Workspace {
     /// Lays it over the window with the keyboard in it, until it says that it is
@@ -126,7 +131,8 @@ impl Workspace {
             this.end_over(window, cx);
         });
         window.focus(&view.focus_handle(cx), cx);
-        self.over = Some(Over { view: view.clone().into(), describe: None, _ending: ending });
+        self.over =
+            Some(Over { view: view.clone().into(), describe: None, press: None, _ending: ending });
         cx.notify();
     }
 
@@ -135,6 +141,16 @@ impl Workspace {
     pub fn describe_over(&mut self, describe: impl Fn(&Window, &App) -> Node + 'static) {
         if let Some(over) = &mut self.over {
             over.describe = Some(Rc::new(describe));
+        }
+    }
+
+    /// What a scenario's press on a node of what is laid over it now does.
+    pub fn press_over(
+        &mut self,
+        press: impl Fn(&str, &mut Window, &mut App) -> Option<Result<(), String>> + 'static,
+    ) {
+        if let Some(over) = &mut self.over {
+            over.press = Some(Rc::new(press));
         }
     }
 

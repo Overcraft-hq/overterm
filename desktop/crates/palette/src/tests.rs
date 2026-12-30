@@ -393,7 +393,21 @@ fn what_ran_is_run_again_from_the_list(cx: &mut TestAppContext) {
     stage.cx.update(|_, cx| history.update(cx, |it, _| it.save_now())).unwrap();
     let saved = overterm_palette::history_file::decode(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(saved.len(), 2);
-    stage.cx.update(|_, cx| history.update(cx, |it, cx| it.forget("git status", cx)));
+
+    // Forget, on the marked row: out of the history and out of the list.
+    stage.open();
+    stage.typed("git sta");
+    assert_eq!(stage.lines().first().map(String::as_str), Some("> git status"));
+    let forgot = stage.update(|it, window, cx| it.press_node("palette.forget", window, cx));
+    assert_eq!(forgot, Ok(()));
+    stage.cx.run_until_parked();
     let left = stage.cx.update(|_, cx| history.read(cx).entries().len());
     assert_eq!(left, 1);
+    let lines = stage.lines();
+    assert!(!lines.iter().any(|it| it.ends_with("git status")), "out of the list: {lines:?}");
+    stage.keys("escape escape");
+    stage.open();
+    stage.typed("New Tab");
+    let none = stage.update(|it, window, cx| it.press_node("palette.forget", window, cx));
+    assert!(none.is_err(), "a row that isn't the history's has no Forget");
 }

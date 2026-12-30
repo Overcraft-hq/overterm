@@ -46,6 +46,8 @@ impl Headless {
             let bash = ["/bin/bash", "/usr/bin/bash"].into_iter().find(|it| Path::new(it).exists());
             editing.launch.shell = Some(bash.unwrap_or("/bin/sh").into());
         }
+        // What ran, for ⌘K: the run's own history.json, as the app keeps it.
+        cx.update(|cx| crate::commands_run(&editing.launch.platform, cx));
         let home =
             editing.launch.platform.folders().path(overterm_platform::Folder::Home).to_owned();
         let first = First::Terminal(Some(home));
@@ -205,6 +207,15 @@ impl Drive for Headless {
         let os = self.cx.read(|cx| cx.platform_info().os);
         let keystroke = Keystroke::parse_with_os(keystroke, os).map_err(|it| it.to_string())?;
         self.cx.dispatch_keystroke(window, keystroke);
+        self.cx.run_until_parked();
+        self.follow_front();
+        Ok(())
+    }
+
+    fn open_link(&mut self, link: &str) -> Result<(), String> {
+        self.follow_front();
+        let editing = self.editing.clone();
+        self.cx.update(|cx| crate::links::open(link, &editing, cx));
         self.cx.run_until_parked();
         self.follow_front();
         Ok(())

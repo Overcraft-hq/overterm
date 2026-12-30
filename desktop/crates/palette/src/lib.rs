@@ -16,6 +16,8 @@
 //! - **Return does the row**, the list gone first so a command is done to what
 //!   had the keyboard; ⌥Return its second verb, where it has one. A row with
 //!   choices lists them in its place.
+//! - **A history row has Forget** at the foot while it is marked: out of
+//!   Overterm's history, and out of the list; the shell's own is left alone.
 
 pub mod history;
 pub mod rows;
@@ -68,7 +70,12 @@ pub struct Entry {
     pub alternate: Option<(&'static str, Run)>,
     /// Marked as gone wrong: a command that failed.
     pub is_failed: bool,
+    /// Forget, beside the marked row: a command out of the history.
+    pub forget: Option<Forget>,
 }
+
+/// What a row's Forget does.
+pub type Forget = Rc<dyn Fn(&mut App)>;
 
 impl Entry {
     pub fn new(
@@ -88,6 +95,7 @@ impl Entry {
             does: Does::Run(Rc::new(run)),
             alternate: None,
             is_failed: false,
+            forget: None,
         }
     }
 
@@ -191,6 +199,8 @@ pub fn toggle(
     let rows = view::Rows { entries, reading: all_reading, typed };
     let view = gpui::AppContext::new(cx, |cx| Palette::new(this, theme, rows, window, cx));
     workspace.lay_over(&view, window, cx);
+    let pressed = view.downgrade();
+    workspace.press_over(move |id, _, cx| pressed.upgrade()?.update(cx, |it, cx| it.press(id, cx)));
     let described = view.downgrade();
     workspace.describe_over(move |window, cx| {
         described.upgrade().map_or_else(

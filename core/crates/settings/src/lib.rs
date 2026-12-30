@@ -14,6 +14,7 @@ pub mod keys;
 pub mod read;
 pub mod schema;
 pub mod search;
+pub mod section_reset;
 pub mod status_dot;
 pub mod store;
 pub mod value;
