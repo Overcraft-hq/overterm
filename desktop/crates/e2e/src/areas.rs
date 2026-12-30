@@ -27,6 +27,16 @@ pub mod window_more;
 
 use crate::Scenario;
 
+/// What runs by default, and what `default` names to the runner: every area
+/// whose window is this app's, the timed one (`docker::perf`) left out — it
+/// means nothing on CI's machines. The app's tests run these without a screen
+/// on every system, and CI again in a real window (docs/rust.md, Scenarios);
+/// each system keeps those it can run (`simulator` is the stand-in `xcrun` on
+/// a Mac, `simulator::absent` elsewhere).
+pub const DEFAULT: &str = "app,window,window_more,notes,api,look,browser,overgit,changes,\
+                           databases,updates,simulator,docker::page,docker::engine,\
+                           docker::project,docker::panel";
+
 /// Every scenario there is, area by area.
 pub fn all() -> Vec<Scenario> {
     [

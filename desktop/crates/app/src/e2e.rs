@@ -1,9 +1,8 @@
 //! The scenarios (`overterm-e2e`) against the whole app in GPUI's test window:
 //! no screen, a fresh isolated run for each, everything through the app's own
 //! paths. `OVERTERM_E2E=<words>` picks which (`window::tabs`, `window`, `*`);
-//! by default the areas whose window is this app's: `app`, `window`, `window_more`,
-//! `notes`, `api`, `look`, `browser` and `overgit`; on a Mac `simulator` too, against
-//! the stand-in `xcrun` its scenarios hand the app.
+//! by default `default`, the areas whose window is this app's
+//! (`overterm_e2e::areas::DEFAULT`).
 
 use std::io::Write as _;
 use std::path::Path;
@@ -231,17 +230,12 @@ impl Drive for Headless {
     }
 }
 
-/// The areas this app's window answers for, without a screen.
+/// The areas this app's window answers for, without a screen: `default`
+/// ([`areas::DEFAULT`]) unless `OVERTERM_E2E` names others.
 #[test]
 fn scenarios_without_a_screen() {
     let all = areas::all();
-    // Docker's but the timed one, which means nothing on CI's machines.
-    let areas = "app,window,window_more,notes,api,look,browser,overgit,\
-                 docker::page,docker::engine,docker::project,docker::panel";
-    let words = std::env::var("OVERTERM_E2E").unwrap_or_else(|_| match cfg!(target_os = "macos") {
-        true => format!("{areas},simulator"),
-        false => areas.to_owned(),
-    });
+    let words = std::env::var("OVERTERM_E2E").unwrap_or_else(|_| "default".to_owned());
     let picked = runner::select(&all, &words, System::here(), false).unwrap();
     let mut out = std::io::stdout();
     let report =

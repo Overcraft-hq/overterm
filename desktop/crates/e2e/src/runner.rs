@@ -8,7 +8,7 @@ use std::panic::{self, AssertUnwindSafe};
 use crate::{Drive, Given, Needs, Run, Scenario, System};
 
 /// Picks scenarios by words, comma-separated: `window::tabs` one, `window`
-/// an area's, `*` all. Those this system can't run are left out, and those
+/// an area's, `*` all, `default` [`crate::areas::DEFAULT`]'s. Those this system can't run are left out, and those
 /// that need a window when there is no screen; a word that names nothing is
 /// an error, so a typo never runs nothing and passes.
 pub fn select<'a>(
@@ -18,7 +18,12 @@ pub fn select<'a>(
     screen: bool,
 ) -> Result<Vec<&'a Scenario>, String> {
     let mut picked = BTreeSet::new();
-    for word in words.split(',').map(str::trim).filter(|word| !word.is_empty()) {
+    let words = words.split(',').map(str::trim);
+    let words = words.flat_map(|word| match word {
+        "default" => crate::areas::DEFAULT.split(',').map(str::trim).collect(),
+        word => vec![word],
+    });
+    for word in words.filter(|word| !word.is_empty()) {
         let matching: Vec<usize> = (0..all.len())
             .filter(|&index| {
                 let scenario = &all[index];

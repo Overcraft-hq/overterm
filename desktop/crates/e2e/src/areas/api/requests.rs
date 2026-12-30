@@ -11,14 +11,13 @@ use std::time::Duration;
 use overterm_fakes::api::FakeEcho;
 
 use super::{opened, shop, text};
-use crate::{Drive, Given, Run, Scenario, System};
+use crate::{Drive, Given, Run, Scenario};
 
 pub fn scenario() -> Scenario {
     Scenario::new(
         "The API client sends the checkout's requests to the echo server, and mocks the collection",
         steps,
     )
-    .only(&[System::Mac, System::Linux])
     .given(given)
 }
 

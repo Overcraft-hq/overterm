@@ -20,8 +20,11 @@ use overterm_platform::{App, HANDED, Platform};
 
 /// One scenario's ground, made before its app.
 pub struct Given {
-    /// The folder the app will be isolated in, removed after it unless it was lent.
-    folder: Folder,
+    /// The folder the app will be isolated in, removed after it unless it was
+    /// lent: held for that alone.
+    _folder: Folder,
+    /// Its path as the app is given it ([`Given::root`]).
+    root: std::path::PathBuf,
     /// The same folders as the app's, for a fake to listen in and files to go.
     platform: Platform,
     handed: Vec<(&'static str, OsString)>,
@@ -51,7 +54,8 @@ impl Given {
         let root = path.canonicalize().unwrap_or_else(|_| path.to_owned());
         let platform = Platform::isolated_in(App::PREVIEW, &root)
             .map_err(|error| format!("no isolated run: {error}"))?;
-        Ok(Given { folder, platform, handed: Vec::new(), kept: Vec::new() })
+        let root = given_root(path, &root);
+        Ok(Given { _folder: folder, root, platform, handed: Vec::new(), kept: Vec::new() })
     }
 
     /// The run's folders, as the app will have them: [`overterm_platform::Folder`]'s
@@ -62,7 +66,7 @@ impl Given {
 
     /// The folder the app is isolated in.
     pub fn root(&self) -> &Path {
-        self.folder.path()
+        &self.root
     }
 
     /// Tells the app `name` is `value`: where a fake is. Only a name of
@@ -96,6 +100,24 @@ impl Given {
 enum Folder {
     Own(tempfile::TempDir),
     Lent(std::path::PathBuf),
+}
+
+/// The folder as the app is given it. On Windows its real path, the long
+/// names and no `\\?\` in front: the temporary folder is a short name there
+/// (`C:\Users\RUNNER~1`), and a shell says where it is in long ones, so a
+/// panel that follows the tab's folder saw it move once the shell had started,
+/// and dropped what it was in the middle of (Overgit's question). Elsewhere it
+/// stays as it was made.
+fn given_root(made: &Path, real: &Path) -> std::path::PathBuf {
+    if cfg!(windows) {
+        let text = real.to_string_lossy();
+        let plain = text.strip_prefix(r"\\?\").filter(|it| it.as_bytes().get(1) == Some(&b':'));
+        if let Some(plain) = plain {
+            return plain.into();
+        }
+        return real.to_owned();
+    }
+    made.to_owned()
 }
 
 impl Folder {
