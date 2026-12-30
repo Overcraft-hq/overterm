@@ -217,7 +217,7 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
-        clipboard(&launch.platform, &settings, cx);
+        clipboard(&launch.platform, &settings, &clusters, cx);
         let updates =
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
@@ -350,7 +350,7 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, &usage, cx)
         };
         let turns = Turns::new(launch.platform.awake(), &settings, cx);
-        clipboard(&launch.platform, &settings, cx);
+        clipboard(&launch.platform, &settings, &clusters, cx);
         let updates =
             crate::updates::Updates::new(&launch.platform, &launch.processes, &settings, cx);
         let disk = agents.read(cx).disk().clone();
@@ -607,9 +607,32 @@ fn options(servers: &Arc<Servers>, terraforms: &Entity<Terraforms>, kept: &Kept)
 }
 
 /// The clipboard history, off until Settings ▸ Clipboard turns it on, following them.
-fn clipboard(platform: &overterm_platform::Platform, settings: &Entity<Settings>, cx: &mut App) {
+fn clipboard(
+    platform: &overterm_platform::Platform,
+    settings: &Entity<Settings>,
+    clusters: &Entity<Clusters>,
+    cx: &mut App,
+) {
+    // A pane pinned to a cluster copies what is one of Overterm's secrets: marked so, the
+    // history never keeps it. An isolated run's panes write to their own clipboards.
+    if let Some(pasteboard) = platform.pasteboard() {
+        let clusters = clusters.clone();
+        let marks: overterm_terminal::SecretCopies = Rc::new(move |pane, text, cx| {
+            let pinned = clusters.read(cx).pin_of(pane).is_some();
+            if pinned {
+                pasteboard.write_text(text, &overterm_clipboard::marks::ON_A_SECRET);
+            }
+            pinned
+        });
+        overterm_terminal::mark_secret_copies(marks, cx);
+    }
     let history = overterm_clipboard_view::History::start(platform, cx);
     history.update(cx, |it, cx| it.apply(settings.read(cx).clipboard(), cx));
+    // The panel's second list: the person's own snippets, the Snippets panel's one list.
+    let kept = overterm_snippets_view::kept(overterm_snippets::file(platform.folders()), cx);
+    history.update(cx, |it, _| {
+        it.set_snippets(std::rc::Rc::new(move |cx| kept.read(cx).snippets().to_vec()));
+    });
     cx.subscribe(settings, move |settings, _: &crate::settings::Changed, cx| {
         let options = settings.read(cx).clipboard();
         history.update(cx, |it, cx| it.apply(options, cx));

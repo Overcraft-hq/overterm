@@ -547,10 +547,13 @@ impl Host for Editing {
             themes: crate::config::places(&self.launch.platform).themes,
             updates: self.updates.clone(),
             trash: self.launch.platform.trash(),
-            parts: vec![(
-                overterm_settings::schema::Section::Browser,
-                browser.site_permissions(cx),
-            )],
+            parts: [(overterm_settings::schema::Section::Browser, browser.site_permissions(cx))]
+                .into_iter()
+                .chain(
+                    overterm_clipboard_view::settings_part(cx)
+                        .map(|it| (overterm_settings::schema::Section::Clipboard, it)),
+                )
+                .collect(),
         };
         let settings = overterm_settings_page::Settings::new(page, window, cx);
         let file = overterm_snippets::file(self.launch.platform.folders());

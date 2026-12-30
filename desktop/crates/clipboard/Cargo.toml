@@ -15,6 +15,7 @@ overterm-field = { path = "../field" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-settings-page = { path = "../settings" }
+overterm-snippets = { path = "../../../core/crates/snippets" }
 overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
 serde_json.workspace = true

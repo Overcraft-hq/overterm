@@ -18,6 +18,7 @@
 
 mod board;
 mod keys;
+mod part;
 mod picker;
 
 #[cfg(test)]
@@ -44,6 +45,7 @@ use overterm_window::{Notice, Question, Workspace};
 
 pub use board::{Board, Memory, MemoryBoard, StandIn, SystemBoard};
 pub use keys::{KeyState, Keys, RecordedKeys, SystemKeys};
+pub use part::{SettingsPart, settings_part};
 pub use picker::{Picker, Target, toggle};
 
 /// How often the clipboard is looked at.
@@ -62,6 +64,8 @@ pub const FILE: &str = "clipboard-history.sqlite";
 
 /// What a press of its key does.
 type Press = Rc<dyn Fn(&mut App)>;
+/// The person's own snippets, as they are now: the panel's second list.
+pub type SnippetSource = Rc<dyn Fn(&App) -> Vec<overterm_snippets::Snippet>>;
 
 /// The history's thread: the store is touched only there. A test's runs at once.
 enum Store {
@@ -124,6 +128,8 @@ pub struct History {
     reloads: u64,
     /// What a press of its key does: the app's.
     on_press: Option<Press>,
+    /// The person's snippets, where the app has them.
+    snippets: Option<SnippetSource>,
 }
 
 struct Shared(Entity<History>);
@@ -197,6 +203,7 @@ impl History {
             pressing: None,
             reloads: 0,
             on_press: None,
+            snippets: None,
         };
         this.refresh_count(cx);
         this
@@ -216,6 +223,55 @@ impl History {
     /// What a press of its key does from now on.
     pub fn on_press(&mut self, press: impl Fn(&mut App) + 'static) {
         self.on_press = Some(Rc::new(press));
+    }
+
+    /// Where the panel's Snippets list comes from.
+    pub fn set_snippets(&mut self, snippets: SnippetSource) {
+        self.snippets = Some(snippets);
+    }
+
+    /// The person's snippets that the panel's filter matches.
+    pub fn snippets(&self, cx: &App) -> Vec<overterm_snippets::Snippet> {
+        let all = self.snippets.as_ref().map(|it| it(cx)).unwrap_or_default();
+        overterm_snippets::matching(&all, &self.query)
+    }
+
+    /// Whether its file is there: Delete History… has something to delete.
+    pub fn has_file(&self) -> bool {
+        self.exists
+    }
+
+    /// An image item's picture, read on the history's thread.
+    pub fn image_data(
+        &mut self,
+        id: i64,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<Option<Vec<u8>>> {
+        let (answer, answered) = oneshot::channel();
+        self.on_store(
+            move |store| store.as_ref().and_then(|it| it.image_data(id)),
+            move |_, png, _| {
+                let _ = answer.send(png);
+            },
+            cx,
+        );
+        answered
+    }
+
+    /// Settings ▸ Clipboard's Delete History…: asked first, then the file and what it kept.
+    pub fn ask_to_delete_history(&mut self, cx: &mut Context<Self>) {
+        let asks = Question {
+            title: "Delete the clipboard history?".into(),
+            words: "Everything it kept — pinned items too — is deleted with its file. There is no undo.".into(),
+            answers: vec!["Delete History".into(), "Cancel".into()],
+        };
+        self.ask(asks, Self::delete_history, cx);
+    }
+
+    /// A snippet's command, filled in, pasted where `target` says.
+    pub fn paste_text(&mut self, text: String, target: Target, cx: &mut Context<Self>) {
+        self.put_text(&text, false);
+        self.hand(Some(text), target, cx);
     }
 
     pub fn is_on(&self) -> bool {
