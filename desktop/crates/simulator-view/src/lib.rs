@@ -47,11 +47,13 @@ pub static SIMULATOR: About = About {
 pub struct Wishes {
     /// `browser.simulator`: off, it reads nothing and says so.
     pub is_on: bool,
+    /// `browser.agentScreenshotMasking`: Ask Agent's screenshot masked.
+    pub mask_screenshots: bool,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true }
+        Self { is_on: true, mask_screenshots: true }
     }
 }
 

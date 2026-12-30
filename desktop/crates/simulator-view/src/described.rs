@@ -67,6 +67,9 @@ impl Column {
             nodes.push(Node::new("screen").id("simulator.screen").text(way));
             nodes.push(Node::new("status").id("simulator.status").text(&self.status_words()));
         }
+        if self.devices.iter().any(|it| it.is_booted) {
+            nodes.push(Node::new("button").id("simulator.askAgent").text("Ask Agent"));
+        }
         let home = Node::new("button").id("simulator.home").text("Home");
         nodes.push(if self.has_home() { home } else { home.state("disabled") });
         for (at, file) in self.apns.iter().enumerate() {
@@ -118,6 +121,7 @@ impl Column {
         }
         match id {
             "simulator.boot" => self.boot(window, cx),
+            "simulator.askAgent" => self.ask_agent(window, cx),
             "simulator.home" if self.has_home() => self.home(cx),
             "simulator.home" => return Some(Err("Home is grey: no live input".to_owned())),
             _ => return None,

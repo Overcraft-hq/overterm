@@ -16,6 +16,8 @@ futures.workspace = true
 gpui.workspace = true
 # The line the Device menu asks for.
 overterm-field = { path = "../field" }
+# What Ask Agent hands the window's sheet.
+overterm-agents = { path = "../../../core/crates/agents" }
 # What a question shows of an agent's text.
 overterm-browser = { path = "../../../core/crates/browser" }
 # The agents' sim_ tools, as a feature of the bridge.

@@ -29,8 +29,17 @@ pub fn panel(
     let simctl = simctl(platform, processes);
     let live = (!platform.is_isolated()).then(|| (processes.clone(), platform.environment()));
     let settings = settings.clone();
-    let wishes =
-        move |cx: &gpui::App| Wishes { is_on: settings.read(cx).is_on("browser.simulator") };
+    let wishes = move |cx: &gpui::App| {
+        let settings = settings.read(cx);
+        Wishes {
+            is_on: settings.is_on("browser.simulator"),
+            // Masked unless turned off: one that has no value masks.
+            mask_screenshots: settings
+                .value("browser.agentScreenshotMasking")
+                .and_then(|it| it.as_bool())
+                != Some(false),
+        }
+    };
     let home = platform.folders().path(Folder::Home).to_owned();
     let reach = Reach { simctl, live, home };
     let panel = overterm_simulator_view::panel(reach, wishes, window, cx)?;

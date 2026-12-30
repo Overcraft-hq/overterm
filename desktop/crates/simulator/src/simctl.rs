@@ -118,6 +118,11 @@ impl Simctl {
     }
 
     /// Every available device, booted first; none when simctl couldn't say.
+    /// The run's own folder its screenshots are written to.
+    pub fn scratch(&self) -> &std::path::Path {
+        &self.scratch
+    }
+
     pub fn devices(&self, cancel: &Cancel) -> Vec<Device> {
         let arguments: Vec<String> = verbs::LIST.iter().map(|it| (*it).to_owned()).collect();
         match self.run(&arguments, verbs::LIST_TIMEOUT, &[0], cancel) {
