@@ -7,6 +7,7 @@ use serde_json::json;
 use super::*;
 
 mod computer;
+mod git;
 
 /// An app that has one pane.
 #[derive(Default)]

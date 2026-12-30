@@ -68,6 +68,7 @@ overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-github = { path = "../../../core/crates/github" }
 overterm-import = { path = "../import" }
 overterm-inbox = { path = "../inbox" }
 overterm-incoming = { path = "../../../core/crates/incoming" }
