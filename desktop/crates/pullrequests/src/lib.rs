@@ -30,7 +30,7 @@ use overterm_platform::process::Processes;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 pub use load::{Loader, Selector, Target};
-pub use pane::{Log, Mode, Phase};
+pub use pane::{Log, Mode, Phase, TaskAsked};
 
 use crate::pane::PullRequestPane;
 
@@ -72,6 +72,15 @@ impl PullRequests {
         cx: &mut App,
     ) {
         self.0.update(cx, |it, _| it.set_opens(Rc::new(opens)));
+    }
+
+    /// Who opens New Task for the pull request shown: its branch, filled.
+    pub fn on_new_task(
+        &self,
+        opens: impl Fn(TaskAsked, &mut Window, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        self.0.update(cx, |it, _| it.set_opens_task(Rc::new(opens)));
     }
 
     /// Shows a pull request of the checkout's repository by its number, and brings the pane.

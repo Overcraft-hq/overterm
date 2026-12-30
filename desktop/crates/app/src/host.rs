@@ -348,6 +348,21 @@ impl Host for Editing {
             },
             cx,
         );
+        let editing = self.clone();
+        pull_requests.on_new_task(
+            move |asked, window, cx| {
+                let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+                let fill = overterm_tasks_view::Fill {
+                    branch: asked.branch,
+                    base: asked.base,
+                    text: asked.text,
+                };
+                workspace.update(cx, |it, cx| {
+                    crate::tasks::ask_filled(&editing, it, None, Some(fill), window, cx);
+                });
+            },
+            cx,
+        );
         let overgit = Overgit::new(&self.launch.platform, &self.launch.processes, window, cx);
         let pulls = pull_requests.clone();
         overgit.on_pull_request(move |number, window, cx| pulls.show(number, window, cx), cx);

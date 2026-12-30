@@ -30,6 +30,18 @@ const INBOX_AGAIN: Duration = Duration::from_secs(120);
 /// Who opens a pull request's review page: its checkout, its number.
 pub type OpensReview = Rc<dyn Fn(PathBuf, i64, &mut Window, &mut App)>;
 
+/// What New Task is asked for, from a pull request: its branch, where that begins when the
+/// repository has it only on origin, and what the agent is told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskAsked {
+    pub branch: String,
+    pub base: Option<String>,
+    pub text: String,
+}
+
+/// Who opens New Task, filled.
+pub type OpensTask = Rc<dyn Fn(TaskAsked, &mut Window, &mut App)>;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     /// The tab's branch's, or one picked.
@@ -98,6 +110,7 @@ pub(crate) struct PullRequestPane {
     again: Option<Task<()>>,
     doing: Option<Task<()>>,
     opens: Option<OpensReview>,
+    opens_task: Option<OpensTask>,
     _fields: [Subscription; 2],
 }
 
@@ -171,12 +184,61 @@ impl PullRequestPane {
             again: None,
             doing: None,
             opens: None,
+            opens_task: None,
             _fields: [hear_comment, hear_reply],
         }
     }
 
     pub fn set_opens(&mut self, opens: OpensReview) {
         self.opens = Some(opens);
+    }
+
+    pub fn set_opens_task(&mut self, opens: OpensTask) {
+        self.opens_task = Some(opens);
+    }
+
+    /// Whether New Task can be asked for the one shown: the checkout's own repository's, open
+    /// or a draft, from no fork — a fork's branch is no branch of this repository.
+    pub fn offers_task(&self) -> bool {
+        let detail = self.detail.as_ref();
+        let is_own_branch =
+            detail.is_some_and(|it| it.summary.state.is_live() && !it.cross_repository);
+        self.opens_task.is_some() && is_own_branch && self.shown_own().is_some()
+    }
+
+    /// New Task, filled with the pull request's branch: fetched from origin first where the
+    /// repository doesn't have it, and begun from there.
+    pub fn new_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(root), Some(opens), Some(detail)) =
+            (self.front.clone(), self.opens_task.clone(), self.detail.clone())
+        else {
+            return;
+        };
+        if !self.offers_task() || detail.summary.branch.starts_with('-') {
+            return;
+        }
+        let loader = self.loader.clone();
+        let summary = detail.summary.clone();
+        self.post_error = None;
+        cx.spawn_in(window, async move |this, cx| {
+            let base = loader.task_base(&root, &summary.branch).await;
+            let _ = overterm_field::here::update(&this, cx, |this, window, cx| match base {
+                Err(said) => {
+                    this.post_error = Some(said);
+                    cx.notify();
+                }
+                Ok(base) => {
+                    let mut text = format!("Pull request #{}: {}", summary.number, summary.title);
+                    if let Some(url) = &summary.url {
+                        text.push('\n');
+                        text.push_str(url);
+                    }
+                    let asked = TaskAsked { branch: summary.branch.clone(), base, text };
+                    window.defer(cx, move |window, cx| opens(asked, window, cx));
+                }
+            });
+        })
+        .detach();
     }
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {

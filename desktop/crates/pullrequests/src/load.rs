@@ -112,6 +112,26 @@ impl Loader {
         Some(said.trim().to_owned()).filter(|it| !it.is_empty())
     }
 
+    /// Where New Task begins a pull request's branch: nowhere where the repository has it
+    /// (it is checked out as it is), else origin's, fetched first.
+    pub async fn task_base(&self, root: &Path, branch: &str) -> Result<Option<String>, String> {
+        let git = self.git.as_ref().ok_or("There is no git on this app’s PATH.")?;
+        let local = format!("refs/heads/{branch}");
+        if self.git(root, &["rev-parse", "--verify", "--quiet", &local]).await.is_some() {
+            return Ok(None);
+        }
+        let arguments = ["fetch", "--quiet", "origin", "--", branch];
+        let ended = self.runner.run(git.read(root, &arguments).timeout(None)).await;
+        git_answer(&arguments, ended).map_err(|it| match it {
+            overterm_git::program::GitError::Failed { stderr, .. } if !stderr.trim().is_empty() => {
+                let first = stderr.lines().map(str::trim).find(|it| !it.is_empty());
+                format!("{branch} couldn’t be fetched: {}", first.unwrap_or_default())
+            }
+            other => format!("{branch} couldn’t be fetched: {other}"),
+        })?;
+        Ok(Some(format!("origin/{branch}")))
+    }
+
     /// The base, the commits, whether the branch is pushed, the repository's name.
     pub async fn facts(&self, root: &Path) -> Facts {
         let head =

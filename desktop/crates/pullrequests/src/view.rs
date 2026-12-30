@@ -266,6 +266,17 @@ impl PullRequestPane {
                 .tooltip(tip("Its files side by side, over the tabs", &theme))
                 .on_click(cx.listener(|this, _, window, cx| this.review(window, cx))),
         );
+        if self.offers_task() {
+            verbs = verbs.child(
+                push("New Task…", false, &theme)
+                    .debug_selector(|| "New Task".into())
+                    .tooltip(tip(
+                        "A worktree on its branch, and an agent in it — New Task's sheet, filled",
+                        &theme,
+                    ))
+                    .on_click(cx.listener(|this, _, window, cx| this.new_task(window, cx))),
+            );
+        }
         if let Some(url) = summary.url.clone() {
             verbs = verbs.child(
                 push("Copy Link", false, &theme)
