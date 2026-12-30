@@ -188,7 +188,9 @@ fn a_nodes_last_quarter_of_an_hour_is_beside_its_number(cx: &mut TestAppContext)
     assert_eq!(strip(&mut stage, "cart-7f9", Used::Cpu), None, "a pod has none");
     stage.types(":nodes");
     stage.keys("enter");
-    stage.until("a cell", |it| strip(it, "one", Used::Memory).is_some());
+    // The nodes' own list, not the pods' still: a strip is the ring's, there before the
+    // nodes are listed, and so is the column of the pods' Memory.
+    stage.until("a cell", |it| it.names() == ["one"] && strip(it, "one", Used::Memory).is_some());
     let memory = strip(&mut stage, "one", Used::Memory).unwrap();
     assert_eq!((memory.cells.len(), memory.filled()), (60, 1), "one that nobody saw isn't 0");
     assert!((memory.now().unwrap() - 1.0 / 3.0).abs() < 0.01, "{memory:?}");
