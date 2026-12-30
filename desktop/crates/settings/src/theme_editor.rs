@@ -23,6 +23,7 @@ use overterm_themes::gallery::{edited, editor_start};
 use overterm_themes::{file, yours};
 
 use crate::page::{SettingsPage, named};
+use crate::picker::Target;
 
 /// Each well: its key in the theme's file, and its words.
 pub(crate) const WELLS: [(&str, &str); 4] = [
@@ -113,14 +114,21 @@ impl SettingsPage {
                 if let Some(edit) = &mut this.yours.editing {
                     edit.typing = None;
                 }
+                this.picking = None;
                 cx.notify();
             }
             _ => {}
         })
         .detach();
         window.focus(&field.focus_handle(cx), cx);
+        let colour = edit.colours.get(key).copied();
         edit.typing = Some((key.to_owned(), field));
         edit.error = None;
+        // Beside the line, its picker.
+        let target = Target::Well(key.to_owned());
+        if self.picking.as_ref().is_none_or(|it| it.target != target) {
+            self.open_picker(target, colour, cx);
+        }
         cx.notify();
     }
 
@@ -133,6 +141,7 @@ impl SettingsPage {
                 edit.colours.insert(key.clone(), colour);
                 edit.typing = None;
                 edit.error = None;
+                self.picking = None;
             }
             None => edit.error = Some(format!("“{}” isn't a colour: #rrggbb", text.trim())),
         }
@@ -141,6 +150,7 @@ impl SettingsPage {
 
     pub(crate) fn cancel_theme_edit(&mut self, cx: &mut Context<Self>) {
         self.yours.editing = None;
+        self.picking = None;
         cx.notify();
     }
 
@@ -175,6 +185,7 @@ impl SettingsPage {
                 match written {
                     Ok(saved) => {
                         this.yours.editing = None;
+                        this.picking = None;
                         this.reread_themes(cx);
                         this.pick_theme(&saved, cx);
                     }
@@ -399,6 +410,8 @@ impl SettingsPage {
             .pl(px(56.0))
             .children(ANSI.iter().map(|it| div().w(px(26.0)).child(self.small(*it))));
         let preview = self.preview(&edited(base, &edit.colours));
+        let typing = edit.typing.as_ref().map(|it| Target::Well(it.0.clone()));
+        let picker = typing.and_then(|it| self.picker(&it, cx));
         let name = edit.duplicate.then(|| {
             div()
                 .w(px(280.0))
@@ -426,6 +439,7 @@ impl SettingsPage {
                 .child(div().flex().gap(px(20.0)).child(div().w(px(240.0)).child(preview)).child(
                     div().flex().flex_col().gap(px(8.0)).child(wells).child(names).children(rows),
                 ))
+                .children(picker)
                 .children(error)
                 .child(
                     div()

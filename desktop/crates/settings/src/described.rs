@@ -5,13 +5,14 @@
 
 use gpui::{App, Context, Window};
 use overterm_settings::keybindings::COMMANDS;
-use overterm_settings::schema::{Section, spec};
+use overterm_settings::schema::{Kind, Section, spec};
 use overterm_settings::search::SearchResults;
-use overterm_themes::catalog;
+use overterm_themes::{ThemeColor, catalog};
 use overterm_window::Node;
 
 use crate::json::{self, Mode};
 use crate::page::SettingsPage;
+use crate::picker::Target;
 use crate::rows;
 use crate::shortcuts::{self, Answer};
 
@@ -111,6 +112,7 @@ impl SettingsPage {
         if sections.contains(&Section::Themes) && !results.searching() {
             all.extend(self.themes_described(cx));
         }
+        all.extend(self.picker_node());
         all
     }
 
@@ -162,6 +164,22 @@ impl SettingsPage {
                 }
                 None => Err(format!("{key} isn't turned with a press")),
             });
+        }
+        if let Some(key) = id.strip_prefix("settings.colour.") {
+            let Some(spec) = spec(key).filter(|it| matches!(it.kind, Kind::Color)) else {
+                return Some(Err(format!("no colour setting is {key}")));
+            };
+            let now = self.value(spec.key, cx);
+            let now = now.as_ref().and_then(|it| it.as_str()).and_then(ThemeColor::parse);
+            self.open_picker(Target::Setting(spec.key), now, cx);
+            return Some(Ok(()));
+        }
+        if let Some(name) = id.strip_prefix("settings.picker.swatch.") {
+            return Some(self.pick_swatch(name, cx));
+        }
+        if id == "settings.picker.done" {
+            self.close_picker(cx);
+            return Some(Ok(()));
         }
         if let Some(command) = id.strip_prefix("settings.key.") {
             let Some(command) = overterm_settings::keybindings::command(command) else {
