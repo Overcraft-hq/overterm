@@ -143,8 +143,11 @@ fn build(kept: &Path, library: &Path, zig_version: &str) {
     fs::write(work.join("build.zig.zon"), PIN).expect("written");
     fs::write(work.join("build.zig"), FETCHER).expect("written");
 
-    // The source, checked against its hash, into zig-pkg/<hash>.
-    zig.run(work, ["build", "--fetch"]);
+    // The source, checked against its hash, into zig-pkg/<hash>; and what it
+    // depends on, some from codeberg.org, which now and then refuses a fetch
+    // ("unable to discover remote git server capabilities"): CI's macOS jobs
+    // failed on it twice in a row. Asked three times, a while apart.
+    zig.run_retried(work, ["build", "--fetch"], &[10, 30]);
     let source = work.join("src");
     fs::rename(work.join("zig-pkg").join(quoted(PIN, ".hash = ")), &source)
         .expect("Zig fetched the source it was asked for");
@@ -227,6 +230,22 @@ impl Zig {
              Install mise (https://mise.jdx.dev), or Zig {version} itself \
              (https://ziglang.org/download), and build again (docs/rust.md)."
         );
+    }
+
+    /// As [`Zig::run`], tried again after each of `waits` seconds while it fails:
+    /// for what reaches the network. What a failed try left is Zig's own to
+    /// redo (its cache keeps only what it checked).
+    fn run_retried<S: AsRef<OsStr>>(&self, folder: &Path, arguments: [S; 2], waits: &[u64]) {
+        for wait in waits {
+            let mut command = Command::new(&self.0[0]);
+            command.args(&self.0[1..]).args(&arguments).current_dir(folder);
+            if command.status().expect("Zig starts").success() {
+                return;
+            }
+            println!("cargo:warning=Zig's fetch failed; again in {wait} s");
+            std::thread::sleep(std::time::Duration::from_secs(*wait));
+        }
+        self.run(folder, arguments);
     }
 
     fn run<S: AsRef<OsStr>>(&self, folder: &Path, arguments: impl IntoIterator<Item = S>) {
