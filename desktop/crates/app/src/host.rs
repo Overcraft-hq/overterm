@@ -198,10 +198,14 @@ impl Host for Editing {
                     .is_some_and(|it| crate::earlier::is_isolated(&self.began, it));
         let pane = self.terminal(directory, window, cx)?;
         self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
+        crate::learning::note(overterm_onboarding::start_state::Event::AgentTabStarted, cx);
         Ok(pane)
     }
 
     fn palette(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        cx.defer(|cx| {
+            crate::learning::note(overterm_onboarding::start_state::Event::PaletteOpened, cx)
+        });
         use overterm_palette_view::rows::{self, Set};
         let own = self.settings.clone();
         let set: Set =
@@ -1282,6 +1286,7 @@ pub fn workspace(
     Told::follow(&editing.told, &this, window, cx);
     editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
     editing.turns.update(cx, |turns, cx| turns.follow(&this, cx));
+    crate::learning::follow(window, cx);
     let settings = editing.settings.clone();
     let every = move |cx: &App| settings.read(cx).activity().every;
     editing.reads.follows_ports(window, every, cx);

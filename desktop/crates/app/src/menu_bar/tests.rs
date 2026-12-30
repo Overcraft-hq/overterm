@@ -61,7 +61,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has three more, to hide apps and for its secure keyboard entry.
-    let count = if cfg!(target_os = "macos") { 161 } else { 158 };
+    let count = if cfg!(target_os = "macos") { 164 } else { 161 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -351,6 +351,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
     let secure = cfg!(target_os = "macos").then_some("Secure Keyboard Entry");
     let whats_new = format!("What’s New in {VERSION}");
     let begun = secure.into_iter().chain([taking::NAME, "Check for Updates…", whats_new.leak()]);
+    let begun = begun.chain(["Getting Started", "Check Setup…", "Reset Tips"]);
     let all = known.chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;

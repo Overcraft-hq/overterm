@@ -33,6 +33,7 @@
 //! | `wanted` | the tabs of all windows that want the person, and going to one |
 //! | `peek` | every tab at once, each as it is now, to go to one |
 //! | `asking`, `confirming` | what is asked in the corner; over the window, before what can't be undone |
+//! | `slots` | what the app lays into every window: a card under the sidebar's panel, a line under the strip |
 //! | `laid` | what is laid over the window to type in and go somewhere from |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
@@ -84,6 +85,7 @@ mod selecting;
 mod session;
 mod sheet;
 mod sidebar;
+mod slots;
 mod splits;
 mod strip;
 mod suspending;
@@ -109,7 +111,9 @@ pub use confirming::Confirmation;
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
-pub use keys::{AskPanel, ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
+pub use keys::{
+    AskPanel, ShowPanel, bind_keys, has, is_free, key_words, only_shown, words_of_both, written,
+};
 pub use laid::{over_card, over_field, over_ground, over_keys};
 pub use looks::{forget_look, keep_look, look, set_looks};
 pub use losses::{
@@ -128,6 +132,7 @@ pub use quitting::{quit, quit_when_done, quits_when_done};
 pub use rows::{Row, RowKind, Rows};
 pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
+pub use slots::{Draw, Place as SlotPlace, Say, Slot, SlotPress, set_slot};
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone, color, status};
 pub use wanted::{Agents, Waits, every_tab, go_to_tab, show_info, waits, wanted};

@@ -26,7 +26,7 @@ use crate::kept::write;
 use crate::settings::Settings;
 use crate::{kept, session, settings};
 
-const FILE: &str = "onboarding.json";
+pub(crate) const FILE: &str = "onboarding.json";
 
 pub struct FirstStart {
     platform: Platform,
@@ -125,11 +125,14 @@ pub fn welcome(
         write: std::rc::Rc::new(move |key, value, cx| {
             write.update(cx, |it, cx| it.set(key, value, cx));
         }),
-        not_found: Vec::new(),
+        not_found: std::rc::Rc::new(crate::learning::not_found),
         more_themes: std::rc::Rc::new(|window, cx| {
             overterm_settings_page::open_at("appearance.theme", window, cx);
         }),
-        check_setup: None,
+        check_setup: Some({
+            let editing = editing.clone();
+            std::rc::Rc::new(move |window, cx| crate::learning::show_setup(&editing, window, cx))
+        }),
     };
     overterm_onboarding_view::show(workspace, choices, window, cx);
 }
@@ -144,6 +147,11 @@ pub fn recall(platform: &Platform, key: &str) -> Option<Json> {
 /// `value` kept under `key` in `onboarding.json`, the rest as it was; none takes it
 /// out. A file that can't be read is left alone.
 pub fn remember(platform: &Platform, key: &str, value: Option<Json>) -> io::Result<()> {
+    remember_all(platform, vec![(key, value)])
+}
+
+/// Several at once, in one write.
+pub fn remember_all(platform: &Platform, writes: Vec<(&str, Option<Json>)>) -> io::Result<()> {
     let file = platform.folders().make(Folder::Support)?.join(FILE);
     let mut all: Map<String, Json> = match fs::read(&file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other)?,
@@ -151,10 +159,12 @@ pub fn remember(platform: &Platform, key: &str, value: Option<Json>) -> io::Resu
         Err(error) => return Err(error),
     };
     let before = all.clone();
-    match value {
-        Some(value) => all.insert(key.to_owned(), value),
-        None => all.remove(key),
-    };
+    for (key, value) in writes {
+        match value {
+            Some(value) => all.insert(key.to_owned(), value),
+            None => all.remove(key),
+        };
+    }
     if all == before {
         return Ok(());
     }

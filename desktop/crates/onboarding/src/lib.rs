@@ -1,5 +1,6 @@
-//! The welcome sheet a fresh install opens with, once (issue-tracker#189; Swift's `Welcome`,
-//! `WelcomeView`): which panels the person uses and how it should look. Every choice is the
+//! Learning as you go (issue-tracker#189): the Start card and the tips (`start`, `card`),
+//! the Setup page (`setup`), and the welcome sheet a fresh install opens with, once (Swift's
+//! `Welcome`, `WelcomeView`): which panels the person uses and how it should look. Every choice is the
 //! setting itself, written as it is pressed — Continue only closes the sheet — so there is
 //! nothing to save, and Settings changes each one later. Its words and the looks' settings are
 //! `overterm-onboarding`'s; whether this start is a fresh install's first, and remembering that
@@ -10,10 +11,19 @@
 //! - **A panel whose tool isn't on this computer** says so under its name (the fresh install's
 //!   look at the computer, `fresh_install::panels_to_hide`); it can still be turned on.
 
+mod card;
+mod setup;
+mod start;
 #[cfg(test)]
 mod tests;
 
+pub use card::{Acts, slots};
+pub use setup::{Ground as SetupGround, show as show_setup};
+pub use start::{FIRST_LAUNCH_KEY, Ground, Keep, Probe, SCENARIO_KEY, Start, learner, note};
+
+use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use gpui::accesskit::Role;
 use gpui::{
@@ -22,12 +32,13 @@ use gpui::{
     prelude::*, px,
 };
 use overterm_e2e::Node;
-use overterm_onboarding::Panel;
+use overterm_onboarding::start_state::Step;
 use overterm_onboarding::start_text::{PITCH, PRIVACY};
 use overterm_onboarding::welcome::{
     self, CHECK_SETUP, DONE, MORE_THEMES, PANELS, PANELS_LINE, PANELS_TITLE, THEME_TITLE, TITLE,
     ThemeChoice,
 };
+use overterm_onboarding::{NotificationPermission, Panel, Section};
 use overterm_settings::value::Value;
 use overterm_window::{ChromeTheme, Workspace, over_card, over_ground, over_keys};
 
@@ -42,6 +53,24 @@ pub type Read = Rc<dyn Fn(&str, &App) -> Option<Value>>;
 pub type Write = Rc<dyn Fn(&'static str, Option<Value>, &mut App)>;
 /// Somewhere else in the window.
 pub type Go = Rc<dyn Fn(&mut Window, &mut App)>;
+/// Something of the app's done.
+pub type Does = Rc<dyn Fn(&mut App)>;
+/// A command by its name in the file of a person's keys.
+pub type Command = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+/// A Settings page, at a setting where one is named.
+pub type ToSettings = Rc<dyn Fn(Section, Option<&str>, &mut Window, &mut App)>;
+/// The key a command is on now, as a person reads it.
+pub type KeyOf = Rc<dyn Fn(&str, &App) -> Option<String>>;
+/// A line given to the window: copied, or typed into a new tab.
+pub type Line = Rc<dyn Fn(String, &mut Window, &mut App)>;
+/// An address opened in the system's browser.
+pub type OpenUrl = Rc<dyn Fn(&str, &mut App)>;
+/// The steps done and when, and when a fresh install first launched.
+pub type Steps = Rc<dyn Fn(&App) -> (BTreeMap<Step, SystemTime>, Option<SystemTime>)>;
+/// Notifications as the system says now; none where it isn't read.
+pub type Permission = Rc<dyn Fn(&App) -> Option<NotificationPermission>>;
+/// The panels whose tool wasn't found on this computer, as it is known now.
+pub type NotFound = Rc<dyn Fn(&App) -> Vec<Panel>>;
 
 /// What the sheet reads and writes: the app's settings, and where its two buttons go.
 #[derive(Clone)]
@@ -50,8 +79,8 @@ pub struct Choices {
     pub read: Read,
     /// A setting written; none takes it back to its default.
     pub write: Write,
-    /// The panels whose tool wasn't found on this computer.
-    pub not_found: Vec<Panel>,
+    /// The panels whose tool wasn't found on this computer, as it is known now.
+    pub not_found: NotFound,
     /// Settings ▸ Themes, the sheet closed first.
     pub more_themes: Go,
     /// The setup check, the sheet closed first; none where there is none yet.
@@ -198,7 +227,7 @@ impl Welcome {
                 .id(&format!("welcome.panel.{}", panel.name()))
                 .text(&panel.title());
             tile = tile.state(if self.is_on(panel, cx) { "on" } else { "off" });
-            if self.choices.not_found.contains(&panel) {
+            if (self.choices.not_found)(cx).contains(&panel) {
                 tile = tile.state("not found");
             }
             if self.place == Place::Panel(at) {
@@ -232,7 +261,7 @@ impl Welcome {
         let theme = self.theme;
         let on = self.is_on(panel, cx);
         let focused = self.place == Place::Panel(at);
-        let missing = self.choices.not_found.contains(&panel).then(|| {
+        let missing = (self.choices.not_found)(cx).contains(&panel).then(|| {
             div().text_size(px(10.5)).text_color(theme.orange_text).child(welcome::NOT_FOUND)
         });
         div()

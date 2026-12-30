@@ -15,6 +15,7 @@ use crate::commands::{ToggleSidebar, command};
 use crate::icons::{Icon, icon};
 use crate::keys;
 use crate::panel::{About, Front, Panel, Stands};
+use crate::slots::Place;
 use crate::theme::ChromeTheme;
 use crate::workspace::Workspace;
 
@@ -336,17 +337,20 @@ impl Workspace {
     /// The rail and its panel, a card of their own.
     pub(crate) fn column(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         if self.panels.is_empty() || !self.sidebar.is_open {
             return None;
         }
         let theme = self.theme;
+        // What the app lays under the panel: Getting Started.
+        let foot = self.shown_panel().and_then(|_| self.slot_drawn(Place::SidebarFoot, window, cx));
         let panel = self.shown_panel().map(|it| {
             let whole = StyleRefinement::default().size_full();
             let width = px(self.sidebar.width(Self::room(window)));
-            div().w(width).h_full().child(it.view().cached(whole))
+            let view = div().flex_1().min_h_0().child(it.view().cached(whole));
+            div().w(width).h_full().flex().flex_col().child(view).children(foot)
         });
         let is_wide = panel.is_some();
         let column = div().flex().h_full().child(self.rail(cx)).children(panel);

@@ -27,6 +27,7 @@ mod handed;
 mod helpers;
 mod host;
 mod kept;
+mod learning;
 mod lines;
 mod links;
 mod menu_bar;
@@ -187,6 +188,18 @@ fn open(
             });
         });
     });
+    learning::fresh_install(&editing, launched.as_ref(), cx);
+    cx.on_action(|_: &menu_bar::GettingStarted, cx| learning::getting_started(cx));
+    cx.on_action(|_: &menu_bar::ResetTips, cx| learning::reset_tips(cx));
+    let setup = editing.clone();
+    cx.on_action(move |_: &menu_bar::CheckSetup, cx| {
+        let setup = setup.clone();
+        // The window it is asked in can't be reached until that is done.
+        cx.defer(move |cx| {
+            let Some(front) = cx.active_window() else { return };
+            let _ = front.update(cx, |_, window, cx| learning::show_setup(&setup, window, cx));
+        });
+    });
     let updates = editing.updates.clone();
     cx.on_action(move |_: &menu_bar::WhatsNew, cx| {
         let updates = updates.clone();
@@ -246,6 +259,9 @@ fn open(
         let _ = front.update(cx, |workspace, window, cx| {
             window.activate_window();
             taking.tell(&editing, window, cx);
+            if let Some(launched) = &launched {
+                learning::begin(launched, cx);
+            }
             if launched == Some(overterm_onboarding::first_run::Launch::Fresh) {
                 first::welcome(&editing, workspace, window, cx);
             }
