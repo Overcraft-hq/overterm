@@ -6493,6 +6493,7 @@ dependencies = [
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
+ "overterm-agents",
  "overterm-field",
  "overterm-git",
  "overterm-github",

@@ -85,6 +85,8 @@ pub(crate) struct OvergitPanel {
     /// When gh was last asked, and whether the next read asks it anyway.
     pulls_at: Option<Instant>,
     pulls_due: bool,
+    /// What the last pull request list said of CI: the tabs it marks.
+    pub(crate) ci: crate::ci::CiWatch,
     _query: Subscription,
     /// Which sections were read, in order: the tests' check that a closed one never is.
     #[cfg(test)]
@@ -147,6 +149,7 @@ impl OvergitPanel {
             opens_pull: None,
             pulls_at: None,
             pulls_due: false,
+            ci: crate::ci::CiWatch::default(),
             _query: listening,
             #[cfg(test)]
             read_log: Vec::new(),
@@ -349,7 +352,11 @@ impl OvergitPanel {
                 {
                     this.hearing = this.follow(dirs, cx);
                 }
+                let pulls = open.contains(&Section::PullRequests).then(|| sections.pulls.clone());
                 this.takes(overview, sections, &open);
+                if let Some(Some(Ok(list))) = pulls {
+                    this.tell_ci(&list, cx);
+                }
                 this.find_notes(cx);
                 this.lay(cx);
                 if std::mem::take(&mut this.is_due) {
