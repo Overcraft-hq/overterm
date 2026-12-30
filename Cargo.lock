@@ -6806,6 +6806,7 @@ dependencies = [
 name = "overterm-simulator"
 version = "0.0.0"
 dependencies = [
+ "image",
  "overterm-answers",
  "overterm-browser",
  "overterm-platform",
@@ -6819,10 +6820,12 @@ name = "overterm-simulator-kit"
 version = "0.0.0"
 dependencies = [
  "block2 0.6.2",
+ "image",
  "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "overterm-browser",
  "overterm-simulator",
  "raw-window-handle",
 ]
@@ -6831,11 +6834,13 @@ dependencies = [
 name = "overterm-simulator-view"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "gpui",
  "overterm-bridge",
  "overterm-browser",
  "overterm-field",
+ "overterm-masking",
  "overterm-platform",
  "overterm-simulator",
  "overterm-simulator-kit",

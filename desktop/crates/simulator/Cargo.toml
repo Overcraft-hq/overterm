@@ -20,5 +20,7 @@ serde_json.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
+# A picture drawn and read back in the masking's tests.
+image = { workspace = true, features = ["png"] }
 overterm-answers = { path = "../../../core/crates/answers" }
 tempfile.workspace = true

@@ -154,6 +154,10 @@ impl Set {
             },
             simulator: overterm_simulator_view::AgentWishes {
                 is_on: is_on("browser.simulator") && is_on("browser.simulatorAgentAccess"),
+                mask_screenshots: settings
+                    .value("browser.agentScreenshotMasking")
+                    .and_then(|it| it.as_bool())
+                    != Some(false),
             },
             hears_hooks: settings.value("agents.hooks").and_then(|it| it.as_bool()) != Some(false),
             terraform: crate::terraform::program(settings),

@@ -27,11 +27,33 @@
 
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+mod vision;
 
 use std::path::Path;
 
 pub use overterm_simulator::hid::{Button, Direction, Touch};
 use raw_window_handle::HasWindowHandle;
+
+/// Every line of text Vision reads in a PNG, each its readings, best first
+/// (`overterm_simulator::ocr`'s reader). Off the Mac there is none: no
+/// picture is read, so none is masked, so none leaves.
+pub fn recognize(
+    png: &[u8],
+) -> Result<Vec<Vec<overterm_simulator::ocr::Candidate<'static>>>, overterm_simulator::ocr::Failure>
+{
+    #[cfg(target_os = "macos")]
+    {
+        vision::recognize(png)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = png;
+        Err(overterm_simulator::ocr::Failure::Recognition(
+            "there is no text recognition on this system".to_owned(),
+        ))
+    }
+}
 
 /// A place in the window, in points from its top left corner: GPUI's.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

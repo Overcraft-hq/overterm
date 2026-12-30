@@ -30,7 +30,7 @@ use overterm_platform::process::{Environment, Processes};
 use overterm_simulator::simctl::Simctl;
 use overterm_window::{About, ChromeTheme, Front, Icon, Node, Panel, Stands, Workspace};
 
-pub use crate::agents::{AgentWishes, NO_PICTURE, agent_feature};
+pub use crate::agents::{AgentWishes, agent_feature};
 use crate::column::Column;
 
 pub static SIMULATOR: About = About {

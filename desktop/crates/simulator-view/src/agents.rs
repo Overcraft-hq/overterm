@@ -9,22 +9,29 @@
 //! - `sim_tap` and `sim_type` are listed only while some window's column
 //!   shows a booted device live and takes its input; they are sent to that
 //!   column, which presses on the interface's thread.
-//! - `sim_screenshot` gives no picture: what is secret on it would be boxed
-//!   out by reading the screen (Swift's OCR), which isn't here yet, and a
-//!   picture that can't be masked never leaves. It says so.
+//! - `sim_screenshot` is the device's own PNG with what looks secret boxed
+//!   out by what Vision reads on it (`overterm_simulator::ocr`, Swift's
+//!   `ScreenshotOCR`): token shapes and the app's secret env values, unless
+//!   `browser.agentScreenshotMasking` is off. Where the text can't be read,
+//!   no picture leaves.
 //!
 //! Agents never boot, erase or install: a booted device or nothing.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use base64::Engine as _;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use futures::channel::mpsc::UnboundedSender;
 use overterm_bridge::{Act, Answer, Call, Feature, Plan, Tool, ToolError};
+use overterm_platform::process::Cancel;
 use overterm_simulator::agent::{self, Stroke, UrlCheck};
 use overterm_simulator::geometry::Point;
 use overterm_simulator::list::Device;
+use overterm_simulator::ocr;
 use overterm_simulator::simctl::Simctl;
 use overterm_simulator::tools::{self, Control, Definition, Reply, Screen};
+use overterm_simulator::verbs::Picture;
 
 /// What a window's column shows, as the bridge's threads read it.
 pub(crate) struct Seen {
@@ -104,10 +111,11 @@ fn input_live() -> bool {
 pub struct AgentWishes {
     /// `browser.simulator` and `browser.simulatorAgentAccess`.
     pub is_on: bool,
+    /// `browser.agentScreenshotMasking`: a screenshot's secrets boxed out.
+    pub mask_screenshots: bool,
 }
 
-/// `sim_screenshot`'s answer while no picture can be masked.
-pub const NO_PICTURE: &str = "No picture: Overterm boxes out what looks secret on a simulator's screen by reading it, and can't read it here yet — a picture that can't be masked never leaves. sim_devices, sim_open_url, sim_launch, sim_terminate and sim_appearance still work; ask the person what the screen shows.";
+type Wished = Arc<dyn Fn() -> AgentWishes + Send + Sync>;
 
 /// The tools; none where there is no simctl (off the Mac, or an isolated
 /// run without a stand-in).
@@ -116,18 +124,23 @@ pub fn agent_feature(
     wishes: impl Fn() -> AgentWishes + Send + Sync + 'static,
 ) -> Option<Feature> {
     let simctl = Arc::new(simctl?);
-    let mut feature = Feature::new("Simulator", move || wishes().is_on, tools::UNAVAILABLE)
+    let wishes: Wished = Arc::new(wishes);
+    let on = wishes.clone();
+    let mut feature = Feature::new("Simulator", move || on().is_on, tools::UNAVAILABLE)
         .instructions(tools::INSTRUCTIONS);
     for definition in tools::definitions() {
-        feature = feature.tool(tool(definition, simctl.clone()));
+        feature = feature.tool(tool(definition, simctl.clone(), wishes.clone()));
     }
     Some(feature)
 }
 
-fn tool(definition: Definition, simctl: Arc<Simctl>) -> Tool {
+fn tool(definition: Definition, simctl: Arc<Simctl>, wishes: Wished) -> Tool {
     let Definition { name, description, schema, only_while_live, .. } = definition;
     let tool = match name {
-        "sim_devices" | "sim_screenshot" => {
+        "sim_screenshot" => Tool::reads(name, description, schema, move |call| {
+            screenshot(call, &simctl, wishes().mask_screenshots)
+        }),
+        "sim_devices" => {
             Tool::reads(name, description, schema, move |call| answer(name, call, &simctl))
         }
         "sim_launch" | "sim_appearance" => {
@@ -149,10 +162,59 @@ fn answer(name: &str, call: &Call, simctl: &Simctl) -> Result<Answer, ToolError>
     let screen = screen.as_deref().map(|it| it as &dyn Screen);
     match tools::call(name, call.arguments(), simctl as &dyn Control, screen) {
         Ok(Reply::Text(text)) => Ok(Answer::text(text)),
-        Ok(Reply::Screenshot(_)) => Ok(Answer::error(NO_PICTURE)),
+        // Only `sim_screenshot` answers it, and that is `screenshot`'s.
+        Ok(Reply::Screenshot(device)) => {
+            Ok(Answer::error(format!("No screenshot of {} was taken.", device.label())))
+        }
         Err(tools::ToolError::Arguments(why)) => Err(ToolError::arguments(why)),
         Err(tools::ToolError::Result(why)) => Ok(Answer::error(why)),
     }
+}
+
+/// The secret values of the app's environment, which every pane starts
+/// with, each once: what a shell exported after it started isn't known here.
+fn secret_values() -> Vec<String> {
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    let mut out: Vec<String> = Vec::new();
+    for value in overterm_masking::names::values(&env, &[]) {
+        if !out.iter().any(|it| it == value) {
+            out.push(value.to_owned());
+        }
+    }
+    out
+}
+
+/// `sim_screenshot` (Swift's `SimulatorMCP.screenshot`): the device's own
+/// PNG, masked by what is read on it; a picture masking can't read never
+/// leaves.
+fn screenshot(call: &Call, simctl: &Simctl, masked: bool) -> Result<Answer, ToolError> {
+    let screen = screen();
+    let screen = screen.as_deref().map(|it| it as &dyn Screen);
+    let device = match tools::target(call.arguments(), simctl as &dyn Control, screen) {
+        Ok(device) => device,
+        Err(tools::ToolError::Arguments(why)) => return Err(ToolError::arguments(why)),
+        Err(tools::ToolError::Result(why)) => return Ok(Answer::error(why)),
+    };
+    let Some(png) = simctl.screenshot(&device.udid, Picture::Png, &Cancel::new()) else {
+        return Ok(Answer::error(format!("simctl took no screenshot of {}.", device.label())));
+    };
+    let values = masked.then(secret_values);
+    let shot = match ocr::mask(png, values.as_deref(), overterm_simulator_kit::recognize) {
+        Ok(shot) => shot,
+        Err(why) => {
+            return Ok(Answer::error(format!(
+                "No screenshot left Overterm: its text couldn't be read to mask it ({why})."
+            )));
+        }
+    };
+    Ok(Answer::image(base64::engine::general_purpose::STANDARD.encode(&shot.png), "image/png")
+        .and_text(said(&device.label(), &shot)))
+}
+
+/// What a screenshot says of itself: the device, its size, what was hidden.
+fn said(label: &str, shot: &ocr::Masked) -> String {
+    let size = ocr::size_words(&shot.png).map(|it| format!(", {it}")).unwrap_or_default();
+    format!("{label}{size}. {}", shot.caption())
 }
 
 /// A call that acts: its arguments checked, the person asked, then run.
