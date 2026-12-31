@@ -281,6 +281,9 @@ impl RequestView {
             return;
         }
         self.file = copy;
+        // What the last thing done said lasts until the next edit, the
+        // form's as well as the text's.
+        self.said = None;
         let text = self.file.text();
         self.editor.update(cx, |it, cx| it.set_text(text, window, cx));
         self.refresh(false, window, cx);

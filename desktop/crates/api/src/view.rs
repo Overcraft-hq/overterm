@@ -840,7 +840,7 @@ impl RequestView {
             .into_any_element()
     }
 
-    fn redirect_entries(&self, cx: &Context<Self>) -> Vec<overterm_window::Entry> {
+    pub(crate) fn redirect_entries(&self, cx: &Context<Self>) -> Vec<overterm_window::Entry> {
         let wishes = self.hub.read(cx).wishes;
         let now = self.file.follows_redirects();
         let app =

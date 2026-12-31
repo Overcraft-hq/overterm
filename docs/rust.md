@@ -4312,7 +4312,11 @@ open.
 - **As a scenario reads it** (`described`, `described_request`): the tree's lines, the requests
   open (`api.open.<n>`, `.close`), the one shown — its kind, address and tabs, what is
   undefined, a WebSocket's state and transcript (`api.ws.*`), a gRPC call's status and replies
-  or its stream (`api.grpc.*`), a GraphQL schema, the response's text — never a secret.
+  or its stream (`api.grpc.*`), a GraphQL schema, the response's text, the environment chip
+  and where the last response went, the tab's mode, its rows by name (`api.rows.<block>.<n>`,
+  a value may be a credential) and an environment's secrets by name, the secret offer, the
+  Settings tab — never a secret. What the last thing done said (`said`) lasts until the next
+  edit, the form's too.
 - **An environment** (a collection's Open Environment “…”) opens as its table: the Vars tab
   over `vars`, each row with Secret, which moves the value to the platform's secret store
   (under Swift's names), the name into `vars:secret` and out of `vars` — the file never holds

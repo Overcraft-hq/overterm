@@ -8,7 +8,7 @@ use gpui::{Context, Focusable as _, Window};
 use overterm_e2e::Node;
 
 use crate::form::{Kind, Tab};
-use crate::request::RequestView;
+use crate::request::{RequestView, Shown};
 use crate::socket::{Entry, Kind as Line};
 
 /// A transcript's line as it reads: its mark, then what it says.
@@ -54,6 +54,7 @@ impl RequestView {
         if let Some(said) = &self.said {
             nodes.push(Node::new("said").id("api.request.said").text(said));
         }
+        self.form_nodes(&mut nodes, cx);
         if self.is_websocket() {
             self.websocket_nodes(&mut nodes, cx);
         }
@@ -70,6 +71,85 @@ impl RequestView {
             );
         }
         nodes
+    }
+
+    /// The environment chip, where the last response went, the tab's mode
+    /// and its rows — each by its name alone, a value may be a credential —,
+    /// an environment's secrets by name, the secret offer, the Settings tab.
+    fn form_nodes(&self, nodes: &mut Vec<Node>, cx: &gpui::App) {
+        if let Some(collection) = &self.collection {
+            let words = crate::marks::chip_words(&self.hub, collection, cx);
+            nodes.push(Node::new("button").id("api.request.environment").text(&words));
+        }
+        let hub = self.hub.read(cx);
+        if let Some(result) = hub.results.get(&self.path)
+            && let Some(plan) = &result.plan
+        {
+            let words = match &result.environment_name {
+                Some(name) => format!("{} {} · {name}", plan.method, plan.url),
+                None => format!("{} {}", plan.method, plan.url),
+            };
+            nodes.push(Node::new("said").id("api.went").text(&words));
+        }
+        let mode = match self.tab {
+            Tab::Body => Some(self.file.body_mode().title()),
+            Tab::Auth => Some(crate::form::auth_mode(&self.file, self.kind).title()),
+            _ => None,
+        };
+        if let Some(mode) = mode {
+            nodes.push(Node::new("button").id("api.mode").text(mode));
+        }
+        if self.tab == Tab::Auth
+            && let Some(offer) = self.secret_offer(cx)
+        {
+            let words = match offer.environment {
+                Some(environment) => format!("Move to a Secret of “{environment}”"),
+                None => "Pick an environment to keep it in the secret store instead.".into(),
+            };
+            nodes.push(Node::new("said").id("api.secret.offer").text(&words));
+        }
+        for shown in &self.shown {
+            match shown {
+                Shown::Rows { block, rows } => {
+                    for (at, row) in rows.iter().enumerate() {
+                        let mut node = Node::new("row")
+                            .id(&format!("api.rows.{block}.{at}"))
+                            .text(row.key.read(cx).text());
+                        if !row.enabled {
+                            node = node.state("disabled");
+                        }
+                        nodes.push(node);
+                    }
+                }
+                Shown::Secrets { names } => {
+                    for name in names {
+                        let node = Node::new("row").id(&format!("api.secret.{name}"));
+                        nodes.push(node.text("•••• in the keychain"));
+                    }
+                }
+                Shown::Text { .. } => {}
+            }
+        }
+        if self.tab == Tab::Settings {
+            let tick = |on: bool| if on { "☑" } else { "☐" };
+            let encode = format!("{} Encode the URL", tick(self.file.encodes_url()));
+            nodes.push(Node::new("button").id("api.settings.encode").text(&encode));
+            nodes.push(
+                Node::new("field").id("api.settings.timeout").text(self.timeout.read(cx).text()),
+            );
+            let redirects = match self.file.follows_redirects() {
+                None => "App's",
+                Some(true) => "Follow",
+                Some(false) => "Don't follow",
+            };
+            nodes.push(Node::new("button").id("api.settings.redirects").text(redirects));
+            if let Some(host) = self.secure_host(cx).filter(|_| self.collection.is_some()) {
+                let root = self.collection.as_ref().map(|it| it.root.clone()).unwrap_or_default();
+                let excepted = hub.tls().is_relaxed(&host, &root);
+                let words = format!("{} Don't check {host}'s TLS certificate", tick(excepted));
+                nodes.push(Node::new("button").id("api.settings.tls").text(&words));
+            }
+        }
     }
 
     fn websocket_nodes(&self, nodes: &mut Vec<Node>, cx: &gpui::App) {
@@ -141,6 +221,15 @@ impl RequestView {
             self.show_tab(tab, window, cx);
             return Some(Ok(()));
         }
+        if let Some(rest) = id.strip_prefix("api.rows.") {
+            return self.press_row(rest, window, cx);
+        }
+        if let Some(name) = id.strip_prefix("api.secret.").and_then(|it| it.strip_suffix(".plain"))
+        {
+            let name = name.to_owned();
+            self.make_plain(&name, window, cx);
+            return Some(Ok(()));
+        }
         if let Some(at) = id.strip_prefix("api.grpc.send.") {
             let at: usize = at.parse().ok()?;
             if !self.grpc_can_send(cx) {
@@ -155,6 +244,37 @@ impl RequestView {
                 window.focus(&handle, cx);
             }
             "api.source" => self.toggle_source(window, cx),
+            "api.request.environment" => {
+                let entries = self.environment_entries(cx);
+                self.open_menu_here(entries, window, cx);
+            }
+            "api.mode" => {
+                let entries = match self.tab {
+                    Tab::Body => self.body_entries(cx),
+                    Tab::Auth => self.auth_entries(cx),
+                    _ => return None,
+                };
+                self.open_menu_here(entries, window, cx);
+            }
+            "api.secret.move" => self.move_to_secret(window, cx),
+            "api.settings.encode" => {
+                let encodes = self.file.encodes_url();
+                self.edit(|file| file.set_encodes_url(!encodes), window, cx);
+            }
+            "api.settings.timeout" => {
+                let handle = self.timeout.read(cx).focus_handle(cx);
+                window.focus(&handle, cx);
+            }
+            "api.settings.redirects" => {
+                let entries = self.redirect_entries(cx);
+                self.open_menu_here(entries, window, cx);
+            }
+            "api.settings.tls" => {
+                let host = self.secure_host(cx)?;
+                let root = self.collection.as_ref()?.root.clone();
+                let excepted = self.hub.read(cx).tls().is_relaxed(&host, &root);
+                self.set_host_excepted(!excepted, cx);
+            }
             "api.request.more" => {
                 let entries = self.more_entries(cx);
                 self.open_menu_here(entries, window, cx);
@@ -173,6 +293,44 @@ impl RequestView {
             "api.grpc.finish" => {
                 let path = self.path.clone();
                 self.hub.update(cx, |it, cx| it.finish_stream(&path, cx));
+            }
+            _ => return None,
+        }
+        Some(Ok(()))
+    }
+
+    /// A row's press: `<block>.add`, or `<block>.<n>.key`, `.value`,
+    /// `.tick`, `.secret` (an environment's variable made a secret).
+    fn press_row(
+        &mut self,
+        rest: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Result<(), String>> {
+        let blocks: Vec<String> = self.shown.iter().map(|it| it.block().to_owned()).collect();
+        // A block's name may hold dots; the longest that starts `rest`.
+        let (at, block) = blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, block)| rest.starts_with(&format!("{block}.")))
+            .max_by_key(|(_, block)| block.len())?;
+        let rest = &rest[block.len() + 1..];
+        if rest == "add" {
+            self.add_row(at, window, cx);
+            return Some(Ok(()));
+        }
+        let (row, what) = rest.split_once('.')?;
+        let row: usize = row.parse().ok()?;
+        let Some(Shown::Rows { rows, .. }) = self.shown.get(at) else { return None };
+        let found = rows.get(row)?;
+        let (key, value) = (found.key.clone(), found.value.clone());
+        match what {
+            "key" => window.focus(&key.read(cx).focus_handle(cx), cx),
+            "value" => window.focus(&value.read(cx).focus_handle(cx), cx),
+            "tick" => self.toggle_row(at, row, window, cx),
+            "secret" => {
+                let name = key.read(cx).text().to_owned();
+                self.make_secret(&name, window, cx);
             }
             _ => return None,
         }

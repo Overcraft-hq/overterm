@@ -10,7 +10,9 @@ crate::scenarios![
     production,
     api_websocket,
     api_graphql,
-    api_grpc
+    api_grpc,
+    api_settings,
+    api_request
 ];
 
 use std::path::{Path, PathBuf};
