@@ -56,6 +56,30 @@ pub fn sent(engine: &FakeEngine, method: &str, path: &str) -> bool {
     engine.requests().iter().any(|it| it.method == method && it.path.contains(path))
 }
 
+/// `action` of container `id` said by the engine until `seen` says it came: once the app holds
+/// its event stream open, and again every two seconds while it hasn't come, since a line sent
+/// while the app follows the stream again is sent to nobody. Whether it came within `most`.
+pub fn emitted(
+    run: &mut Run<'_>,
+    engine: &FakeEngine,
+    (action, id): (&str, &str),
+    most: Duration,
+    seen: impl Fn(&View) -> bool,
+) -> bool {
+    let mut said: Option<std::time::Instant> = None;
+    run.eventually(most, |drive: &mut dyn Drive| {
+        if seen(&drive.view()) {
+            return true;
+        }
+        let due = said.is_none_or(|it| it.elapsed() > Duration::from_secs(2));
+        if due && engine.event_streams() > 0 {
+            engine.emit("container", action, id);
+            said = Some(std::time::Instant::now());
+        }
+        false
+    })
+}
+
 /// The page, its engine answering.
 pub fn shown(run: &mut Run<'_>) -> bool {
     let _ = run.drive().press("icon.docker");

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use overterm_fakes::docker::FakeEngine;
 
-use super::engine::{engine, shop, text};
+use super::engine::{emitted, engine, shop, text};
 use crate::{Drive, Given, Run, Scenario};
 
 pub fn scenario() -> Scenario {
@@ -47,9 +47,8 @@ fn steps(run: &mut Run<'_>) {
     run.check("its tabs are there in the slot", on, || view.to_string());
 
     engine.set_state("r1", "dead");
-    engine.emit("container", "die", "r1");
-    let kept = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
-        text(&drive.view(), "docker.slot.events").is_some_and(|it| it.contains("Died"))
+    let kept = emitted(run, engine, ("die", "r1"), Duration::from_secs(10), |view| {
+        text(view, "docker.slot.events").is_some_and(|it| it.contains("Died"))
     });
     let view = run.view();
     run.check("what the engine says of it comes to the slot", kept, || view.to_string());
