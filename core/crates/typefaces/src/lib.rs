@@ -10,7 +10,7 @@ mod installed;
 use overterm_reader::wire::{self, In, Out, sound};
 
 pub use asked::{Asked, Font};
-pub use installed::Installed;
+pub use installed::{Families, Installed, families};
 
 /// One of the fonts in a file, which the app numbers as it hands them in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -23,10 +23,20 @@
 //!   keybindings.json for Keyboard Shortcuts — in the app's editor: checked as
 //!   it is typed, saved with ⌘S or Save; untouched it follows the file, edited
 //!   a change under it is said, and leaving it asks about what is unsaved.
+//! - **A font** is typed, or picked from the installed fixed-pitch families
+//!   listed under its line and searched as it is typed; a family that isn't
+//!   installed is refused in words.
+//! - **Accessibility's rows that follow the system** name its setting as this
+//!   system calls it, and say under them what it says now and what holds.
+//! - **General** ends with the security settings' history: every change to
+//!   one, kept or reverted or made here and where, newest first, read from
+//!   its file only while it is on screen.
 //! - The page reads nothing while it is not on screen.
 
 mod described;
+mod fonts;
 mod gallery;
+mod history;
 mod json;
 mod page;
 mod picker;
@@ -119,6 +129,19 @@ pub trait Hands: 'static {
     /// About's part, read as it is drawn.
     fn about(&self, _: &App) -> Option<AboutPart> {
         None
+    }
+    /// The security settings' history as it is now, read beside the interface.
+    fn history(&self, _: &App) -> Task<overterm_settings::history::Reading> {
+        Task::ready(overterm_settings::history::Reading::default())
+    }
+    /// What the system says now of a setting that follows it with `system`
+    /// (`overterm_settings::follow::KEYS`); None where that isn't known.
+    fn follows(&self, _key: &str, _: &App) -> Option<bool> {
+        None
+    }
+    /// The installed font families, read beside the interface: a font row's list.
+    fn fonts(&self, cx: &App) -> Task<overterm_typefaces::Families> {
+        cx.background_spawn(async { overterm_typefaces::families() })
     }
     /// A feature's own part of a section, under its settings: the browser's
     /// Site Permissions in Browser.

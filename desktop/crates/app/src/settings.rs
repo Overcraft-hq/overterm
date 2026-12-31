@@ -31,6 +31,7 @@ use overterm_editor::{Options, Target, VimMemory, Wraps};
 use overterm_field::here;
 use overterm_platform::Platform;
 use overterm_settings::held::banner_lines;
+use overterm_settings::history::Writer;
 use overterm_settings::schema::{SPECS, spec};
 use overterm_settings::store::Store;
 use overterm_settings::value::Value;
@@ -68,6 +69,8 @@ struct Now {
     /// One of the marks can't be understood, or couldn't and the person hasn't said since
     /// what holds.
     is_unclear: bool,
+    /// How many events the history was given: a list on screen reads it again.
+    history_added: usize,
 }
 
 /// Another value holds for these.
@@ -153,6 +156,7 @@ impl Now {
             text: store.file_text(),
             is_known: store.files().is_known(),
             is_unclear: !store.files().unclear().is_empty(),
+            history_added: store.history_added(),
         }
     }
 }
@@ -209,11 +213,28 @@ impl Settings {
 
     /// The person sets one in the app. None: back to its default.
     pub fn set(&mut self, key: &'static str, value: Option<Value>, cx: &mut Context<Self>) {
+        self.set_by(key, value, Writer::OVERTERM, cx);
+    }
+
+    /// [`Settings::set`], `by` named in the security settings' history.
+    pub fn set_by(
+        &mut self,
+        key: &'static str,
+        value: Option<Value>,
+        by: Writer,
+        cx: &mut Context<Self>,
+    ) {
         self.does(cx, move |store| {
-            if store.set(key, value) {
+            if store.set_by(key, value, by) {
                 marks::is_said(store, key);
             }
         });
+    }
+
+    /// The security settings' history, read beside the interface.
+    pub fn history(&self, cx: &App) -> Task<overterm_settings::history::Reading> {
+        let folder = self.file.parent().map(Path::to_owned).unwrap_or_default();
+        cx.background_spawn(async move { disk::history(&folder) })
     }
 
     /// Every one back to its default in one write (Reset Section…).
@@ -853,6 +874,8 @@ mod tests;
 /// edits written in place as any of the app's are.
 pub struct Page {
     pub settings: Entity<Settings>,
+    /// What the system says of what Accessibility's rows follow.
+    pub platform: Platform,
     /// The person's folder of Ghostty themes; an isolated run's own.
     pub themes: Option<PathBuf>,
     /// Settings ▸ About's version and update.
@@ -877,7 +900,20 @@ impl overterm_settings_page::Hands for Page {
     }
 
     fn set(&self, key: &'static str, value: Option<Value>, cx: &mut App) {
-        self.settings.update(cx, |it, cx| it.set(key, value, cx));
+        self.settings.update(cx, |it, cx| it.set_by(key, value, Writer::SETTINGS_PAGE, cx));
+    }
+
+    fn history(&self, cx: &App) -> Task<overterm_settings::history::Reading> {
+        self.settings.read(cx).history(cx)
+    }
+
+    fn follows(&self, key: &str, _: &App) -> Option<bool> {
+        match key {
+            "accessibility.motion" => self.platform.reduces_motion(),
+            "accessibility.contrast" => self.platform.increases_contrast(),
+            "accessibility.statusShapes" => self.platform.differentiates_without_colour(),
+            _ => None,
+        }
     }
 
     fn is_held(&self, key: &str, cx: &App) -> bool {

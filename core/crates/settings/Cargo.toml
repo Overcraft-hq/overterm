@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff.workspace = true
+overterm-masking = { path = "../masking" }
 # terraform.productionPattern is checked to compile.
 regex.workspace = true
 serde_json.workspace = true

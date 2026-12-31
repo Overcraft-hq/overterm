@@ -35,6 +35,9 @@ struct Memory {
     text: RefCell<Option<String>>,
     /// About's buttons pressed, by their words.
     pressed: Rc<RefCell<Vec<&'static str>>>,
+    /// The security settings' history, and how many times it was read.
+    history: RefCell<overterm_settings::history::Reading>,
+    history_reads: RefCell<usize>,
 }
 
 #[derive(Clone, Default)]
@@ -90,6 +93,23 @@ impl Hands for Fake {
             }
         };
         Task::ready(true)
+    }
+
+    fn history(&self, _: &App) -> Task<overterm_settings::history::Reading> {
+        *self.0.history_reads.borrow_mut() += 1;
+        Task::ready(self.0.history.borrow().clone())
+    }
+
+    fn follows(&self, key: &str, _: &App) -> Option<bool> {
+        (key == "accessibility.motion").then_some(true)
+    }
+
+    fn fonts(&self, _: &App) -> Task<overterm_typefaces::Families> {
+        let names = |all: &[&str]| all.iter().map(|it| (*it).to_owned()).collect();
+        Task::ready(overterm_typefaces::Families {
+            all: names(&["Fira Code", "Helvetica", "JetBrains Mono", "Menlo", "SF Mono"]),
+            monospaced: names(&["Fira Code", "JetBrains Mono", "Menlo", "SF Mono"]),
+        })
     }
 
     fn follow(&self, _: Box<dyn Fn(&mut App)>, _: &mut App) -> Subscription {
@@ -270,6 +290,91 @@ fn a_number_typed_outside_its_range_is_refused_in_words(cx: &mut TestAppContext)
     stage.on_page(|it, window, cx| it.commit_edit(window, cx));
     assert_eq!(stage.said(), [(key, Some(Value::Int(min)))]);
     assert!(stage.read(|it, _| it.editing()).is_none(), "done");
+}
+
+#[gpui::test]
+fn a_font_is_searched_for_picked_and_refused_when_not_installed(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    let key = "editor.fontFamily";
+    stage.on_page(|it, window, cx| {
+        it.go(Section::Editor, cx);
+        it.begin_edit(key, window, cx);
+    });
+    stage.cx.run_until_parked();
+    let field = stage.read(|it, _| it.editing()).expect("a line");
+    let shown = |stage: &mut Stage| {
+        stage.read(|it, cx| {
+            let typed = it.editing().map(|it| it.read(cx).text().to_owned()).unwrap_or_default();
+            it.fonts_matching(&typed)
+        })
+    };
+    assert_eq!(shown(&mut stage).map(|it| it.0.len()), Some(4), "the fixed-pitch ones alone");
+    stage.cx.update(|_, cx| field.update(cx, |it, cx| it.set_text("mono", cx)));
+    let found = shown(&mut stage).expect("read").0;
+    assert_eq!(found, ["JetBrains Mono", "SF Mono"], "searched as it is typed");
+    // Typed in another case: taken as installed.
+    stage.cx.update(|_, cx| field.update(cx, |it, cx| it.set_text("menlo", cx)));
+    stage.on_page(|it, window, cx| it.commit_edit(window, cx));
+    assert_eq!(stage.said(), [(key, Some(Value::String("Menlo".into())))]);
+    // Not installed: refused in words, nothing written.
+    stage.on_page(|it, window, cx| it.begin_edit(key, window, cx));
+    let field = stage.read(|it, _| it.editing()).expect("a line");
+    stage.cx.update(|_, cx| field.update(cx, |it, cx| it.set_text("Comic Mono", cx)));
+    stage.on_page(|it, window, cx| it.commit_edit(window, cx));
+    let problem = stage.read(|it, _| it.problem().map(str::to_owned)).unwrap_or_default();
+    assert!(problem.starts_with("No font named “Comic Mono” is installed"), "{problem}");
+    assert_eq!(stage.said().len(), 1);
+    // Pressed in the list: taken.
+    stage.on_page(|it, window, cx| it.pick_font(key, "SF Mono", window, cx));
+    assert_eq!(stage.said().last(), Some(&(key, Some(Value::String("SF Mono".into())))));
+    assert!(stage.read(|it, _| it.editing()).is_none(), "done");
+}
+
+#[gpui::test]
+fn general_lists_the_security_settings_history_only_while_it_shows(cx: &mut TestAppContext) {
+    use overterm_settings::history::{Event, Kind, Reading};
+    let mut stage = Stage::new(cx);
+    let events: Vec<Event> = (0..40)
+        .map(|it| {
+            let on = Value::Bool(it % 2 == 0);
+            let date = "2026-12-31T10:00:00Z".to_owned();
+            Event::make("docker.agentWrites", Kind::Kept, None, None, Some(&on), date)
+        })
+        .collect();
+    *stage.host.hands.0.history.borrow_mut() = Reading { events, ..Reading::default() };
+    assert_eq!(*stage.host.hands.0.history_reads.borrow(), 0, "nothing read off screen");
+    stage.show();
+    let (shown, count) = stage.read(|it, _| {
+        let (shown, count) = it.history_shown();
+        (shown.len(), count)
+    });
+    assert_eq!((shown, count), (30, 40), "the first thirty, then Show All");
+    stage.on_page(|it, _, cx| it.show_all_history(cx));
+    assert_eq!(stage.read(|it, _| it.history_shown().0.len()), 40);
+    stage.on_page(|it, _, cx| it.go(Section::Editor, cx));
+    assert!(stage.read(|it, _| it.history.reading.is_none()), "nothing kept once it goes");
+    let reads = *stage.host.hands.0.history_reads.borrow();
+    stage.on_page(|it, _, cx| it.toggle("editor.vimMode", cx));
+    assert_eq!(*stage.host.hands.0.history_reads.borrow(), reads, "not read elsewhere");
+}
+
+#[gpui::test]
+fn a_row_that_follows_the_system_says_what_it_says_now(cx: &mut TestAppContext) {
+    use overterm_settings::follow;
+    use overterm_settings::keybindings::System;
+    let mut stage = Stage::new(cx);
+    stage.show();
+    let motion = spec("accessibility.motion").unwrap();
+    let line = stage.read(|it, cx| it.follow_line(motion, cx));
+    assert_eq!(line, follow::line(motion.key, System::current(), Some(true)));
+    assert!(line.is_some(), "untouched, it follows the system");
+    let said = crate::rows::said(motion, Some(&Value::String("system".into())));
+    assert_eq!(Some(said.as_str()), follow::label(motion.key, System::current()));
+    stage.on_page(|it, _, cx| it.choose(motion.key, "full", cx));
+    assert_eq!(stage.read(|it, cx| it.follow_line(motion, cx)), None, "set, it doesn't");
+    let vim = spec("editor.vimMode").unwrap();
+    assert_eq!(stage.read(|it, cx| it.follow_line(vim, cx)), None);
 }
 
 #[gpui::test]
@@ -635,6 +740,32 @@ fn themes_of_ones_own_are_imported_made_edited_and_deleted(cx: &mut TestAppConte
         Some(&("appearance.theme", Some(Value::String("Calm".into()))))
     );
     assert!(stage.read(|it, cx| it.shown_themes(cx)).contains(&"Calm".to_owned()));
+
+    // Dropped on the gallery: imported as Import… does.
+    let dropped = folder.path().join("dusk.json");
+    std::fs::write(
+        &dropped,
+        r##"{ "name": "Dusk", "colors": { "editor.background": "#201810", "editor.foreground": "#f0e0d0" } }"##,
+    )
+    .unwrap();
+    stage.draw();
+    let grid = stage.cx.debug_bounds("themes").expect("the gallery is drawn");
+    let paths = gpui::ExternalPaths(vec![dropped].into());
+    // Near its top: shown, as the gallery may be longer than the window.
+    let position = grid.origin + gpui::point(px(30.), px(30.));
+    for event in
+        [gpui::FileDropEvent::Entered { position, paths }, gpui::FileDropEvent::Submit { position }]
+    {
+        stage.cx.update(|window, cx| {
+            window.dispatch_event(gpui::PlatformInput::FileDrop(event), cx);
+        });
+    }
+    settle(&mut stage);
+    assert!(themes.join("Dusk").is_file(), "a theme dropped on the gallery is imported");
+    assert_eq!(
+        stage.said().last(),
+        Some(&("appearance.theme", Some(Value::String("Dusk".into()))))
+    );
 
     // A copy of Ghostty's, its background typed.
     let ghosttys = stage.read(|it, _| {

@@ -47,6 +47,10 @@ impl SettingsPage {
                     if self.hands.is_set(spec.key, cx) {
                         row = row.state("set");
                     }
+                    if let Some(line) = self.follow_line(spec, cx) {
+                        let id = format!("settings.follows.{}", spec.key);
+                        row = row.child(Node::new("text").id(&id).text(&line));
+                    }
                     all.push(row);
                 }
             }
@@ -113,6 +117,50 @@ impl SettingsPage {
             all.extend(self.themes_described(cx));
         }
         all.extend(self.picker_node());
+        all.extend(self.editing_described(cx));
+        all.extend(self.history_described(cx));
+        all
+    }
+
+    /// General's history of the security settings, a row an event shown.
+    fn history_described(&self, cx: &App) -> Vec<Node> {
+        if !self.shows_history(cx) {
+            return Vec::new();
+        }
+        let mut list = Node::new("list").id("settings.history");
+        if self.history.reading.is_none() {
+            list = list.state("busy");
+        }
+        let (shown, _) = self.history_shown();
+        for (at, event) in shown.into_iter().enumerate() {
+            let words = format!("{} · {} · {} → {}", event.key, event.said(), event.from, event.to);
+            let id = format!("settings.history.row.{at}");
+            list = list.child(Node::new("row").id(&id).text(&words));
+        }
+        let mut all = vec![list];
+        let problem = self.history.reading.as_ref().and_then(|it| it.problem.as_deref());
+        if let Some(problem) = problem {
+            all.push(Node::new("text").id("settings.history.problem").text(problem));
+        }
+        all
+    }
+
+    /// The line typed in, why it isn't taken, and a font row's list.
+    fn editing_described(&self, cx: &App) -> Vec<Node> {
+        let mut all = Vec::new();
+        if let Some((key, problem)) = &self.problem {
+            all.push(Node::new("text").id(&format!("settings.problem.{key}")).text(problem));
+        }
+        let Some((key, field)) = &self.editing else { return all };
+        let typed = field.read(cx).text().to_owned();
+        all.push(Node::new("field").id(&format!("settings.editing.{key}")).text(&typed));
+        if spec(key).is_some_and(crate::fonts::is_font) {
+            let node = match self.fonts_matching(&typed) {
+                Some((shown, _)) => Node::new("list").id("settings.fonts").text(&shown.join("\n")),
+                None => Node::new("list").id("settings.fonts").state("busy"),
+            };
+            all.push(node);
+        }
         all
     }
 
@@ -172,6 +220,23 @@ impl SettingsPage {
             let now = self.value(spec.key, cx);
             let now = now.as_ref().and_then(|it| it.as_str()).and_then(ThemeColor::parse);
             self.open_picker(Target::Setting(spec.key), now, cx);
+            return Some(Ok(()));
+        }
+        if let Some(key) = id.strip_prefix("settings.edit.") {
+            let Some(spec) = spec(key).filter(|it| rows::control(it) == rows::Control::Typed)
+            else {
+                return Some(Err(format!("no setting typed in a line is {key}")));
+            };
+            self.begin_edit(spec.key, window, cx);
+            return Some(Ok(()));
+        }
+        if let Some(family) = id.strip_prefix("settings.font.") {
+            let Some((key, _)) =
+                self.editing.clone().filter(|it| spec(it.0).is_some_and(crate::fonts::is_font))
+            else {
+                return Some(Err("no font row is typed in".into()));
+            };
+            self.pick_font(key, family, window, cx);
             return Some(Ok(()));
         }
         if let Some(name) = id.strip_prefix("settings.picker.swatch.") {

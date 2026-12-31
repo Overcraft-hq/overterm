@@ -6785,7 +6785,9 @@ dependencies = [
 name = "overterm-settings"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "overterm-answers",
+ "overterm-masking",
  "regex",
  "serde_json",
 ]
@@ -6796,12 +6798,14 @@ version = "0.0.0"
 dependencies = [
  "ghostty-config",
  "gpui",
+ "jiff 1.1.1",
  "overterm-editor",
  "overterm-field",
  "overterm-settings",
  "overterm-syntax",
  "overterm-terminal",
  "overterm-themes",
+ "overterm-typefaces",
  "overterm-window",
  "tempfile",
 ]

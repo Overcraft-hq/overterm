@@ -3270,8 +3270,36 @@ and a follow of changes kept only while the page is on screen.
   Swift's). The other file or the controls ask Save / Discard / Cancel in the page
   first; the page put away keeps the draft. "Edit in settings.json" opens it at
   the setting.
-- Not yet: the held settings' history list, the agents' table, Accessibility's
-  follow-macOS rows, the font list's search, and a theme dropped on the gallery.
+- **A font** (the terminal's, the editor's) is typed in its line, the installed
+  fixed-pitch families listed under it and searched as it is typed — every word
+  of the query in the name, those that begin with it first, eight at a time —, a
+  press taking one (`fonts.rs`). What is typed is taken as the installed family
+  spells itself, in any case, or refused in Swift's words
+  (`overterm_settings::fonts`). The families are read once, beside the
+  interface, when a font's line is first opened (`overterm_typefaces::families`,
+  fontdb's faces: fixed-pitch when every face of the family is).
+- **Accessibility's rows that follow the system** (Motion, Interface contrast,
+  Status shapes, all `system` untouched) name its setting as this system calls
+  it — Swift's labels on a Mac, Windows' Animation effects and contrast themes,
+  "As the system" on Linux — and say under the row what it says now and so what
+  holds (`overterm_settings::follow`, `Hands::follows`). The system is asked
+  through `Platform::reduces_motion`, `increases_contrast` (Increase Contrast; a
+  contrast theme on Windows) and `differentiates_without_colour` (macOS alone);
+  Linux reads none, and an isolated run none. Contrast and the status shapes
+  aren't drawn yet: the rows say what they will follow.
+- **The security settings' history** ends General (Swift's SET-N3): every change
+  to a security setting — an outside edit kept or reverted from the question, or
+  a change made in the app and where: the page's row, its JSON view, anything
+  else — newest first, thirty then Show All, each with its key, what happened,
+  when, from → to and what a list or entries added, removed or changed. The
+  store makes the events as it applies a change (`Store::set_by`, `keep`,
+  `revert`, `save`; `overterm_settings::history`), values summarised, masked and
+  cut as Swift's are, and the app appends them to `settings-history.jsonl`
+  beside settings.json, written anew for the user alone, the newest 1,000 kept
+  — the same lines the Swift app writes. Read from the file only while General
+  is on screen, again at each change; a line it can't read is counted and said.
+- **A theme file dropped on the gallery** is imported as Import… imports it.
+- Not yet: the agents' table.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing

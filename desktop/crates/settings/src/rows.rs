@@ -1,6 +1,8 @@
 //! What a row is made of, without a window: which control a setting has, a
 //! typed value read as its kind reads it, a value said in words.
 
+use overterm_settings::follow;
+use overterm_settings::keybindings::System;
 use overterm_settings::schema::{Choice, Kind, Source, Spec};
 use overterm_settings::value::Value;
 
@@ -57,6 +59,12 @@ pub fn read(spec: &Spec, text: &str) -> Result<Option<Value>, String> {
 
 /// A value as a row says it: a choice by its label.
 pub fn said(spec: &Spec, value: Option<&Value>) -> String {
+    if let Some(Value::String(now)) = value
+        && now == "system"
+        && let Some(label) = follow::label(spec.key, System::current())
+    {
+        return label.to_owned();
+    }
     if let (Kind::Choice(choices) | Kind::Order(choices), Some(Value::String(now))) =
         (spec.kind, value)
         && let Some(choice) = choices.iter().find(|it| it.value == now)
@@ -82,6 +90,15 @@ fn count(count: usize, one: &str) -> String {
         1 => format!("1 {one}"),
         many if one.ends_with('y') => format!("{many} {}ies", &one[..one.len() - 1]),
         many => format!("{many} {one}s"),
+    }
+}
+
+/// A choice's label as the page shows it: a row that follows the system names
+/// it as this system calls it.
+pub fn label(spec: &Spec, choice: &Choice) -> &'static str {
+    match choice.value {
+        "system" => follow::label(spec.key, System::current()).unwrap_or(choice.label),
+        _ => choice.label,
     }
 }
 

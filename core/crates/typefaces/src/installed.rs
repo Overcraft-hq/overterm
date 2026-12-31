@@ -339,6 +339,29 @@ fn file(source: &Source) -> Option<&PathBuf> {
     }
 }
 
+/// The families installed, sorted and each once, and those of them whose faces
+/// are all fixed-pitch: what a font setting's list offers. The first time it
+/// reads every font there is, which takes a while: never on the interface's
+/// thread.
+pub fn families() -> Families {
+    let mut all = std::collections::BTreeMap::<String, bool>::new();
+    for face in FONTS.faces() {
+        // The first name is the English one, as the system lists it.
+        let Some((name, _)) = face.families.first() else { continue };
+        let fixed = all.entry(name.clone()).or_insert(true);
+        *fixed &= face.monospaced;
+    }
+    let monospaced = all.iter().filter(|(_, fixed)| **fixed).map(|(it, _)| it.clone()).collect();
+    Families { all: all.into_keys().collect(), monospaced }
+}
+
+/// What [`families`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Families {
+    pub all: Vec<String>,
+    pub monospaced: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
