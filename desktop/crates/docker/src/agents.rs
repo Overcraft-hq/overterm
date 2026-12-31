@@ -184,7 +184,8 @@ struct Tools {
     checkout: Checkout,
 }
 
-/// Its tools; `wishes` are asked at every list and call.
+/// Its tools; `wishes` are asked at every list and call — the writing
+/// ones listed only while `docker.agentWrites` lets agents ask, as Swift's.
 pub fn feature(
     docker: ForAgents,
     wishes: impl Fn() -> AgentWishes + Send + Sync + 'static,
@@ -204,15 +205,17 @@ pub fn feature(
                   description,
                   schema,
                   run: fn(&Arc<Tools>, &Call) -> Result<Plan, ToolError>| {
-        let tools = tools.clone();
+        let (tools, wishes) = (tools.clone(), tools.wishes.clone());
         Tool::destroys(name, description, schema, move |call| run(&tools, call))
+            .when(move || wishes().writes, READ_ONLY)
     };
     let changes = |name: &'static str,
                    description,
                    schema,
                    run: fn(&Arc<Tools>, &Call) -> Result<Plan, ToolError>| {
-        let tools = tools.clone();
+        let (tools, wishes) = (tools.clone(), tools.wishes.clone());
         Tool::changes(name, description, schema, move |call| run(&tools, call))
+            .when(move || wishes().writes, READ_ONLY)
     };
     Feature::new("Docker", move || on().is_on, OFF)
         .instructions(INSTRUCTIONS)
