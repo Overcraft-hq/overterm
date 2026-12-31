@@ -170,16 +170,49 @@ impl RequestView {
         let theme = self.theme;
         let method = self.file.grpc_method();
         let name = method.rsplit('/').next().filter(|it| !it.is_empty()).unwrap_or("Method");
-        let words = format!("{name} · {}", self.file.grpc_method_type());
+        let words = if self.methods_asked.is_some() {
+            "Reading the methods…".to_owned()
+        } else {
+            format!("{name} · {}", self.file.grpc_method_type())
+        };
         push(words, false, &theme)
             .debug_selector(|| "grpc method".into())
             .h(px(22.0))
             .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                this.read_grpc_schema(false, cx);
-                let entries = this.grpc_method_entries(cx);
-                this.open_menu(entries, event, window, cx);
+                this.ask_methods(event.position(), window, cx);
             }))
             .into_any_element()
+    }
+
+    /// The methods' menu at `at`: now when they are read, else once they are
+    /// — never a menu that says "Reading…" and stays so.
+    pub(crate) fn ask_methods(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.read_grpc_schema(false, cx);
+        if matches!(self.hub.read(cx).grpc_schema(&self.ask()), Some(Schema::Reading)) {
+            self.methods_asked = Some(at);
+            return cx.notify();
+        }
+        self.methods_asked = None;
+        let entries = self.grpc_method_entries(cx);
+        let workspace = self.window.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+        });
+    }
+
+    /// The methods asked for while they were read: their menu, now that they
+    /// are (or why not).
+    pub(crate) fn methods_read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.methods_asked else { return };
+        if matches!(self.hub.read(cx).grpc_schema(&self.ask()), Some(Schema::Reading)) {
+            return;
+        }
+        self.ask_methods(at, window, cx);
     }
 
     /// Invoke, or Cancel while it goes.

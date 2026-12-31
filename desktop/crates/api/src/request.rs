@@ -111,6 +111,9 @@ pub struct RequestView {
     pub schema: Option<Entity<EditorPane>>,
     /// The latest response's body as a picture, where it is an image.
     pub picture: Option<std::sync::Arc<gpui::Image>>,
+    /// Where the gRPC methods' menu was asked for while they were being read:
+    /// it opens there once they are.
+    pub(crate) methods_asked: Option<gpui::Point<gpui::Pixels>>,
     _parts: Vec<Subscription>,
     _hears: Vec<Subscription>,
 }
@@ -148,7 +151,8 @@ impl RequestView {
             here::subscribe(&url, window, cx, Self::url_said),
             here::subscribe(&timeout, window, cx, Self::timeout_said),
             here::observe(&hub, window, cx, |this: &mut Self, _, window, cx| {
-                this.show_response(window, cx)
+                this.show_response(window, cx);
+                this.methods_read(window, cx);
             }),
         ];
         Self {
@@ -176,6 +180,7 @@ impl RequestView {
             said: None,
             schema: None,
             picture: None,
+            methods_asked: None,
             _parts: Vec::new(),
             _hears,
         }
