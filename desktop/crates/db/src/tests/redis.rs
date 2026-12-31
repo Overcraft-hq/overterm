@@ -211,7 +211,11 @@ fn a_keys_values_are_edited_in_place_and_a_new_key_made(cx: &mut TestAppContext)
     let field = stage.cx.update(|_, cx| page.read(cx).selected.as_ref().unwrap().1.clone());
     set(&field, "Grace", &mut stage);
     stage.press("save the value");
-    stage.until("saved", |_| heard("HSET user:1 name Grace"));
+    // The stand-in hears it before the page has its answer.
+    let has = |stage: &mut Stage, cells: &[&str]| {
+        stage.cx.update(|_, cx| page.read(cx).rows.iter().any(|it| it.cells == cells))
+    };
+    stage.until("saved", |it| heard("HSET user:1 name Grace") && has(it, &["name", "Grace"]));
     let rows = stage.cx.update(|_, cx| page.read(cx).rows[0].cells.clone());
     assert_eq!(rows, ["name", "Grace"]);
     assert!(stage.confirming().is_none(), "an edit isn't asked, as in Swift");
@@ -222,7 +226,9 @@ fn a_keys_values_are_edited_in_place_and_a_new_key_made(cx: &mut TestAppContext)
     set(&first, "age", &mut stage);
     set(&second.unwrap(), "36", &mut stage);
     stage.press("add the value");
-    stage.until("added", |_| heard("HSET user:1 age 36"));
+    // Answered, it is read again.
+    let added = |it: &mut Stage| it.cx.update(|_, cx| page.read(cx).adding.is_none());
+    stage.until("added", |it| heard("HSET user:1 age 36") && added(it));
 
     // Its expiry.
     stage.until("read again", |it| it.cx.update(|_, cx| !page.read(cx).is_reading()));
@@ -239,7 +245,10 @@ fn a_keys_values_are_edited_in_place_and_a_new_key_made(cx: &mut TestAppContext)
     stage.until("asked", |it| it.confirming().is_some());
     assert_eq!(stage.confirming().unwrap().title.as_ref(), "Delete “name”?");
     stage.press("say yes");
-    stage.until("removed", |_| heard("HDEL user:1 name"));
+    let gone = |it: &mut Stage| {
+        it.cx.update(|_, cx| page.read(cx).rows.iter().all(|row| row.cells[0] != "name"))
+    };
+    stage.until("removed", |it| heard("HDEL user:1 name") && gone(it));
 
     // Renamed, never over a key that is there.
     stage.press("begin renaming the key");
