@@ -188,7 +188,7 @@ pub fn pretty(value: &Value) -> String {
 
 /// A flat property's kind, as a form would make it a field.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Kind {
+pub enum Kind {
     String,
     Integer,
     Number,
@@ -196,11 +196,12 @@ enum Kind {
     Choice(Vec<String>),
 }
 
-fn combined(property: &Value) -> bool {
+pub(crate) fn combined(property: &Value) -> bool {
     !(property["anyOf"].is_null() && property["oneOf"].is_null() && property["allOf"].is_null())
 }
 
-fn kind_of(property: &Value) -> Option<Kind> {
+/// A property's kind as one field; `None` for anything deeper.
+pub fn kind_of(property: &Value) -> Option<Kind> {
     if !property.is_object() || combined(property) {
         return None;
     }

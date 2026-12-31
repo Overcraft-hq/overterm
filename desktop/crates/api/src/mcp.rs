@@ -12,9 +12,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Task};
-use overterm_api::mcp_config::{self, AddedServers, ServerConfig, Source};
-use overterm_api_script::mcp::{Answers, Client, Direction, Event, Setup};
+use overterm_api::mcp_config::{self, AddedServers, ServerConfig, Source, Transport};
+use overterm_api::mcp_oauth::{Challenge, Store};
+use overterm_api_script::mcp::{Answers, Client, Direction, Event, Root, Setup};
+use overterm_api_script::mcp_forms::{ElicitationForm, REJECTED_CODE, SamplingRequest};
 use overterm_api_script::mcp_inspect::{Prompt, Resource, Tool};
+use overterm_api_script::mcp_sign_in::{self, Browser, Fetcher, Session, SignIn};
 use overterm_platform::Folder;
 use serde_json::{Value, json};
 
@@ -26,8 +29,11 @@ pub const LOG_LIMIT: usize = 1000;
 pub const TIMELINE_LIMIT: usize = 500;
 /// How long a request of the server's waits for the person.
 pub const INCOMING_TIMEOUT: Duration = Duration::from_secs(300);
-/// What a declined sampling request is refused with.
-pub const REJECTED_CODE: i64 = -1;
+/// How long a sign-in waits for the browser's redirect.
+pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+/// The levels `logging/setLevel` takes, as the spec lists them.
+pub const LOG_LEVELS: [&str; 8] =
+    ["debug", "info", "notice", "warning", "error", "critical", "alert", "emergency"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -101,6 +107,10 @@ pub struct Shown {
     pub outcome: Option<Outcome>,
     pub running: bool,
     pub error: Option<String>,
+    /// It says it takes `logging/setLevel`.
+    pub logs_offered: bool,
+    /// The level last set, this connection.
+    pub log_level: Option<String>,
 }
 
 pub struct Inspector {
@@ -112,6 +122,19 @@ pub struct Inspector {
     pub logs: HashMap<String, Vec<(Direction, String)>>,
     pub requests: HashMap<String, Vec<Incoming>>,
     pub notices: HashMap<String, Vec<(String, Value)>>,
+    /// The request of the server's shown with its form, by its place.
+    pub picked_request: Option<usize>,
+    /// What Accept found wrong with the elicitation's form.
+    pub elicitation_problems: Vec<String>,
+    /// The folders each server is offered: the person's list, empty to start
+    /// with, memory only.
+    pub roots: HashMap<String, Vec<Root>>,
+    /// "Signed in …" for a server holding OAuth tokens.
+    pub auth_summary: HashMap<String, String>,
+    /// A sign-in going on, for which server.
+    pub signing_in: Option<String>,
+    /// The 401 a server answered, kept for its sign-in.
+    challenges: HashMap<String, Challenge>,
     clients: HashMap<String, Arc<Client>>,
     /// Which connection of a server is the one going on.
     generations: HashMap<String, u64>,
@@ -131,6 +154,12 @@ impl Default for Inspector {
             logs: HashMap::new(),
             requests: HashMap::new(),
             notices: HashMap::new(),
+            picked_request: None,
+            elicitation_problems: Vec::new(),
+            roots: HashMap::new(),
+            auth_summary: HashMap::new(),
+            signing_in: None,
+            challenges: HashMap::new(),
             clients: HashMap::new(),
             generations: HashMap::new(),
             hearing: HashMap::new(),
@@ -159,6 +188,77 @@ impl Inspector {
         let requests = self.requests.get(id).map(Vec::as_slice).unwrap_or_default();
         requests.iter().filter(|it| it.status == Status::Waiting && it.method != "ping").count()
     }
+
+    /// The picked server's requests of the client.
+    pub fn server_requests(&self) -> &[Incoming] {
+        let Some(id) = &self.selected else { return &[] };
+        self.requests.get(id).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The request shown with its form.
+    pub fn request(&self) -> Option<&Incoming> {
+        self.server_requests().get(self.picked_request?)
+    }
+
+    /// The roots the picked server is offered.
+    pub fn picked_roots(&self) -> &[Root] {
+        let Some(id) = &self.selected else { return &[] };
+        self.roots.get(id).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The checkout, offered as a root with one press — never added by itself.
+    pub fn checkout(&self) -> Option<&Path> {
+        self.checkout.as_deref()
+    }
+}
+
+/// What a request of the server's is answered with.
+enum Settle {
+    Answer(Value),
+    Refuse(&'static str),
+}
+
+/// A root as typed: a URL with a scheme as it is (a `file:` one as its
+/// folder), else a path — `~` the home.
+pub fn typed_root(text: &str, home: &Path) -> Option<Root> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Some(path) = text.strip_prefix("file://") {
+        let path = overterm_api::import::percent_decode(path).unwrap_or_else(|| path.to_owned());
+        return Some(Root::folder(Path::new(&path)));
+    }
+    if text.contains("://") {
+        return Some(Root { uri: text.to_owned(), name: None });
+    }
+    let path = match text.strip_prefix('~') {
+        Some(rest) => home.join(rest.trim_start_matches(['/', '\\'])),
+        None => PathBuf::from(text),
+    };
+    Some(Root::folder(&path))
+}
+
+/// The address an HTTP server is signed in at.
+fn address_of(server: &ServerConfig) -> Option<String> {
+    match &server.transport {
+        Transport::Http { url, .. } | Transport::Sse { url, .. } => Some(url.clone()),
+        Transport::Stdio { .. } => None,
+    }
+}
+
+/// The app's browser for a sign-in: the address handed to the interface's
+/// thread, which opens it in the person's browser.
+struct Opens(futures::channel::mpsc::UnboundedSender<String>);
+
+impl Browser for Opens {
+    fn open(&self, url: &str) -> Result<(), overterm_api::mcp_oauth::Failure> {
+        self.0
+            .unbounded_send(url.to_owned())
+            .map_err(|_| overterm_api::mcp_oauth::Failure { message: "The window is gone.".into() })
+    }
+
+    fn close(&self) {}
 }
 
 /// What a connection's threads tell the page.
@@ -171,6 +271,7 @@ enum News {
 
 /// The lists read whole: shown at once, a list half there read as "none".
 struct Lists {
+    logs_offered: bool,
     server_info: Value,
     instructions: Option<String>,
     tools: Vec<Tool>,
@@ -192,6 +293,7 @@ fn read_lists(client: &Client) -> Result<Lists, String> {
     }
     let prompts = if has("prompts") { list("prompts/list", "prompts")? } else { Vec::new() };
     Ok(Lists {
+        logs_offered: has("logging"),
         server_info: client.server_info(),
         instructions: client.instructions(),
         tools: tools.iter().map(Tool::of).collect(),
@@ -204,6 +306,10 @@ impl Apis {
     fn added_servers(&self) -> AddedServers {
         let file = self.platform.folders().path(Folder::Support).join("API/MCPServers.json");
         AddedServers { file, secrets: self.store.clone() }
+    }
+
+    fn oauth(&self) -> Arc<Store> {
+        Arc::new(Store { secrets: self.store.clone() })
     }
 
     /// Reads them again: the checkout's, the agents', the ones added here.
@@ -250,6 +356,8 @@ impl Apis {
             self.mcp.selected = Some(id.to_owned());
             self.mcp.shown = Shown::default();
             self.mcp.tab = Tab::Tools;
+            self.mcp.picked_request = None;
+            self.mcp.elicitation_problems.clear();
         }
         if self.mcp.state(id) == State::Connected {
             return self.refresh_mcp(cx);
@@ -290,6 +398,16 @@ impl Apis {
         setup.processes = self.processes.clone();
         setup.answers = Answers { roots: true, sampling: true, elicitation: true };
         setup.incoming_timeout = INCOMING_TIMEOUT;
+        setup.roots = self.mcp.roots.get(id).cloned().unwrap_or_default();
+        // An HTTP server signs in with OAuth when it asks to (a 401): its
+        // tokens from the system's store, refreshed as they expire.
+        if address_of(&setup.config).is_some() {
+            let notes = tell.clone();
+            let note: mcp_sign_in::Note = Arc::new(move |text: &str| {
+                let _ = notes.unbounded_send(News::Traffic(Direction::Note, text.to_owned()));
+            });
+            setup.auth = Some(Arc::new(Session::new(id, self.oauth(), setup.net.clone(), note)));
+        }
         let connects = move || {
             let connected = Client::connect(setup).map(Arc::new);
             let _ = tell.unbounded_send(News::Connected(connected));
@@ -341,12 +459,17 @@ impl Apis {
             News::Connected(Ok(client)) => {
                 self.mcp.clients.insert(id.to_owned(), client);
                 self.mcp.states.insert(id.to_owned(), State::Connected);
+                self.mcp.challenges.remove(id);
+                self.summarize_auth(id);
                 if self.mcp.selected.as_deref() == Some(id) {
                     self.refresh_mcp(cx);
                 }
             }
             News::Connected(Err(failure)) => {
-                let state = if failure.challenge.is_some() && failure.message.contains("401") {
+                let signs_in = failure.message.contains("401")
+                    && self.mcp.server(id).and_then(address_of).is_some();
+                let state = if let Some(challenge) = failure.challenge.filter(|_| signs_in) {
+                    self.mcp.challenges.insert(id.to_owned(), challenge);
                     State::SignIn(failure.message)
                 } else {
                     State::Failed(failure.message)
@@ -372,9 +495,15 @@ impl Apis {
                 let waits = answered.is_none() && method != "ping";
                 let status = answered.map_or(Status::Waiting, Status::Answered);
                 requests.push(Incoming { id: request, method, params, status });
+                let at = requests.len() - 1;
                 // The first one waiting is shown, ready to answer.
                 if waits && picked {
                     self.mcp.tab = Tab::Server;
+                    let shown = self.mcp.picked_request.and_then(|it| requests.get(it));
+                    if shown.is_none_or(|it| it.status != Status::Waiting) {
+                        self.mcp.picked_request = Some(at);
+                        self.mcp.elicitation_problems.clear();
+                    }
                 }
             }
             Event::Ended { id: request, reason } => {
@@ -396,6 +525,7 @@ impl Apis {
                 return;
             }
         }
+        let requests = self.mcp.requests.entry(id.to_owned()).or_default();
         if requests.len() > TIMELINE_LIMIT {
             let mut over = requests.len() - TIMELINE_LIMIT;
             requests.retain(|it| {
@@ -403,6 +533,9 @@ impl Apis {
                 over -= usize::from(drop);
                 !drop
             });
+            if picked {
+                self.mcp.picked_request = None;
+            }
         }
     }
 
@@ -425,6 +558,7 @@ impl Apis {
                         shown.tools = lists.tools;
                         shown.resources = lists.resources;
                         shown.prompts = lists.prompts;
+                        shown.logs_offered = lists.logs_offered;
                         shown.error = None;
                     }
                     Err(why) => shown.error = Some(why),
@@ -446,9 +580,19 @@ impl Apis {
         self.mcp.shown.running = true;
         self.mcp.shown.error = None;
         let started = Instant::now();
-        let works = cx.background_executor().spawn(async move { work(&client) });
+        // A thread of its own: a call may wait minutes for the person, who
+        // answers the server's question meanwhile.
+        let (finished, works) = futures::channel::oneshot::channel();
+        let calls = move || {
+            let _ = finished.send(work(&client));
+        };
+        if let Err(why) = std::thread::Builder::new().name("api mcp call".into()).spawn(calls) {
+            self.mcp.shown.running = false;
+            self.mcp.shown.error = Some(format!("Couldn't call it: {why}"));
+            return cx.notify();
+        }
         let task = cx.spawn(async move |this, cx| {
-            let done = works.await;
+            let done = works.await.unwrap_or_else(|_| Err("The call stopped.".into()));
             let _ = this.update(cx, |this, cx| {
                 if this.mcp.selected.as_deref() != Some(id.as_str()) {
                     return;
@@ -511,6 +655,53 @@ impl Apis {
     /// A request of the server's declined: sampling refused, elicitation
     /// answered `decline`.
     pub fn decline_mcp(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(request) = self.mcp.server_requests().get(at) else { return };
+        let settle = if request.method == "sampling/createMessage" {
+            Settle::Refuse("The person declined the sampling request.")
+        } else {
+            Settle::Answer(ElicitationForm::result("decline", None))
+        };
+        self.settle_mcp(at, settle, cx);
+    }
+
+    /// An elicitation cancelled: answered `cancel`.
+    pub fn cancel_mcp_elicitation(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.settle_mcp(at, Settle::Answer(ElicitationForm::result("cancel", None)), cx);
+    }
+
+    /// An elicitation accepted with the form's values: checked first, what
+    /// is wrong said and nothing sent.
+    pub fn accept_mcp_elicitation(
+        &mut self,
+        at: usize,
+        values: &BTreeMap<String, Value>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(request) = self.mcp.server_requests().get(at) else { return };
+        let form = ElicitationForm::make(&request.params);
+        self.mcp.elicitation_problems = form.problems(values);
+        if !self.mcp.elicitation_problems.is_empty() {
+            return cx.notify();
+        }
+        let answer = ElicitationForm::result("accept", Some(form.content(values)));
+        self.settle_mcp(at, Settle::Answer(answer), cx);
+    }
+
+    /// A sampling request answered by the person's own reply: no model is
+    /// called.
+    pub fn reply_mcp_sampling(
+        &mut self,
+        at: usize,
+        model: &str,
+        role: &str,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let answer = SamplingRequest::result(model, role, text);
+        self.settle_mcp(at, Settle::Answer(answer), cx);
+    }
+
+    fn settle_mcp(&mut self, at: usize, settle: Settle, cx: &mut Context<Self>) {
         let Some(id) = self.mcp.selected.clone() else { return };
         let Some(client) = self.mcp.clients.get(&id).cloned() else { return };
         let Some(request) = self.mcp.requests.get(&id).and_then(|it| it.get(at)).cloned() else {
@@ -519,19 +710,17 @@ impl Apis {
         if request.status != Status::Waiting {
             return;
         }
-        let sampling = request.method == "sampling/createMessage";
-        let message = "The person declined the sampling request.";
-        let said = if sampling {
-            json!({"error": {"code": REJECTED_CODE, "message": message}})
-        } else {
-            json!({"action": "decline"})
+        self.mcp.elicitation_problems.clear();
+        let said = match &settle {
+            Settle::Answer(answer) => answer.clone(),
+            Settle::Refuse(message) => {
+                json!({"error": {"code": REJECTED_CODE, "message": message}})
+            }
         };
-        let answer = said.clone();
         let sends = cx.background_executor().spawn(async move {
-            if sampling {
-                client.refuse(&request.id, REJECTED_CODE, message)
-            } else {
-                client.answer(&request.id, answer)
+            match settle {
+                Settle::Answer(answer) => client.answer(&request.id, answer),
+                Settle::Refuse(message) => client.refuse(&request.id, REJECTED_CODE, message),
             }
         });
         cx.spawn(async move |this, cx| {
@@ -548,6 +737,179 @@ impl Apis {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    /// A root added for the picked server, the server told its list changed.
+    pub fn add_mcp_root(&mut self, root: Root, cx: &mut Context<Self>) {
+        let mut roots = self.mcp.picked_roots().to_vec();
+        if !roots.iter().any(|it| it.uri == root.uri) {
+            roots.push(root);
+        }
+        self.set_mcp_roots(roots, cx);
+    }
+
+    /// A root as typed, for the picked server.
+    pub fn add_typed_mcp_root(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        let home = self.platform.folders().path(Folder::Home).to_owned();
+        let Some(root) = typed_root(text, &home) else { return false };
+        self.add_mcp_root(root, cx);
+        true
+    }
+
+    pub fn remove_mcp_root(&mut self, uri: &str, cx: &mut Context<Self>) {
+        let roots = self.mcp.picked_roots().iter().filter(|it| it.uri != uri).cloned().collect();
+        self.set_mcp_roots(roots, cx);
+    }
+
+    fn set_mcp_roots(&mut self, roots: Vec<Root>, cx: &mut Context<Self>) {
+        let Some(id) = self.mcp.selected.clone() else { return };
+        self.mcp.roots.insert(id.clone(), roots.clone());
+        if let Some(client) = self.mcp.clients.get(&id).cloned() {
+            cx.background_executor().spawn(async move { client.set_roots(roots) }).detach();
+        }
+        cx.notify();
+    }
+
+    /// `logging/setLevel`, where the server offers logging.
+    pub fn set_mcp_log_level(&mut self, level: &str, cx: &mut Context<Self>) {
+        let Some(id) = self.mcp.selected.clone() else { return };
+        let Some(client) = self.mcp.clients.get(&id).cloned() else { return };
+        if !self.mcp.shown.logs_offered {
+            return;
+        }
+        self.mcp.shown.log_level = Some(level.to_owned());
+        let params = json!({"level": level});
+        cx.background_executor()
+            .spawn(async move {
+                let _ = client.request("logging/setLevel", Some(params));
+            })
+            .detach();
+        cx.notify();
+    }
+
+    pub fn clear_mcp_timeline(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.mcp.selected.clone() else { return };
+        if let Some(requests) = self.mcp.requests.get_mut(&id) {
+            requests.retain(|it| it.status == Status::Waiting);
+        }
+        self.mcp.notices.remove(&id);
+        self.mcp.picked_request = None;
+        cx.notify();
+    }
+
+    // MARK: Signing in (MCP authorization)
+
+    fn summarize_auth(&mut self, id: &str) {
+        let Some(tokens) = self.oauth().tokens(id) else {
+            self.mcp.auth_summary.remove(id);
+            return;
+        };
+        let mut said = format!("Signed in with OAuth at {}", tokens.issuer);
+        if let Some(at) = tokens.expires_at {
+            let minutes = ((at - mcp_sign_in::now()) / 60.0).round().max(0.0) as i64;
+            said.push_str(&format!(" · the token expires in {minutes} min"));
+        }
+        if tokens.refresh_token.is_some() {
+            said.push_str(" · refreshed when it does");
+        }
+        self.mcp.auth_summary.insert(id.to_owned(), said);
+    }
+
+    /// The sign-in: the browser — the person's, or an isolated run's
+    /// fetches —, then connected again with the token. `client_id` is one
+    /// typed for an issuer that registers no clients.
+    pub fn sign_in_mcp(&mut self, id: &str, client_id: Option<String>, cx: &mut Context<Self>) {
+        if self.mcp.signing_in.is_some() {
+            return;
+        }
+        let Some(address) = self.mcp.server(id).and_then(address_of) else { return };
+        let net = match self.network() {
+            Ok(net) => net,
+            Err(why) => {
+                self.mcp.states.insert(id.to_owned(), State::SignIn(why));
+                return cx.notify();
+            }
+        };
+        let (tell, mut heard) = futures::channel::mpsc::unbounded::<String>();
+        let browser: Arc<dyn Browser> = if self.platform.is_isolated() {
+            Arc::new(Fetcher(net.clone()))
+        } else {
+            Arc::new(Opens(tell))
+        };
+        let (notes, mut noted) = futures::channel::mpsc::unbounded::<String>();
+        let sign_in = SignIn {
+            server: id.to_owned(),
+            store: self.oauth(),
+            browser,
+            net,
+            timeout: SIGN_IN_TIMEOUT,
+            note: Arc::new(move |text: &str| {
+                let _ = notes.unbounded_send(text.to_owned());
+            }),
+        };
+        let challenge = self.mcp.challenges.get(id).cloned();
+        let (done, finished) = futures::channel::oneshot::channel();
+        let signs_in = move || {
+            let signed = sign_in.sign_in(&address, challenge.as_ref(), client_id.as_deref());
+            let _ = done.send(signed);
+        };
+        if let Err(why) = std::thread::Builder::new().name("mcp sign-in".into()).spawn(signs_in) {
+            let why = format!("Couldn't sign in: {why}");
+            self.mcp.states.insert(id.to_owned(), State::SignIn(why));
+            return cx.notify();
+        }
+        self.mcp.signing_in = Some(id.to_owned());
+        let server = id.to_owned();
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(url) = heard.next().await {
+                let _ = this.update(cx, |_, cx| cx.open_url(&url));
+            }
+        })
+        .detach();
+        let logged = server.clone();
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(note) = noted.next().await {
+                let alive = this.update(cx, |this, cx| {
+                    let log = this.mcp.logs.entry(logged.clone()).or_default();
+                    log.push((Direction::Note, note));
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let signed = finished.await;
+            let _ = this.update(cx, |this, cx| {
+                this.mcp.signing_in = None;
+                match signed {
+                    Ok(Ok(_)) => this.connect_mcp(&server, cx),
+                    Ok(Err(failure)) => {
+                        this.mcp.states.insert(server.clone(), State::SignIn(failure.message));
+                    }
+                    Err(_) => {
+                        let why = "The sign-in stopped.".to_owned();
+                        this.mcp.states.insert(server.clone(), State::SignIn(why));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The tokens forgotten (the system store's item removed), and
+    /// disconnected.
+    pub fn sign_out_mcp(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.oauth().set_tokens(None, id);
+        self.mcp.auth_summary.remove(id);
+        self.disconnect_mcp(id, cx);
     }
 
     pub fn disconnect_mcp(&mut self, id: &str, cx: &mut Context<Self>) {

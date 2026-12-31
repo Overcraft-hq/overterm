@@ -4324,6 +4324,23 @@ open.
 - **Under the address** are the names the URL and headers use that nothing defines now
   (`plan::unresolved`), or what the last thing done said: Copy as cURL (`Plan::curl`, or why
   nothing was copied) and Prettify (a JSON body indented, or left as it is with why).
+- **The MCP inspector** (`mcp`, `mcp_view`, `mcp_answering`): the servers under the
+  collections — the checkout's `.mcp.json` and the agents' configs, read and never written,
+  and those added here (`Support/API/MCPServers.json`, their secrets in the store) —, one
+  inspected in the request's place over the core's client (`overterm_api_script::mcp`), each
+  call on a thread of its own, since it may wait minutes for the person. A tool whose input
+  schema is flat is a form over the arguments' JSON text, the JSON a click away
+  (`mcp_forms::ArgumentForm`, pure); Call checks the arguments first. From Server lists what the
+  server asks of the client: an elicitation's requested schema as a form, checked before Accept
+  (`ElicitationForm`), Decline and Cancel; a sampling request read, its reply written by hand —
+  no model is called (`SamplingRequest`) —; its log messages and progress; the roots it is
+  offered, none until the person adds one (the checkout with one press, a path or a URL typed;
+  memory only, the server told the list changed); the logging level where it takes one. A
+  server that answers 401 offers Sign In (MCP authorization, `mcp_sign_in`): its metadata, a
+  client registered or typed, PKCE, the person's browser to a loopback redirect on 127.0.0.1 —
+  an isolated run's fetches the page instead (`Fetcher`), its authorization server the run's
+  own —; the tokens only in the platform's secret store, refreshed as they expire, said in the
+  header with Sign Out, which forgets them.
 
 ## The Databases page (`overterm-database-page`)
 

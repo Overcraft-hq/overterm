@@ -29,6 +29,7 @@ mod grpc;
 mod grpc_server;
 mod manage;
 mod mcp;
+mod mcp_asks;
 mod mock;
 mod order;
 mod request;

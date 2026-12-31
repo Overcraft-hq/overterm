@@ -22,10 +22,11 @@ use overterm_window::{ChromeTheme, Entry, MenuItem, color, push, status};
 
 use crate::hub::Apis;
 use crate::mcp::{State, Status, Tab};
+use crate::mcp_answering::{ArgsForm, ElicitView, SamplingView};
 use crate::page::ApiPage;
 
 pub struct McpView {
-    hub: Entity<Apis>,
+    pub(crate) hub: Entity<Apis>,
     page: gpui::WeakEntity<ApiPage>,
     pub theme: ChromeTheme,
     /// The picked tool's arguments, as JSON.
@@ -33,6 +34,17 @@ pub struct McpView {
     pub uri: Entity<Field>,
     /// The picked prompt's arguments, by name.
     pub prompt_fields: Vec<(String, bool, Entity<Field>)>,
+    /// The picked tool's arguments as a form, when its schema is flat.
+    pub form: Option<ArgsForm>,
+    /// The arguments shown as their JSON rather than the form.
+    pub shows_json: bool,
+    /// The waiting request's form: an elicitation's, or a sampling reply.
+    pub elicit: Option<ElicitView>,
+    pub sampling: Option<SamplingView>,
+    /// A root typed: a path, or a URL.
+    pub root_field: Entity<Field>,
+    /// A client ID typed for a sign-in.
+    pub client_id: Entity<Field>,
     _hub: Subscription,
 }
 
@@ -63,8 +75,27 @@ impl McpView {
         let arguments =
             cx.new(|cx| EditorPane::with_text("{}", options, Look::default(), window, cx));
         let uri = cx.new(|cx| Field::new("URI", cx));
-        let hears = cx.observe(&hub, |_, _, cx| cx.notify());
-        McpView { hub, page, theme, arguments, uri, prompt_fields: Vec::new(), _hub: hears }
+        let root_field = cx.new(|cx| Field::new("A folder's path, or a file:// URL", cx));
+        let client_id = cx.new(|cx| Field::new("Client ID (optional)", cx));
+        let hears = cx.observe(&hub, |this, _, cx| {
+            this.sync_request(cx);
+            cx.notify();
+        });
+        McpView {
+            hub,
+            page,
+            theme,
+            arguments,
+            uri,
+            prompt_fields: Vec::new(),
+            form: None,
+            shows_json: false,
+            elicit: None,
+            sampling: None,
+            root_field,
+            client_id,
+            _hub: hears,
+        }
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -84,8 +115,19 @@ impl McpView {
             cx.notify();
             shown.tools.iter().find(|it| it.name == name).map(|it| it.input_schema.clone())
         });
-        let text = mcp_inspect::pretty(&skeleton(&schema.unwrap_or_default()));
+        let schema = schema.unwrap_or_default();
+        let text = mcp_inspect::pretty(&skeleton(&schema));
         self.arguments.update(cx, |it, cx| it.set_text(text, window, cx));
+        self.make_argument_form(&schema, window, cx);
+    }
+
+    /// The arguments as their JSON, or back to the form.
+    pub fn toggle_json(&mut self, cx: &mut Context<Self>) {
+        self.shows_json = !self.shows_json;
+        if !self.shows_json {
+            self.refresh_argument_form(cx);
+        }
+        cx.notify();
     }
 
     pub fn call_tool(&mut self, cx: &mut Context<Self>) {
@@ -159,6 +201,28 @@ impl McpView {
             server.source.title()
         );
         let instructions = hub.mcp.shown.instructions.clone().filter(|it| !it.is_empty());
+        let signed = hub.mcp.auth_summary.get(&id).cloned().map(|said| {
+            let id = id.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .debug_selector(|| "mcp signed in".into())
+                        .text_size(px(11.0))
+                        .text_color(color(status::DONE))
+                        .child(said),
+                )
+                .child(
+                    push("Sign Out", false, &theme)
+                        .debug_selector(|| "mcp sign out".into())
+                        .h(px(18.0))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub.update(cx, |it, cx| it.sign_out_mcp(&id, cx));
+                        })),
+                )
+        });
         let reconnect = (state == State::Connected).then(|| {
             let id = id.clone();
             push("Reconnect", false, &theme)
@@ -201,6 +265,7 @@ impl McpView {
                     ),
             )
             .child(div().text_size(px(11.0)).text_color(theme.text3).child(transport))
+            .children(signed)
             .children(instructions.map(|it| {
                 let short: String = it.chars().take(600).collect();
                 div().text_size(px(11.0)).text_color(theme.text2).child(short)
@@ -402,8 +467,10 @@ impl McpView {
         let tool = picked.as_ref().and_then(|name| shown.tools.iter().find(|it| &it.name == name));
         let detail = tool.map(|tool| (tool.name.clone(), tool.description.clone()));
         let running = shown.running;
+        let (has_form, shows_json) = (self.form.is_some(), self.shows_json);
         let list =
             self.list(items, picked, |this, name, window, cx| this.pick_tool(name, window, cx), cx);
+        let form = detail.as_ref().and_then(|_| self.argument_form(cx));
         let body = detail.map(|(name, description)| {
             div()
                 .flex()
@@ -413,17 +480,39 @@ impl McpView {
                 .when(!description.is_empty(), |it| {
                     it.child(div().text_size(px(11.0)).text_color(theme.text2).child(description))
                 })
-                .child(div().text_size(px(11.0)).text_color(theme.text3).child("Arguments"))
                 .child(
                     div()
-                        .h(px(140.0))
-                        .flex_none()
-                        .rounded(px(5.0))
-                        .border_1()
-                        .border_color(theme.border)
-                        .overflow_hidden()
-                        .child(self.arguments.clone()),
+                        .flex()
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(11.0))
+                                .text_color(theme.text3)
+                                .child("Arguments"),
+                        )
+                        .when(has_form, |it| {
+                            it.child(
+                                push(if shows_json { "Form" } else { "JSON" }, false, &theme)
+                                    .debug_selector(|| "mcp arguments json".into())
+                                    .h(px(18.0))
+                                    .on_click(cx.listener(|this, _, _, cx| this.toggle_json(cx))),
+                            )
+                        }),
                 )
+                .children(form)
+                .when(!has_form || shows_json, |it| {
+                    it.child(
+                        div()
+                            .h(px(140.0))
+                            .flex_none()
+                            .rounded(px(5.0))
+                            .border_1()
+                            .border_color(theme.border)
+                            .overflow_hidden()
+                            .child(self.arguments.clone()),
+                    )
+                })
                 .child(
                     div().flex().child(div().flex_1()).child(
                         push(if running { "Calling…" } else { "Call Tool" }, !running, &theme)
@@ -549,6 +638,7 @@ impl McpView {
     /// The requests the server made of the client, and its notices.
     fn server_requests(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme;
+        let (roots, form) = (self.roots(cx), self.request_form(cx));
         let hub = self.hub.read(cx);
         let Some(id) = hub.mcp.selected.clone() else { return div().into_any_element() };
         let requests = hub.mcp.requests.get(&id).cloned().unwrap_or_default();
@@ -558,6 +648,7 @@ impl McpView {
                 "Nothing yet: what the server asks of Overterm — sampling, elicitation, roots — and its log messages show here.",
             )
         });
+        let picked_request = hub.mcp.picked_request;
         let rows = requests.into_iter().enumerate().rev().map(|(at, request)| {
             let (words, tone) = match &request.status {
                 Status::Waiting => ("Waiting for you".to_owned(), theme.orange_text),
@@ -577,7 +668,10 @@ impl McpView {
                         this.hub.update(cx, |it, cx| it.decline_mcp(at, cx));
                     }))
             });
+            let is_picked = picked_request == Some(at);
             div()
+                .id(("mcp request", at))
+                .debug_selector(move || format!("mcp request {at}"))
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
@@ -585,6 +679,14 @@ impl McpView {
                 .rounded(px(5.0))
                 .border_1()
                 .border_color(theme.border)
+                .when(is_picked, |it| it.bg(theme.row_selected))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.hub.update(cx, |it, cx| {
+                        it.mcp.picked_request = Some(at);
+                        it.mcp.elicitation_problems.clear();
+                        cx.notify();
+                    });
+                }))
                 .child(
                     div()
                         .flex()
@@ -626,6 +728,8 @@ impl McpView {
             .gap(px(6.0))
             .p(px(10.0))
             .overflow_y_scroll()
+            .child(roots)
+            .children(form)
             .children(none)
             .children(rows)
             .children(notices)
@@ -797,11 +901,7 @@ impl Render for McpView {
                             .text_color(color(status::FAILED))
                             .child(message),
                     )
-                    .when(signs_in, |it| {
-                        it.child(div().text_color(theme.text3).child(
-                            "This server wants a sign-in (OAuth), which this version of Overterm doesn't do yet.",
-                        ))
-                    })
+                    .when(signs_in, |it| it.child(self.sign_in_panel(cx)))
                     .child(div().flex().child(again))
                     .child(self.log(cx))
                     .into_any_element()

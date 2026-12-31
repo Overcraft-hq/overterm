@@ -5164,6 +5164,7 @@ dependencies = [
  "overterm-masking",
  "overterm-net",
  "overterm-platform",
+ "regex",
  "rustls",
  "serde_json",
  "sha1",
