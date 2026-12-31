@@ -763,6 +763,9 @@ fn a_claims_volume_is_charted_on_its_overview(cx: &mut TestAppContext) {
     let used = said(&mut stage).remove(0);
     assert!(used.starts_with("volume/shop/cart/used ") && used.contains('%'), "{used}");
     assert!(ranged(&stage).all(|it| !it.contains("inodes")), "not before somebody asks");
+    // Prometheus may answer before the claim is read, and until it is the tab says only
+    // that it reads it.
+    stage.until("it is drawn", |it| it.cx.debug_bounds("volume inodes").is_some());
     stage.press("volume inodes");
     stage.until("its files", |it| said(it).len() == 2);
     assert!(ranged(&stage).any(|it| it.contains("kubelet_volume_stats_inodes_used")));
