@@ -35,6 +35,7 @@ mod agents;
 mod answers;
 mod asker;
 mod console;
+mod copying;
 mod described;
 mod edit;
 mod form;

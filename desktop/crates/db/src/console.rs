@@ -890,8 +890,10 @@ impl Console {
                 if result.has_rows() || !result.columns.is_empty() {
                     let (window, theme) = (self.window.clone(), self.theme);
                     let dialect = parameters::dialect(self.connection.kind);
+                    let platform = self.platform(cx);
                     let grid = cx.new(|cx| {
                         let mut grid = Grid::new(result, window, theme, cx);
+                        grid.platform = platform;
                         grid.statement = statement;
                         grid.browse_as(dialect, cx);
                         grid
@@ -1220,12 +1222,14 @@ impl Console {
     ) {
         let (window, theme) = (self.window.clone(), self.theme);
         let dialect = parameters::dialect(self.connection.kind);
+        let platform = self.platform(cx);
         let (sort, record, search) = {
             let old = old.read(cx);
             (old.listing.sort, old.shows_record, old.search.read(cx).text().to_owned())
         };
         let grid = cx.new(|cx| {
             let mut grid = Grid::new(result, window, theme, cx);
+            grid.platform = platform;
             grid.statement = statement;
             grid.limit = limit;
             grid.shows_record = record;
@@ -1436,6 +1440,11 @@ impl Console {
         cx.notify();
     }
 
+    /// The app's platform, which a secret is copied by.
+    fn platform(&self, cx: &gpui::App) -> Option<overterm_platform::Platform> {
+        self.hub.upgrade().and_then(|it| it.read(cx).platform())
+    }
+
     /// On screen or not: the Server page reads only while it is.
     pub fn set_shown(&mut self, is_shown: bool, cx: &mut Context<Self>) {
         // A bucket's files, read once it is first shown.
@@ -1443,12 +1452,13 @@ impl Console {
             let (session, theme) = (self.session.clone(), self.theme);
             let asker =
                 crate::storage::Asker { workspace: self.window.clone(), handle: self.handle };
-            let home = self.hub.upgrade().and_then(|it| it.read(cx).home());
+            let hub = self.hub.upgrade();
+            let home = hub.as_ref().and_then(|it| it.read(cx).home());
+            let platform = hub.and_then(|it| it.read(cx).platform());
             let downloads = home.map_or_else(std::env::temp_dir, |it| it.join("Downloads"));
-            self.storage =
-                Some(cx.new(|cx| {
-                    crate::storage::StorageView::new(session, theme, asker, downloads, cx)
-                }));
+            self.storage = Some(cx.new(|cx| {
+                crate::storage::StorageView::new(session, theme, asker, downloads, platform, cx)
+            }));
         }
         let was = self.is_shown;
         self.is_shown = is_shown;
