@@ -3,7 +3,8 @@
 //! by the keyboard, a container's detail — its log, its Inspect with its
 //! secrets hidden, its Events —, CPU and memory read only while Containers
 //! shows, the filter bar and the `:` command bar, Images, Volumes and
-//! Networks from the engine, Kill asked first and sent as SIGKILL, greyed
+//! Networks from the engine, New Volume… refusing a taken name before the
+//! engine and making a free one through it, Kill asked first and sent as SIGKILL, greyed
 //! for what doesn't run, a removal asked first and nothing removed on
 //! Cancel. All against the fake engine the scenario starts for the app.
 
@@ -178,12 +179,55 @@ fn steps(run: &mut Run<'_>) {
         format!("{asked} then {since}")
     });
 
+    run.drive().type_text("n");
+    let said = run.eventually(SOON, |drive: &mut dyn Drive| {
+        text(&drive.view(), "docker.said").is_some_and(|it| it.contains("go to Volumes (3)"))
+    });
+    let view = run.view();
+    run.check("n elsewhere says where it makes something", said, || view.to_string());
+    let _ = run.drive().key("escape");
+
     run.drive().type_text("3");
     let volumes = run.eventually(SOON, |drive: &mut dyn Drive| {
         drive.view().all("row").iter().any(|it| it.text.starts_with("data"))
     });
     let view = run.view();
     run.check("3 lists the engine's volumes", volumes, || view.to_string());
+    // New Volume… (n on Volumes): a taken name refused before the engine, made through it.
+    run.drive().type_text("n");
+    let asked = run.eventually(SOON, |drive: &mut dyn Drive| {
+        text(&drive.view(), "docker.ask").is_some_and(|it| it.starts_with("New Volume"))
+    });
+    let view = run.view();
+    run.check("n on Volumes asks a new volume's name", asked, || view.to_string());
+    run.drive().type_text("data");
+    let refused = run.eventually(SOON, |drive: &mut dyn Drive| {
+        let view = drive.view();
+        view.find("docker.ask.done").is_some_and(|it| it.is("disabled"))
+            && text(&view, "docker.ask").is_some_and(|it| it.lines().count() > 1)
+    });
+    let view = run.view();
+    let unsent = !sent(engine, "POST", "/volumes/create");
+    run.check("a taken name is refused before the engine", refused && unsent, || {
+        view.to_string()
+    });
+    for _ in 0.."data".len() {
+        let _ = run.drive().key("backspace");
+    }
+    run.drive().type_text("scratch");
+    let ready = run.eventually(SOON, |drive: &mut dyn Drive| {
+        let view = drive.view();
+        text(&view, "docker.ask.field.0").as_deref() == Some("scratch")
+            && view.find("docker.ask.done").is_some_and(|it| !it.is("disabled"))
+    });
+    let _ = run.drive().press("docker.ask.done");
+    let made = ready
+        && run.eventually(SOON, |drive: &mut dyn Drive| {
+            sent(engine, "POST", "/volumes/create") && drive.view().find("docker.ask").is_none()
+        });
+    let view = run.view();
+    run.check("a free one is made through the engine", made, || view.to_string());
+
     run.drive().type_text("4");
     let networks = run.eventually(SOON, |drive: &mut dyn Drive| {
         drive.view().all("row").iter().any(|it| it.text.starts_with("shop_default"))
