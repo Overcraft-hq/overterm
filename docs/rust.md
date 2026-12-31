@@ -4204,6 +4204,12 @@ which section it shows and what the person made of each.
 - **The checkout's stack before it runs**: the tab in front's checkout (`Panel::look_at`), its
   compose files as `docker compose config` reads them, read only while the page shows; listed
   first as “not created yet” with its Up until a project takes its place.
+- **A compose project's detail** (↩ on its row, `project`): Logs (its running services' lines
+  merged by time, followed only while the tab shows), Services (each service's verbs, what
+  Watch watches, what it starts after), Graph (`overterm_docker::graph`, Swift's
+  `ComposeGraph`: a column by how far down its `depends_on` chain a service is, an edge each
+  dependency, each node its state and its published ports — the files' before it runs —; a
+  node pressed opens its service's container) and Events.
 - **Builds, Models, Apple Containers** (5–7, `sections`): read by the page itself, only while
   the section shows on a page on screen, every three seconds. Builds is buildx's history
   (`Cli::build_records`); a build's detail reads its inspect and follows its log

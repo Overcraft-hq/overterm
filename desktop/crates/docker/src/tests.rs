@@ -733,6 +733,30 @@ fn a_projects_detail_merges_its_services_logs(cx: &mut TestAppContext) {
     assert_eq!(stage.update(|it, _, _| it.tab), Tab::Events, "a container has Events too");
 }
 
+#[gpui::test]
+fn a_projects_graph_lays_its_services_out_by_what_they_wait_for(cx: &mut TestAppContext) {
+    let mut containers = shop();
+    containers[0]
+        .labels
+        .insert("com.docker.compose.depends_on".into(), "db:service_started:false".into());
+    let mut stage = Stage::with(containers, cx);
+    stage.toggle();
+    stage.until("the containers are there", |it| it.containers().len() == 4);
+    stage.choose("shop");
+    stage.keys("enter");
+    stage.update(|it, window, cx| it.press_node("docker.tab.graph", window, cx).unwrap().unwrap());
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Graph);
+    let nodes = stage.update(|it, _, cx| it.nodes(cx));
+    let said = |id: &str| nodes.iter().find(|it| it.id == id).map(|it| it.text.clone());
+    assert_eq!(said("docker.graph").as_deref(), Some("web → db"));
+    assert_eq!(said("docker.graph.db").as_deref(), Some("db, Running, column 0"));
+    assert_eq!(said("docker.graph.web").as_deref(), Some("web, Running, column 1, 8080→80"));
+    assert_eq!(said("docker.graph.worker").as_deref(), Some("worker, Stopped, column 0"));
+    // A node pressed opens its service's container.
+    stage.update(|it, window, cx| it.press_node("docker.graph.db", window, cx).unwrap().unwrap());
+    assert_eq!(stage.opened(), Some(Name::Container("d1".into())));
+}
+
 #[test]
 fn a_projects_subtitle_says_where_and_how_much() {
     let mut project = overterm_docker::compose::ComposeProject {

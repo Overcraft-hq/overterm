@@ -308,7 +308,7 @@ impl DockerPage {
             Name::Container(id) => {
                 let container = snapshot.containers.iter().find(|it| it.id == *id)?.clone();
                 let body = match self.tab {
-                    Tab::Overview | Tab::Vulnerabilities | Tab::Services => {
+                    Tab::Overview | Tab::Vulnerabilities | Tab::Services | Tab::Graph => {
                         let stale = self.stale_line(&container, cx);
                         self.container_overview(&container, stale, cx)
                     }
@@ -430,6 +430,7 @@ impl DockerPage {
                     .gap(px(4.0))
                     .child(tab("Logs", Tab::Logs, "l", cx))
                     .child(tab("Services", Tab::Services, "", cx))
+                    .child(tab("Graph", Tab::Graph, "", cx))
                     .child(tab("Events", Tab::Events, "", cx))
             })
         });

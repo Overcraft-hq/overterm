@@ -1,7 +1,8 @@
 //! Swift's `dockerPanelProjectChecks` and `composeServicesChecks`, on the page
 //! (docs/scenarios/169-docker.md): a compose project's detail — its services'
 //! logs merged while its Logs tab shows, its Services with their verbs, Show
-//! Its Logs narrowing the log to one service, the project's events.
+//! Its Logs narrowing the log to one service, its Graph's nodes and edges, the
+//! project's events.
 
 use std::time::Duration;
 
@@ -22,6 +23,7 @@ fn containers() -> Vec<FakeContainer> {
     let mut all = shop();
     all[0].log = vec![(false, "listening on :80".into()), (true, "error: no favicon".into())];
     all[1].log = vec![(false, "database system is ready".into())];
+    all[0].labels.insert("com.docker.compose.depends_on".into(), "db:service_started:false".into());
     all
 }
 
@@ -68,6 +70,26 @@ fn steps(run: &mut Run<'_>) {
         .iter()
         .all(|it| view.find(&format!("docker.service.web.{it}")).is_some());
     run.check("each with its verbs", verbs, || view.to_string());
+
+    let _ = run.drive().press("docker.tab.graph");
+    let view = run.view();
+    let graph = text(&view, "docker.graph").unwrap_or_default();
+    run.check("Graph draws an edge each dependency", graph == "web → db", || {
+        view.to_string()
+    });
+    let nodes = ["web", "db", "worker"]
+        .iter()
+        .all(|it| view.find(&format!("docker.graph.{it}")).is_some());
+    run.check("and a node each service, with its state", nodes, || view.to_string());
+    let ports = text(&view, "docker.graph.web").is_some_and(|it| it.contains("8080→80"));
+    run.check("a node says what it publishes", ports, || view.to_string());
+    let _ = run.drive().press("docker.graph.db");
+    let view = run.view();
+    let opened = text(&view, "docker.detail").as_deref() == Some("docker.container.d1");
+    run.check("a node pressed opens its service's container", opened, || view.to_string());
+    let _ = run.drive().press("docker.group.project:shop");
+    let _ = run.drive().key("enter");
+    let _ = run.drive().press("docker.tab.services");
 
     let _ = run.drive().press("docker.service.db.logs");
     let narrowed = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {

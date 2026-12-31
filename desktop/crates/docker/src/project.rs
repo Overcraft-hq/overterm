@@ -1,7 +1,8 @@
 //! A compose project's detail, on the page and in the right slot alike: where
 //! it runs from and how much of it runs, then its services' logs merged by
 //! time (`Logs`), each service with its verbs and its containers
-//! (`Services`), and what the engine said of it (`Events`). Before it runs,
+//! (`Services`), its services as a graph of what waits for what (`Graph`,
+//! `graph`), and what the engine said of it (`Events`). Before it runs,
 //! its services as its compose files say them.
 //!
 //! - **Its logs are followed only while that tab shows** on a page on screen
@@ -80,6 +81,7 @@ impl DockerPage {
         } else {
             match self.tab {
                 Tab::Logs => self.logs_tab(cx),
+                Tab::Graph => self.graph_tab(project, cx),
                 Tab::Events => {
                     let events = self.hub.read(cx).events.of_project(&project.name);
                     self.events_list(events)
