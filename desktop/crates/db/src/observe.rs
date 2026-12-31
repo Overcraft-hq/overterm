@@ -180,6 +180,39 @@ pub struct Observed {
 impl EventEmitter<ObservedEvent> for Observed {}
 
 impl Observed {
+    /// What it shows, as a scenario reads it: which kind of answer, then its
+    /// series, its lines newest first, its traces or a trace's spans.
+    pub fn described(&self) -> String {
+        const MOST: usize = 20;
+        let mut lines = Vec::new();
+        match &self.shown {
+            Shown::Series { series, .. } => {
+                lines.push(format!("graph · {} series", series.len()));
+                lines.extend(series.iter().take(MOST).map(MetricSeries::id));
+            }
+            Shown::Logs(logs) => {
+                lines.push(format!("logs · {} lines", logs.lines.len()));
+                lines.extend(logs.lines.iter().take(MOST).map(|it| it.line.clone()));
+            }
+            Shown::Traces(traces) => {
+                lines.push(format!("traces · {}", traces.len()));
+                lines.extend(
+                    traces
+                        .iter()
+                        .take(MOST)
+                        .map(|it| format!("{} {} {}", it.id, it.service, it.name)),
+                );
+            }
+            Shown::Trace { trace, .. } => {
+                lines.push(format!("trace {} · {} spans", trace.id, trace.spans.len()));
+                lines.extend(trace.rows().into_iter().take(MOST).map(|(span, depth)| {
+                    format!("{}{} {}", "  ".repeat(depth), span.service, span.name)
+                }));
+            }
+        }
+        lines.join("\n")
+    }
+
     /// `window` is what was asked (seconds since 1970), `step` its resolution
     /// in seconds: the graph's axis.
     #[expect(clippy::too_many_arguments, reason = "what a result is made of")]

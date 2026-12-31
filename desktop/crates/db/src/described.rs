@@ -23,6 +23,8 @@ use overterm_e2e::Node as Described;
 use overterm_masking::names::is_secret_column;
 use overterm_resource_list::Lists as _;
 
+use overterm_database::connection::Kind;
+
 use crate::page::DatabasePage;
 use crate::tree::Node;
 
@@ -91,6 +93,25 @@ impl DatabasePage {
                 let status = Described::new("status").id("database.console.status").text(words);
                 node = node.child(if *failed { status.state("problem") } else { status });
             }
+            if console.connection.kind == Kind::Redis {
+                let words = if console.shows_keys { "Console" } else { "Keys" };
+                node = node.child(Described::new("button").id("database.console.keys").text(words));
+            }
+            if console.shows_keys
+                && let Some((keys, _)) = &console.keys
+            {
+                node = node.child(redis_keys(keys.read(cx), cx));
+            }
+            if let Some(storage) = &console.storage {
+                node = node.child(storage_node(storage.read(cx)));
+            }
+            if let Some((observed, _)) = &console.observed {
+                node = node.child(
+                    Described::new("observed")
+                        .id("database.console.observed")
+                        .text(&observed.read(cx).described()),
+                );
+            }
             if let Some(grid) = &console.grid {
                 node =
                     node.child(Described::new("result").id("database.console.result").text(
@@ -115,6 +136,9 @@ impl DatabasePage {
             console.update(cx, |it, cx| it.run(true, window, cx));
             return Some(Ok(()));
         }
+        if let Some(done) = self.press_in_console(id, window, cx) {
+            return Some(done);
+        }
         if let Some(row) = id.strip_suffix(".console") {
             let line = self.lines.iter().find(|it| row_id(&it.node).as_deref() == Some(row))?;
             let Node::Connection(connection) = &line.node else { return None };
@@ -130,6 +154,158 @@ impl DatabasePage {
         self.opened(at, window, cx);
         Some(Ok(()))
     }
+}
+
+impl DatabasePage {
+    /// A press on what the console shows: Keys, a Redis key, a bucket, a
+    /// folder or a file. None when the id is none of those.
+    fn press_in_console(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Result<(), String>> {
+        let console = self.console.and_then(|at| self.consoles.get(at)).cloned();
+        if id == "database.console.keys" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            console.update(cx, |it, cx| it.toggle_keys(window, cx));
+            return Some(Ok(()));
+        }
+        if let Some(name) = id.strip_prefix("database.redis.key.") {
+            let keys =
+                console.as_ref().and_then(|it| it.read(cx).keys.as_ref().map(|it| it.0.clone()));
+            let Some(keys) = keys else { return Some(Err("No keys are shown.".into())) };
+            let Some(at) = keys.read(cx).keys.iter().position(|it| it.name == name) else {
+                return Some(Err(format!("No key {name} is listed.")));
+            };
+            keys.update(cx, |it, cx| it.open_key(at, window, cx));
+            return Some(Ok(()));
+        }
+        let storage = || console.as_ref().and_then(|it| it.read(cx).storage.clone());
+        if let Some(bucket) = id.strip_prefix("database.bucket.") {
+            let Some(storage) = storage() else { return Some(Err("No files are shown.".into())) };
+            storage.update(cx, |it, cx| it.open(bucket.to_owned(), String::new(), cx));
+            return Some(Ok(()));
+        }
+        if let Some(prefix) = id.strip_prefix("database.folder.") {
+            let Some(storage) = storage() else { return Some(Err("No files are shown.".into())) };
+            let Some(bucket) = storage.read(cx).bucket.clone() else {
+                return Some(Err("No bucket is open.".into()));
+            };
+            storage.update(cx, |it, cx| it.open(bucket, prefix.to_owned(), cx));
+            return Some(Ok(()));
+        }
+        if let Some(key) = id.strip_prefix("database.file.") {
+            let Some(storage) = storage() else { return Some(Err("No files are shown.".into())) };
+            storage.update(cx, |it, cx| it.show(key.to_owned(), cx));
+            return Some(Ok(()));
+        }
+        None
+    }
+}
+
+/// A Redis database's keys as listed, and the key opened in their place.
+fn redis_keys(keys: &crate::redis::RedisKeys, cx: &App) -> Described {
+    let words = format!("db{} · {} keys", keys.db, keys.keys.len());
+    let mut node = Described::new("keys").id("database.redis").text(&words);
+    if let Some(error) = &keys.error {
+        node = node.state("problem").child(Described::new("note").text(error));
+    }
+    for key in &keys.keys {
+        let row = Described::new("row")
+            .id(&format!("database.redis.key.{}", key.name))
+            .text(&format!("{} · {}", key.name, key.kind));
+        node = node.child(row);
+    }
+    if let Some((key, _)) = &keys.key {
+        let key = key.read(cx);
+        let mut opened = Described::new("key")
+            .id("database.redis.opened")
+            .text(&format!("{} · {}", key.name, key.kind));
+        if let Some(error) = &key.error {
+            opened = opened.state("problem").child(Described::new("note").text(error));
+        }
+        let value = match &key.text {
+            Some(text) => text.clone(),
+            None => {
+                let rows = key.rows.iter().take(ROWS_SHOWN).map(|it| it.cells.join("\t"));
+                rows.collect::<Vec<_>>().join("\n")
+            }
+        };
+        node = node.child(
+            opened.child(Described::new("value").id("database.redis.opened.value").text(&value)),
+        );
+    }
+    node
+}
+
+/// A storage connection's buckets, the folder open, its files and the one shown.
+fn storage_node(storage: &crate::storage::StorageView) -> Described {
+    use crate::storage::Shown;
+    let place = match &storage.bucket {
+        Some(bucket) => format!("{bucket}/{}", storage.prefix),
+        None => String::new(),
+    };
+    let mut node = Described::new("storage").id("database.storage").text(&place);
+    if let Some(error) = &storage.error {
+        node = node.state("problem").child(Described::new("note").text(error));
+    }
+    if let Some((said, failed)) = &storage.said {
+        let said = Described::new("said").id("database.storage.said").text(said);
+        node = node.child(if *failed { said.state("problem") } else { said });
+    }
+    for bucket in &storage.buckets {
+        let mut row = Described::new("row")
+            .id(&format!("database.bucket.{}", bucket.name))
+            .text(&bucket.name);
+        if storage.bucket.as_deref() == Some(bucket.name.as_str()) {
+            row = row.state("selected");
+        }
+        node = node.child(row);
+    }
+    for folder in &storage.listing.folders {
+        let words = crate::storage::under(folder, &storage.prefix);
+        node =
+            node.child(Described::new("row").id(&format!("database.folder.{folder}")).text(&words));
+    }
+    for object in &storage.listing.objects {
+        let words = format!(
+            "{} · {}",
+            crate::storage::under(&object.key, &storage.prefix),
+            overterm_database::byte_count::file(object.size)
+        );
+        node = node
+            .child(Described::new("row").id(&format!("database.file.{}", object.key)).text(&words));
+    }
+    if let Some((key, shown)) = &storage.file {
+        let (words, failed) = match shown {
+            Shown::Reading => ("Reading…".to_owned(), false),
+            Shown::Text { text, .. } => (text.chars().take(2_000).collect(), false),
+            Shown::Image { .. } => ("an image".to_owned(), false),
+            Shown::Not { why, .. } => (why.clone(), false),
+            Shown::Failed(why) => (why.clone(), true),
+        };
+        let file = Described::new("file").id("database.storage.file").text(&words);
+        let file = if failed { file.state("problem") } else { file };
+        node = node.child(file.child(Described::new("note").text(key)));
+    }
+    for transfer in &storage.transfers {
+        let state = if let Some(why) = &transfer.error {
+            why.clone()
+        } else if transfer.cancelled {
+            "Cancelled".into()
+        } else if transfer.done {
+            "Done".into()
+        } else {
+            "Running".into()
+        };
+        node = node.child(
+            Described::new("transfer")
+                .id(&format!("database.transfer.{}", transfer.id))
+                .text(&format!("{} · {state}", transfer.name)),
+        );
+    }
+    node
 }
 
 /// A result as a scenario reads it: its columns, then its first rows, a

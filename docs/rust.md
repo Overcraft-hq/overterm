@@ -31,7 +31,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
 | `core/crates/kube-detail` | one object: what is said of it, what hangs on it, its events, history, YAML and logs, and when each is read |
-| `core/crates/fakes` | servers that are made up, for tests: where one listens (the loopback, or a socket in an isolated run's folder), its end with its value, an area's own in its folder; the Swift scenarios' Docker engine and Kubernetes API server run on the Mac until an area has its own (docs/scenarios/README.md) |
+| `core/crates/fakes` | servers that are made up, for tests: where one listens (the loopback, or a socket in an isolated run's folder), its end with its value, an area's own in its folder; the databases' Redis, S3 and Prometheus/Loki/Tempo (`databases`); the Swift scenarios' Docker engine and Kubernetes API server run on the Mac until an area has its own (docs/scenarios/README.md) |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-agents` | what an agent may read of the person's clusters, as the bridge's tools |
