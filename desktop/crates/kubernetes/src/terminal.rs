@@ -180,6 +180,18 @@ impl Clusters {
         context.is_as_production().then(|| context.name.clone())
     }
 
+    /// Whether what is typed in a terminal by itself is left for the person's Return: it goes
+    /// to a context marked as production, or its pin couldn't be made again. None while a pin
+    /// that comes back isn't told yet; a terminal with no pin is Some(false).
+    pub fn holds_return(&self, terminal: EntityId) -> Option<bool> {
+        match self.terminals.of.get(&terminal).map(|it| &it.stands) {
+            None => Some(false),
+            Some(Stands::Comes) => None,
+            Some(Stands::Lost(_)) => Some(true),
+            Some(Stands::Goes) => Some(self.production_of(terminal).is_some()),
+        }
+    }
+
     /// A terminal's pin whose header says production now, by the name it shows: the first
     /// the Start card's T2 hears of.
     pub fn pinned_production(&self) -> Option<String> {

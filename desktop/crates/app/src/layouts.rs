@@ -3,7 +3,10 @@
 //! alone — kept by name in `layouts.json` (`overterm-saved-layouts`), its tabs as they were
 //! split, each pane's folder relative to its checkout and its agent; opened again from ⌘K
 //! as an island of its own in a window of its own, its folders under the checkout in front,
-//! each agent started anew.
+//! each agent started anew. A pane's running command is kept as its startup command, and its
+//! Kubernetes pin by name: opened, the pin is made again by that name — or said lost — and
+//! the command typed once the shell waits, run, but left for the person's Return where the
+//! pane goes to production or its pin was lost.
 //!
 //! - **The window's own words for itself**: what is saved is read from
 //!   `Workspace::session`, and what is opened goes through `Workspace::restore` — nothing of
@@ -17,7 +20,7 @@ use gpui::{
     IntoElement, Render, Subscription, Window, deferred, div, prelude::*, px,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
-use overterm_layout::{SavedAgent, SavedGroup, SavedPanes, SavedTab, Session, TabId};
+use overterm_layout::{SavedAgent, SavedGroup, SavedPanes, SavedPin, SavedTab, Session, TabId};
 use overterm_palette_view::{Entry, Group};
 use overterm_saved_layouts::{
     self as saved, Agent as SavedAgentName, Leaf, Pane, SavedLayout, Tab,
@@ -104,18 +107,29 @@ pub fn layout_of(
     let agents = agents.read(cx);
     let session = workspace.session(|_| None, |it| agents.saved(it), |_| None, cx);
     let order: Vec<TabId> = tabs.iter().map(|it| it.id).collect();
+    // What each pane runs now, in its tab's order: its startup command.
+    let running = |tab: TabId| -> Vec<Option<String>> {
+        let terminals = workspace.terminals().filter(|(it, _)| *it == tab);
+        terminals
+            .map(|(_, terminal)| {
+                let record = overterm_blocks_view::record_of(terminal, cx);
+                record.running().map(|it| it.command.clone())
+            })
+            .collect()
+    };
     let saved: Vec<Tab> = session
         .tabs
         .iter()
         .zip(order)
         .filter(|(_, id)| mine.contains(id))
-        .map(|(tab, _)| tab_of(tab, &root))
+        .map(|(tab, id)| tab_of(tab, &root, &running(id)))
         .collect();
     let name = SavedLayout::clean_name(name)?.to_owned();
     (!saved.is_empty()).then_some(SavedLayout { name, color, tabs: saved })
 }
 
-fn tab_of(tab: &SavedTab, root: &str) -> Tab {
+/// `running`: what each of its panes runs now, kept for one without an agent.
+fn tab_of(tab: &SavedTab, root: &str, running: &[Option<String>]) -> Tab {
     let mut at = 0;
     let agents = tab.pane_agents.clone().unwrap_or_default();
     let pins = tab.pane_kube_contexts.clone().unwrap_or_default();
@@ -134,7 +148,8 @@ fn tab_of(tab: &SavedTab, root: &str) -> Tab {
             .and_then(saved::Isolation::from_name);
         let agent = agent.and_then(|it| SavedAgentName::from_name(&it.agent));
         let (context, namespace) = pin.map(|it| (it.context, it.namespace)).unzip();
-        Leaf::new(folder, agent, None, context, namespace.flatten(), isolation)
+        let command = running.get(at - 1).cloned().flatten().filter(|_| agent.is_none());
+        Leaf::new(folder, agent, command, context, namespace.flatten(), isolation)
     };
     fn walk(panes: &SavedPanes, leaf: &mut impl FnMut(Option<&Path>) -> Leaf) -> Pane {
         match panes {
@@ -175,8 +190,14 @@ fn tell(words: String, window: &mut Window, cx: &mut App) {
 
 // Opening.
 
-/// The layout as a session of one island, its folders under `root`.
-pub fn session_of(layout: &SavedLayout, root: &str, exists: impl Fn(&str) -> bool) -> Session {
+/// The layout as a session of one island, its folders under `root`; `pin` makes a pane's
+/// Kubernetes pin again from its context's name.
+pub fn session_of(
+    layout: &SavedLayout,
+    root: &str,
+    exists: impl Fn(&str) -> bool,
+    pin: impl Fn(&str, Option<&str>) -> SavedPin,
+) -> Session {
     let tabs = layout
         .tabs
         .iter()
@@ -212,6 +233,10 @@ pub fn session_of(layout: &SavedLayout, root: &str, exists: impl Fn(&str) -> boo
                 }
             }
             let split = leaves.len() > 1;
+            let pins: Vec<Option<SavedPin>> = leaves
+                .iter()
+                .map(|it| Some(pin(it.kube_context.as_deref()?, it.kube_namespace.as_deref())))
+                .collect();
             SavedTab {
                 working_directory: leaves.first().map(|it| folder(it)),
                 custom_title: tab.title.clone(),
@@ -219,6 +244,7 @@ pub fn session_of(layout: &SavedLayout, root: &str, exists: impl Fn(&str) -> boo
                 panes: split.then(|| walk(&tab.panes, &folder)),
                 focused_pane: tab.focused_pane.and_then(|it| usize::try_from(it).ok()),
                 pane_agents: Some(leaves.iter().map(|it| agent(it)).collect()),
+                pane_kube_contexts: pins.iter().any(Option::is_some).then_some(pins),
                 group: Some(0),
                 ..SavedTab::default()
             }
@@ -243,10 +269,69 @@ fn open(editing: &Editing, layout: &SavedLayout, window: &mut Window, cx: &mut A
         Some(editing.launch.platform.folders().path(overterm_platform::Folder::Home).to_owned())
     });
     let root = root.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
-    let session = session_of(layout, &root, |it| Path::new(it).is_dir());
+    let clusters = editing.clusters.read(cx);
+    let pin = |context: &str, namespace: Option<&str>| match clusters.contexts.get(context) {
+        Some(found) => overterm_kubernetes::pin_to(found, namespace),
+        // Made again as lost: no kubeconfig names it by now.
+        None => SavedPin {
+            context: context.to_owned(),
+            namespace: namespace.map(str::to_owned),
+            display_name: context.to_owned(),
+            ..SavedPin::default()
+        },
+    };
+    let session = session_of(layout, &root, |it| Path::new(it).is_dir(), pin);
+    let commands = layout
+        .tabs
+        .iter()
+        .flat_map(|tab| tab.panes.leaves())
+        .map(|it| it.command.clone().filter(|_| it.agent.is_none()))
+        .collect();
+    let opened = Opened { session, commands };
     let place = here.place().cloned().map(Where::Beside).unwrap_or_default();
-    crate::host::open_window(editing.clone(), First::Layout(Box::new(session)), &place, cx)
+    crate::host::open_window(editing.clone(), First::Layout(Box::new(opened)), &place, cx).detach();
+}
+
+/// A layout's window as it is opened: its island, and each pane's startup command in the
+/// order of its panes.
+pub struct Opened {
+    pub session: Session,
+    pub commands: Vec<Option<String>>,
+}
+
+/// Each pane's startup command, typed once its shell waits — after its pin was made again,
+/// where it has one — run, or left for the person's Return.
+pub fn start_commands(
+    editing: &Editing,
+    commands: Vec<Option<String>>,
+    workspace: &Workspace,
+    cx: &mut Context<Workspace>,
+) {
+    let terminals: Vec<_> = workspace.terminals().map(|(_, it)| it.downgrade()).collect();
+    for (terminal, command) in terminals.into_iter().zip(commands) {
+        let Some(command) = command else { continue };
+        let clusters = editing.clusters.clone();
+        cx.spawn(async move |_, cx| {
+            let id = terminal.entity_id();
+            let begun = std::time::Instant::now();
+            let hold = loop {
+                if let Some(hold) = clusters.read_with(cx, |it, _| it.holds_return(id)) {
+                    break hold;
+                }
+                // A pin that is never told is as good as lost.
+                if begun.elapsed() > crate::host::PATIENCE {
+                    break true;
+                }
+                cx.background_executor().timer(crate::host::MOMENT).await;
+            };
+            let Some(line) = saved::SavedLayout::start_input(None, Some(&command), hold) else {
+                return;
+            };
+            let line = line.trim_end_matches('\n').to_owned();
+            let _ = crate::host::types(&terminal, &line, !hold, cx).await;
+        })
         .detach();
+    }
 }
 
 fn ask_delete(editing: &Editing, name: &str, window: &mut Window, cx: &mut App) {
@@ -454,7 +539,7 @@ mod tests {
 
     #[test]
     fn a_layout_opens_as_one_island_under_the_checkout() {
-        let session = session_of(&layout(), "/work/repo", |it| it != "/work/repo/gone");
+        let session = session_of(&layout(), "/work/repo", |it| it != "/work/repo/gone", pin);
         assert_eq!(session.groups.len(), 1);
         assert_eq!(session.groups[0].name, "Morning");
         assert_eq!(session.groups[0].color, "green");
@@ -493,15 +578,42 @@ mod tests {
             })]),
             ..SavedTab::default()
         };
-        let saved = tab_of(&tab, "/work/repo");
+        let saved = tab_of(&tab, "/work/repo", &[Some("cargo watch".into())]);
         let leaves = saved.panes.leaves();
         assert_eq!(leaves.len(), 1);
         assert_eq!(leaves[0].folder, "web");
         assert_eq!(leaves[0].agent, Some(SavedAgentName::Codex));
+        assert_eq!(leaves[0].command, None, "an agent's pane keeps its agent, not its line");
         let outside = tab_of(
             &SavedTab { working_directory: Some("/elsewhere".into()), ..SavedTab::default() },
             "/work/repo",
+            &[Some("make serve".into())],
         );
         assert_eq!(outside.panes.leaves()[0].folder, "/elsewhere");
+        assert_eq!(outside.panes.leaves()[0].command.as_deref(), Some("make serve"));
+    }
+
+    fn pin(context: &str, namespace: Option<&str>) -> SavedPin {
+        SavedPin {
+            context: context.into(),
+            cluster: format!("{context}-cluster"),
+            namespace: namespace.map(str::to_owned),
+            ..SavedPin::default()
+        }
+    }
+
+    #[test]
+    fn a_pinned_pane_is_pinned_again_by_its_name() {
+        let pinned = Leaf::new("", None, None, Some("acme".into()), Some("shop".into()), None);
+        let mut layout = layout();
+        layout.tabs[1].panes = Pane::Pane(pinned);
+        let session = session_of(&layout, "/work/repo", |_| true, pin);
+        assert_eq!(session.tabs[0].pane_kube_contexts, None, "no pin: none kept");
+        let pins = session.tabs[1].pane_kube_contexts.clone().unwrap();
+        let made = pins[0].clone().unwrap();
+        assert_eq!(
+            (made.context.as_str(), made.cluster.as_str(), made.namespace.as_deref()),
+            ("acme", "acme-cluster", Some("shop"))
+        );
     }
 }

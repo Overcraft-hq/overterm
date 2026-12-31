@@ -1,7 +1,8 @@
 //! Swift's `layoutsScenario`, its saving and opening (docs/scenarios/189-rest-of-the-window.md):
 //! ⌘K's Save Layout… asks a name over the window, an empty one is said, a named one is kept in
 //! `layouts.json` in the support folder; ⌘K then lists it, Open Layout opens it in a window of
-//! its own as an island called by its name; Delete Layout asks, then forgets it. Relative
+//! its own as an island called by its name; Delete Layout asks, then forgets it. Where the
+//! shell says what it runs, the pane's running command is kept as its startup command. Relative
 //! folders, splits and agents back and forth are `overterm-saved-layouts`' and the app's own
 //! tests.
 
@@ -29,6 +30,18 @@ fn palette(run: &mut Run<'_>, typed: &str) -> bool {
 
 fn steps(run: &mut Run<'_>) {
     let file = run.drive().platform().folders().path(Folder::Support).join("layouts.json");
+    // What the pane runs is kept as its startup command: bash's integration says it.
+    let says_commands = cfg!(unix);
+    if says_commands {
+        run.drive().type_text("mkdir -p lay && cd lay\r");
+        let ready = run.eventually(SOON, |drive| {
+            drive.view().all("pane").iter().any(|it| it.text.ends_with("lay"))
+        });
+        let view = run.view();
+        run.check("a shell that says what it runs", ready, || view.to_string());
+        run.drive().type_text("sleep 120\r");
+        run.drive().settle(Duration::from_millis(500));
+    }
     palette(run, "Save Layout");
     let asked = run.eventually(SOON, |drive| drive.view().find("layout.name").is_some());
     let view = run.view();
@@ -51,6 +64,11 @@ fn steps(run: &mut Run<'_>) {
     let view = run.view();
     let gone = view.find("layout.save").is_none();
     run.check("and the question goes", gone, || view.to_string());
+    if says_commands {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let command = text.contains("\"command\"") && text.contains("sleep 120");
+        run.check("what the pane runs is its startup command", command, || text.clone());
+    }
 
     palette(run, "Open Layout: Morning");
     let opened = run.eventually(SOON, |drive| {

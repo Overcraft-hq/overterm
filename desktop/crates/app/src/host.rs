@@ -1275,8 +1275,8 @@ pub enum First {
     Session(Box<Session>),
     /// What another window has, and gives up.
     Taken(Takes),
-    /// A saved layout's island, its agents started anew.
-    Layout(Box<Session>),
+    /// A saved layout's island, its agents started anew, its startup commands typed.
+    Layout(Box<crate::layouts::Opened>),
 }
 
 /// What the last run left, for a window that is opened of it.
@@ -1350,9 +1350,11 @@ pub fn workspace(
         First::Taken(takes) => {
             takes.put_into(&mut workspace, window, cx);
         }
-        First::Layout(session) => {
+        First::Layout(opened) => {
+            let crate::layouts::Opened { session, commands } = *opened;
             let fresh = crate::layouts::Fresh(editing.agents.clone());
             workspace.restore(&session, fresh, window, cx);
+            crate::layouts::start_commands(editing, commands, &workspace, cx);
         }
     }
     here::observe(configuration, window, cx, |workspace, configuration, window, cx| {
