@@ -54,6 +54,7 @@ overterm-database-duckdb = { path = "../../../core/crates/database-duckdb" }
 overterm-database = { path = "../../../core/crates/database" }
 overterm-database-page = { path = "../db" }
 overterm-api-page = { path = "../api" }
+overterm-api-script = { path = "../../../core/crates/api-script" }
 overterm-browser = { path = "../../../core/crates/browser" }
 overterm-blocks-view = { path = "../blocks" }
 overterm-clipboard = { path = "../../../core/crates/clipboard" }

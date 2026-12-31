@@ -131,6 +131,7 @@ mod start {
     };
     use overterm_onboarding::first_run::Launch;
     use overterm_onboarding::setup_check::{Found, SetupFacts};
+    use overterm_onboarding::setup_panels::{KubernetesFacts, PanelFacts};
     use overterm_onboarding::start_state::{Event, Mark, Production};
     use overterm_onboarding::{Agent, Panel as SidebarPanelName};
     use overterm_settings::value::Value;
@@ -513,6 +514,12 @@ mod start {
             allow_notifications: Rc::new(|_| {}),
             reset_tips: Rc::new(move |_| *resets.borrow_mut() = true),
             steps: Rc::new(|_| Default::default()),
+            panels: Rc::new(|_| {
+                let kubernetes =
+                    KubernetesFacts { contexts: Some(2), ..KubernetesFacts::default() };
+                let facts = PanelFacts { kubernetes: Some(kubernetes), ..PanelFacts::default() };
+                Task::ready(Some(facts))
+            }),
         };
         stage
             .window
@@ -529,6 +536,21 @@ mod start {
             view.find("setup.steps").map(|it| it.text.clone()).as_deref(),
             Some("No step of Getting Started done yet.")
         );
+        // The panels' tools: folded, and read only once opened.
+        let folded = view.find("setup.panels").expect("the section");
+        assert!(folded.states.contains(&"folded".into()), "{folded:?}");
+        assert!(view.find("setup.row.kubectl").is_none(), "nothing read while folded");
+        stage.press("setup.panels").unwrap();
+        let view = stage.view();
+        assert!(view.find("setup.panels").is_some_and(|it| it.states.contains(&"open".into())));
+        let kubectl = view.find("setup.row.kubectl").expect("Kubernetes is on: its rows");
+        assert!(kubectl.states.contains(&"problem".into()), "{kubectl:?}");
+        assert!(view.find("setup.row.kubectl.copy").is_some(), "its install command");
+        let contexts = view.find("setup.row.kubeconfig").map(|it| it.text.clone());
+        assert_eq!(contexts.as_deref(), Some("Kubernetes — 2 contexts"));
+        assert!(view.find("setup.row.docker").is_none(), "Docker off: no rows of its own");
+        stage.press("setup.panels").unwrap();
+        assert!(stage.view().find("setup.row.kubectl").is_none(), "folded again: dropped");
         // Esc gives the keyboard back.
         stage.cx.simulate_keystrokes("escape");
         stage.cx.run_until_parked();

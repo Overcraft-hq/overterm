@@ -4,7 +4,7 @@
 //! first launch. The card is at the sidebar's foot with its five steps; collapsed and open
 //! again, each kept in `onboarding.json`, never the settings; the changes shown do their step;
 //! Check Setup lays the Setup page over the window, which says the isolated run's shell
-//! wasn't asked; the palette's first showing says its tip (T3) and is counted; Turn Off Tips takes the card away and says so in the settings. The tips'
+//! wasn't asked and that its panels' tools aren't looked at; the palette's first showing says its tip (T3) and is counted; Turn Off Tips takes the card away and says so in the settings. The tips'
 //! rules, the steps' words and the probe are `overterm-onboarding`'s and
 //! `overterm-onboarding-view`'s own tests; the welcome sheet needs a real fresh start.
 
@@ -98,6 +98,14 @@ fn steps(run: &mut Run<'_>) {
     run.check("an isolated run's shell isn't asked, and it says so", unasked, || view.to_string());
     let agents = view.find("setup.row.agent.claude").is_some();
     run.check("a row for each agent", agents, || view.to_string());
+    let folded = states(&view, "setup.panels").contains(&"folded".to_owned());
+    run.check("the panels' tools are folded until opened", folded, || view.to_string());
+    let _ = run.drive().press("setup.panels");
+    let unlooked = run.eventually(SOON, |drive| {
+        drive.view().find("setup.panels.isolated").is_some()
+    });
+    let view = run.view();
+    run.check("opened, an isolated run's tools aren't looked at", unlooked, || view.to_string());
     let _ = run.drive().key("escape");
     let gone = run.eventually(SOON, |drive| drive.view().find("setup").is_none());
     let view = run.view();

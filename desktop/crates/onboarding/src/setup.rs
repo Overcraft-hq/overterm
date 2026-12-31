@@ -7,6 +7,8 @@
 //! Opened only by the person: Help ▸ Check Setup…, the Start card, the welcome sheet.
 //! Esc or Return gives the keyboard back.
 
+use std::rc::Rc;
+
 use gpui::accesskit::Role;
 use gpui::{
     App, AppContext as _, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, FontWeight,
@@ -15,6 +17,7 @@ use gpui::{
 };
 use overterm_e2e::Node;
 use overterm_onboarding::setup_check::{self as check, Action, SetupFacts, SetupRow};
+use overterm_onboarding::setup_panels::{self as panels, PanelFacts};
 use overterm_settings::value::Value;
 use overterm_window::{ChromeTheme, Workspace, over_card, over_ground, over_keys};
 
@@ -44,6 +47,21 @@ pub struct Ground {
     pub reset_tips: Does,
     /// The steps done and when, and when a fresh install first launched.
     pub steps: Steps,
+    /// "Tools the panels use": the panels that are on, from their features' own finders;
+    /// none where nothing may be looked at (an isolated run).
+    pub panels: PanelsRead,
+}
+
+/// The panels' facts, read off the main thread; none: not looked at.
+pub type PanelsRead = Rc<dyn Fn(&mut App) -> Task<Option<PanelFacts>>>;
+
+/// "Tools the panels use": folded until opened — only then read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Panels {
+    Closed,
+    Reading,
+    Read(Box<PanelFacts>),
+    NotLooked,
 }
 
 pub struct Setup {
@@ -55,6 +73,8 @@ pub struct Setup {
     asking: Option<Task<()>>,
     /// Tips were reset from here: said once.
     tips_reset: bool,
+    panels: Panels,
+    reading_panels: Option<Task<()>>,
 }
 
 impl EventEmitter<DismissEvent> for Setup {}
@@ -81,11 +101,23 @@ pub fn show(
             facts: None,
             asking: None,
             tips_reset: false,
+            panels: Panels::Closed,
+            reading_panels: None,
         };
         setup.read(false, cx);
         setup
     });
     workspace.lay_over(&view, window, cx);
+    let pressed = view.downgrade();
+    workspace.press_over(move |id, _, cx| {
+        let view = pressed.upgrade()?;
+        match id {
+            "setup.panels" => view.update(cx, |it, cx| it.toggle_panels(cx)),
+            "setup.checkAgain" => view.update(cx, |it, cx| it.check_again(cx)),
+            _ => return None,
+        }
+        Some(Ok(()))
+    });
     let described = view.downgrade();
     workspace.describe_over(move |_, cx| {
         described
@@ -110,11 +142,52 @@ impl Setup {
         }));
     }
 
-    /// Check Again: the shell asked again, the rows read again.
+    /// Check Again: the shell asked again, the rows read again — the panels' too, if open.
     pub fn check_again(&mut self, cx: &mut Context<Self>) {
         self.facts = None;
         self.read(true, cx);
+        if self.panels != Panels::Closed {
+            self.read_panels(cx);
+        }
         cx.notify();
+    }
+
+    /// "Tools the panels use" opened — read now — or folded — dropped.
+    pub fn toggle_panels(&mut self, cx: &mut Context<Self>) {
+        if self.panels == Panels::Closed {
+            self.read_panels(cx);
+        } else {
+            self.panels = Panels::Closed;
+            self.reading_panels = None;
+        }
+        cx.notify();
+    }
+
+    fn read_panels(&mut self, cx: &mut Context<Self>) {
+        self.panels = Panels::Reading;
+        let asked = (self.ground.panels)(cx);
+        self.reading_panels = Some(cx.spawn(async move |this, cx| {
+            let found = asked.await;
+            let _ = this.update(cx, |this, cx| {
+                this.panels = found.map_or(Panels::NotLooked, |it| Panels::Read(Box::new(it)));
+                this.reading_panels = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    fn panel_rows(&self) -> Option<Vec<SetupRow>> {
+        match &self.panels {
+            Panels::Read(facts) => Some(panels::panel_rows(facts, &self.ground.home)),
+            _ => None,
+        }
+    }
+
+    fn panels_title(&self) -> String {
+        match self.panel_rows() {
+            Some(rows) => format!("{} ({})", panels::TITLE, rows.len()),
+            None => panels::TITLE.to_owned(),
+        }
     }
 
     fn rows(&self) -> Option<Vec<SetupRow>> {
@@ -137,24 +210,32 @@ impl Setup {
             None => node = node.child(Node::new("text").id("setup.asking").text(check::ASKING)),
             Some(rows) => {
                 for row in rows {
-                    let id = format!("setup.row.{}", row.id.key());
-                    let mut it =
-                        Node::new("row").id(&id).text(&format!("{} — {}", row.title, row.detail));
-                    it = it.state(if row.found { "found" } else { "not found" });
-                    if row.is_problem {
-                        it = it.state("problem");
-                    }
-                    if let Some(looked) = &row.looked {
-                        it = it.child(Node::new("text").text(looked));
-                    }
-                    for (suffix, words) in action_buttons(row.action.as_ref()) {
-                        it = it
-                            .child(Node::new("button").id(&format!("{id}.{suffix}")).text(&words));
-                    }
-                    node = node.child(it);
+                    node = node.child(row_node(&row));
                 }
             }
         }
+        let open = if self.panels == Panels::Closed { "folded" } else { "open" };
+        let mut section =
+            Node::new("button").id("setup.panels").text(&self.panels_title()).state(open);
+        match &self.panels {
+            Panels::Closed => {}
+            Panels::Reading => {
+                section = section
+                    .child(Node::new("text").id("setup.panels.reading").text(panels::READING));
+            }
+            Panels::NotLooked => {
+                section = section
+                    .child(Node::new("text").id("setup.panels.isolated").text(panels::ISOLATED));
+            }
+            Panels::Read(_) => {
+                section =
+                    section.child(Node::new("text").id("setup.panels.note").text(panels::NOTE));
+                for row in self.panel_rows().unwrap_or_default() {
+                    section = section.child(row_node(&row));
+                }
+            }
+        }
+        node = node.child(section);
         let usage = Node::new("switch").id("setup.usageAsk").text(check::USAGE_TITLE);
         node = node.child(usage.state(if self.usage_ask(cx) { "on" } else { "off" }));
         node = node.child(Node::new("text").id("setup.steps").text(&self.steps_line(cx)));
@@ -280,6 +361,26 @@ impl Setup {
     }
 }
 
+/// A row as a scenario reads it.
+fn row_node(row: &SetupRow) -> Node {
+    let id = format!("setup.row.{}", row.id.key());
+    let mut it = Node::new("row").id(&id).text(&format!("{} — {}", row.title, row.detail));
+    it = it.state(if row.found { "found" } else { "not found" });
+    if row.is_problem {
+        it = it.state("problem");
+    }
+    if let Some(looked) = &row.looked {
+        it = it.child(Node::new("text").text(looked));
+    }
+    for more in &row.more {
+        it = it.child(Node::new("text").text(more));
+    }
+    for (suffix, words) in action_buttons(row.action.as_ref()) {
+        it = it.child(Node::new("button").id(&format!("{id}.{suffix}")).text(&words));
+    }
+    it
+}
+
 /// A row's buttons, by the last part of their ids.
 fn action_buttons(action: Option<&Action>) -> Vec<(&'static str, String)> {
     match action {
@@ -319,6 +420,31 @@ impl Render for Setup {
             None => vec![div().text_color(theme.text3).child(check::ASKING)],
             Some(rows) => rows.iter().map(|it| self.row(it, cx)).collect(),
         };
+        let is_open = self.panels != Panels::Closed;
+        let fold = div()
+            .id("setup.panels")
+            .role(Role::Button)
+            .aria_label(SharedString::from(self.panels_title()))
+            .aria_expanded(is_open)
+            .pt(px(8.0))
+            .flex()
+            .gap(px(6.0))
+            .cursor_pointer()
+            .text_size(px(13.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(if is_open { "▾" } else { "▸" })
+            .child(self.panels_title())
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_panels(cx)));
+        let said =
+            |words: &'static str| div().text_size(px(11.5)).text_color(theme.text3).child(words);
+        let section: Vec<gpui::Div> = match &self.panels {
+            Panels::Closed => Vec::new(),
+            Panels::Reading => vec![said(panels::READING)],
+            Panels::NotLooked => vec![said(panels::ISOLATED)],
+            Panels::Read(_) => std::iter::once(said(panels::NOTE))
+                .chain(self.panel_rows().unwrap_or_default().iter().map(|it| self.row(it, cx)))
+                .collect(),
+        };
         let on = self.usage_ask(cx);
         let usage = div()
             .id("setup.usageAsk")
@@ -356,6 +482,8 @@ impl Render for Setup {
             .child(header)
             .child(div().text_size(px(11.5)).text_color(theme.text3).child(check::NOTE))
             .child(div().flex().flex_col().children(rows))
+            .child(fold)
+            .child(div().flex().flex_col().children(section))
             .child(title(check::RUNS_BY_ITSELF_TITLE))
             .child(usage)
             .child(title(check::GETTING_STARTED_TITLE))

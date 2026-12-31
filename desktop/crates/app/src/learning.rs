@@ -383,6 +383,7 @@ fn setup_ground(editing: &Editing) -> SetupGround {
                 start.update(cx, |it, cx| it.reset_tips(cx));
             }
         }),
+        panels: crate::setup_panels::reader(editing),
         steps: Rc::new(|cx| match overterm_onboarding_view::learner(cx) {
             Some(start) => {
                 let start = start.read(cx);
