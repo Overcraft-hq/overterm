@@ -223,6 +223,26 @@ impl Clusters {
         })
     }
 
+    /// A line typed in a terminal whose header says it goes to a context marked as
+    /// production, by that context's shown name: the first the Start card's T2 hears of.
+    pub fn typed_production(&self) -> Option<String> {
+        if !self.options().is_on || !self.has_marks() {
+            return None;
+        }
+        let mut found: Vec<String> = Vec::new();
+        for (terminal, its) in &self.lines.of {
+            for line in its.all() {
+                if let Some(Known::Production(name)) = self.known(*terminal, line) {
+                    let settings = self.options().contexts.get(name);
+                    let shown = settings.and_then(|it| it.display_name.clone());
+                    found.push(shown.unwrap_or_else(|| name.to_owned()));
+                }
+            }
+        }
+        found.sort();
+        found.into_iter().next()
+    }
+
     fn known<'a>(&'a self, terminal: EntityId, line: &'a Typed) -> Option<Known<'a>> {
         let name = match &line.goes {
             Goes::To(name) => name,

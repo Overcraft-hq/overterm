@@ -151,13 +151,20 @@ impl Ranked for Entry {
     }
 }
 
+/// Whether the palette lies over the window now: the next [`toggle`] takes it away.
+pub fn is_open(workspace: &Workspace) -> bool {
+    workspace.laid_over().is_some_and(|it| it.clone().downcast::<Palette>().is_ok())
+}
+
 /// Lays the list over the window with the window's rows and `extra` beside
-/// them, `reading` added as each comes and `typed` asked at every letter; again, while it lies there, it goes.
+/// them, `reading` added as each comes and `typed` asked at every letter, `tip` a line
+/// above its keys; again, while it lies there, it goes.
 pub fn toggle(
     workspace: &mut Workspace,
     extra: Vec<Entry>,
     reading: Vec<Task<Vec<Entry>>>,
     typed: Option<Typed>,
+    tip: Option<String>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -196,7 +203,7 @@ pub fn toggle(
     all_reading.extend(reading);
     let theme = *workspace.theme();
     let this = cx.weak_entity();
-    let rows = view::Rows { entries, reading: all_reading, typed };
+    let rows = view::Rows { entries, reading: all_reading, typed, tip };
     let view = gpui::AppContext::new(cx, |cx| Palette::new(this, theme, rows, window, cx));
     workspace.lay_over(&view, window, cx);
     let pressed = view.downgrade();

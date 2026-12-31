@@ -204,10 +204,21 @@ impl Host for Editing {
     }
 
     fn palette(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-        cx.defer(|cx| {
-            crate::learning::note(overterm_onboarding::start_state::Event::PaletteOpened, cx)
-        });
         use overterm_palette_view::rows::{self, Set};
+        if overterm_palette_view::is_open(workspace) {
+            return overterm_palette_view::toggle(
+                workspace,
+                vec![],
+                vec![],
+                None,
+                None,
+                window,
+                cx,
+            );
+        }
+        // T3 counts this showing first, so its hint row says it now.
+        crate::learning::note(overterm_onboarding::start_state::Event::PaletteOpened, cx);
+        let tip = crate::learning::palette_tip(cx);
         let own = self.settings.clone();
         let set: Set =
             Rc::new(move |key, value, cx| own.update(cx, |it, cx| it.set(key, value, cx)));
@@ -226,7 +237,7 @@ impl Host for Editing {
         let reading = std::iter::once(themes).chain(templates).collect();
         let front = front.map(|it| it.file(cx));
         let notes = crate::noted::palette_rows(&self.notes, front);
-        overterm_palette_view::toggle(workspace, extra, reading, Some(notes), window, cx);
+        overterm_palette_view::toggle(workspace, extra, reading, Some(notes), tip, window, cx);
     }
 
     fn search(&self, workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {

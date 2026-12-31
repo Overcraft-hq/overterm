@@ -78,6 +78,17 @@ fn words(acts: &Acts, cx: &App) -> StartText {
     StartText::new(keys)
 }
 
+/// The palette's hint row (T3) on its first three showings: none otherwise. `key`: the
+/// key a command is on now, as a person reads it.
+pub fn palette_tip(start: &Start, key: &KeyOf, cx: &App) -> Option<String> {
+    if !start.palette_tip() {
+        return None;
+    }
+    let keys: BTreeMap<String, String> =
+        text::TIP_COMMANDS.iter().filter_map(|id| Some(((*id).to_owned(), key(id, cx)?))).collect();
+    Some(StartText::new(keys).palette_tip(start.theme(cx).ghostty_config))
+}
+
 /// The card and the tip, as the window's two slots.
 pub fn slots(start: Entity<Start>, acts: Acts) -> (Slot, Slot) {
     let (drawn, said, pressed) = (start.clone(), start.clone(), start.clone());

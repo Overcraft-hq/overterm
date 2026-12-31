@@ -80,7 +80,7 @@ impl Host for Scripted {
 
     fn palette(&self, it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
         let late = self.late.borrow_mut().take().into_iter().collect();
-        crate::toggle(it, self.extra(), late, self.typed.borrow().clone(), window, cx);
+        crate::toggle(it, self.extra(), late, self.typed.borrow().clone(), None, window, cx);
     }
 }
 
