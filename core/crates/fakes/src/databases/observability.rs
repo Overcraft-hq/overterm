@@ -27,7 +27,7 @@ impl FakeObservability {
         let log = asked.clone();
         let server = Server::start(place::on_loopback()?, move |connection| {
             let Ok((request, mut out)) = http::read(connection) else { return };
-            log.push(request.path().to_owned());
+            log.push(request.target.clone());
             http::respond(&mut out, false, &answer(&request, now()));
         });
         Ok(FakeObservability { server, asked })
@@ -37,7 +37,7 @@ impl FakeObservability {
         self.server.place().port().unwrap_or_default()
     }
 
-    /// Each request's path, in order.
+    /// Each request's path and query, in order.
     pub fn asked(&self) -> Vec<String> {
         self.asked.all()
     }

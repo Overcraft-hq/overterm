@@ -990,27 +990,7 @@ impl Console {
             push(format!("{} ▾", self.range.title(&zone)), false, &theme)
                 .debug_selector(|| "time range".into())
                 .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                    let console = cx.weak_entity();
-                    let zone = jiff::tz::TimeZone::system();
-                    let mut entries: Vec<overterm_window::Entry> = TimeRange::ALL
-                        .into_iter()
-                        .map(|range| {
-                            let console = console.clone();
-                            overterm_window::MenuItem::new(range.title(&zone), move |_, cx| {
-                                let _ = console.update(cx, |it, cx| it.set_range(range, cx));
-                            })
-                            .checked(this.range == range)
-                            .into()
-                        })
-                        .collect();
-                    if this.range.is_custom() {
-                        let words = this.range.title(&zone);
-                        entries.push(overterm_window::Entry::Line);
-                        entries.push(
-                            overterm_window::MenuItem::new(words, |_, _| {}).checked(true).into(),
-                        );
-                    }
-                    this.open_menu(entries, event.position(), window, cx);
+                    this.range_menu(event.position(), window, cx);
                 }))
                 .into_any_element(),
         ];
@@ -1023,25 +1003,62 @@ impl Console {
                 push(words, false, &theme)
                     .debug_selector(|| "refresh every".into())
                     .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                        let console = cx.weak_entity();
-                        let entries = Refresh::ALL
-                            .into_iter()
-                            .map(|refresh| {
-                                let console = console.clone();
-                                overterm_window::MenuItem::new(refresh.title(), move |_, cx| {
-                                    let _ =
-                                        console.update(cx, |it, cx| it.set_refresh(refresh, cx));
-                                })
-                                .checked(this.refresh == refresh)
-                                .into()
-                            })
-                            .collect();
-                        this.open_menu(entries, event.position(), window, cx);
+                        this.refresh_menu(event.position(), window, cx);
                     }))
                     .into_any_element(),
             );
         }
         buttons
+    }
+
+    /// The windows of time to pick from, the one picked ticked.
+    pub fn range_menu(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let console = cx.weak_entity();
+        let zone = jiff::tz::TimeZone::system();
+        let mut entries: Vec<overterm_window::Entry> = TimeRange::ALL
+            .into_iter()
+            .map(|range| {
+                let console = console.clone();
+                overterm_window::MenuItem::new(range.title(&zone), move |_, cx| {
+                    let _ = console.update(cx, |it, cx| it.set_range(range, cx));
+                })
+                .checked(self.range == range)
+                .into()
+            })
+            .collect();
+        if self.range.is_custom() {
+            let words = self.range.title(&zone);
+            entries.push(overterm_window::Entry::Line);
+            entries.push(overterm_window::MenuItem::new(words, |_, _| {}).checked(true).into());
+        }
+        self.open_menu(entries, at, window, cx);
+    }
+
+    /// How often a graph is asked again, the one picked ticked.
+    pub fn refresh_menu(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let console = cx.weak_entity();
+        let entries = Refresh::ALL
+            .into_iter()
+            .map(|refresh| {
+                let console = console.clone();
+                overterm_window::MenuItem::new(refresh.title(), move |_, cx| {
+                    let _ = console.update(cx, |it, cx| it.set_refresh(refresh, cx));
+                })
+                .checked(self.refresh == refresh)
+                .into()
+            })
+            .collect();
+        self.open_menu(entries, at, window, cx);
     }
 
     fn open_menu(

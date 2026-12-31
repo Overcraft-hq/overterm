@@ -24,6 +24,7 @@ use overterm_masking::names::is_secret_column;
 use overterm_resource_list::Lists as _;
 
 use overterm_database::connection::Kind;
+use overterm_database::observability::Refresh;
 
 use crate::page::DatabasePage;
 use crate::tree::Node;
@@ -117,12 +118,29 @@ impl DatabasePage {
             if let Some(storage) = &console.storage {
                 node = node.child(storage_node(storage.read(cx), storage.read(cx).writes(cx), cx));
             }
+            if console.connection.kind.is_observability() {
+                let zone = jiff::tz::TimeZone::system();
+                let words = format!("{} ▾", console.range.title(&zone));
+                let mut range = Described::new("button").id("database.console.range").text(&words);
+                if console.range.is_custom() {
+                    range = range.state("custom");
+                }
+                node = node.child(range);
+            }
+            if console.connection.kind == Kind::Prometheus {
+                let words = match console.refresh {
+                    Refresh::Off => "Refresh: Off ▾".to_owned(),
+                    refresh => format!("{} ▾", refresh.title()),
+                };
+                let mut refresh =
+                    Described::new("button").id("database.console.refresh").text(&words);
+                if console.refreshes(cx) {
+                    refresh = refresh.state("refreshing");
+                }
+                node = node.child(refresh);
+            }
             if let Some((observed, _)) = &console.observed {
-                node = node.child(
-                    Described::new("observed")
-                        .id("database.console.observed")
-                        .text(&observed.read(cx).described()),
-                );
+                node = node.child(observed_node(observed.read(cx)));
             }
             if let Some(grid) = &console.grid {
                 node =
@@ -188,6 +206,27 @@ impl DatabasePage {
             let focus = console.read(cx).focus_handle(cx);
             window.focus(&focus, cx);
             return Some(Ok(()));
+        }
+        if id == "database.console.range" || id == "database.console.refresh" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            let (at, range) = (gpui::Point::default(), id == "database.console.range");
+            // The menu is the window's: opened once the press's update is over.
+            window.defer(cx, move |window, cx| {
+                console.update(cx, |it, cx| match range {
+                    true => it.range_menu(at, window, cx),
+                    false => it.refresh_menu(at, window, cx),
+                });
+            });
+            return Some(Ok(()));
+        }
+        if let Some(rest) = id.strip_prefix("database.console.observed.") {
+            let observed = console
+                .as_ref()
+                .and_then(|it| it.read(cx).observed.as_ref().map(|it| it.0.clone()));
+            let Some(observed) = observed else {
+                return Some(Err("Nothing observed is shown.".into()));
+            };
+            return press_observed(&observed, rest, cx);
         }
         if id == "database.console.server" {
             let Some(console) = console else { return Some(Err("No console is shown.".into())) };
@@ -315,6 +354,64 @@ fn press_storage(
         })),
         _ => None,
     }
+}
+
+/// A press on what a Prometheus, Loki or Tempo query gave back: Live and
+/// Stop over Loki's lines, a line's Open Trace (`trace.<n>`, the line's
+/// place newest first), and `zoom:<from>,<to>` — seconds since 1970 — a
+/// span dragged over the graph, which no press can drag.
+fn press_observed(
+    observed: &gpui::Entity<crate::observe::Observed>,
+    rest: &str,
+    cx: &mut App,
+) -> Option<Result<(), String>> {
+    use crate::observe::ObservedEvent;
+    if rest == "live" {
+        observed.update(cx, |it, cx| {
+            if it.is_live() {
+                it.stop_following(cx);
+            } else {
+                it.follow(cx);
+            }
+        });
+        return Some(Ok(()));
+    }
+    if let Some(at) = rest.strip_prefix("trace.") {
+        let at: usize = at.parse().ok()?;
+        let id = observed.read(cx).lines().get(at).and_then(|it| it.trace_id());
+        let Some(id) = id else { return Some(Err(format!("Line {at} names no trace."))) };
+        observed.update(cx, |it, cx| it.ask(ObservedEvent::OpenTrace(id), cx));
+        return Some(Ok(()));
+    }
+    let (from, to) = rest.strip_prefix("zoom:")?.split_once(',')?;
+    let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
+        return Some(Err(format!("“{rest}” isn't a span.")));
+    };
+    observed.update(cx, |it, cx| it.ask(ObservedEvent::Zoom(from, to), cx));
+    Some(Ok(()))
+}
+
+/// What a Prometheus, Loki or Tempo query gave back, as `described` says it;
+/// Loki's lines' Live, and a line's Open Trace where it names one.
+fn observed_node(observed: &crate::observe::Observed) -> Described {
+    let mut node =
+        Described::new("observed").id("database.console.observed").text(&observed.described());
+    if observed.is_logs() {
+        let words = if observed.is_live() { "Stop" } else { "Live" };
+        node =
+            node.child(Described::new("button").id("database.console.observed.live").text(words));
+        for (at, line) in observed.lines().iter().enumerate().take(ROWS_SHOWN) {
+            if let Some(id) = line.trace_id() {
+                let shown: String = id.chars().take(8).collect();
+                node = node.child(
+                    Described::new("button")
+                        .id(&format!("database.console.observed.trace.{at}"))
+                        .text(&format!("Open Trace {shown}…")),
+                );
+            }
+        }
+    }
+    node
 }
 
 /// A press on the keys: a folder opened or closed, New Key and its form's
