@@ -16,7 +16,8 @@ use crate::hub::Apis;
 /// How far below a checkout's top a document is looked for.
 const DEPTH: usize = 4;
 
-/// The ports a checkout's tabs listen on.
+/// The ports a checkout's tabs listen on. Asked off the interface's
+/// thread: it may wait for a reading of the computer.
 pub type Ports = Arc<dyn Fn(&Path) -> Vec<u16> + Send + Sync>;
 
 impl Apis {
@@ -36,14 +37,17 @@ impl Apis {
     /// Looks in `top` again, off this thread: its servers first, then its
     /// files.
     pub fn discover(&mut self, top: &Path, cx: &mut Context<Self>) {
-        let ports = match (&self.ports, self.wishes.discover_servers) {
-            (Some(ports), true) => ports(top),
-            _ => Vec::new(),
-        };
-        let net = if ports.is_empty() { None } else { self.network().ok() };
+        let ports = self.ports.clone().filter(|_| self.wishes.discover_servers);
+        let net = if ports.is_none() { None } else { self.network().ok() };
         let at = top.to_owned();
         let looks = cx.background_executor().spawn(async move {
-            let mut found = match &net {
+            // Asked here, off the interface's thread: the census may read
+            // the computer for it.
+            let ports = match (&ports, &net) {
+                (Some(ports), Some(_)) => ports(&at),
+                _ => Vec::new(),
+            };
+            let mut found = match net.as_ref().filter(|_| !ports.is_empty()) {
                 // 127.0.0.1, not localhost: Windows tries ::1 first, and a
                 // server on the IPv4 loopback alone was missed within the
                 // probe's time.

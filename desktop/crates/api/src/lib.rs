@@ -63,5 +63,6 @@ mod view;
 mod websocket;
 
 pub use agents::{AgentWishes, Checkout, ForAgents, agent_feature};
+pub use discovery::Ports;
 pub use hub::{Apis, Ground, Wishes};
 pub use panel::{API, ApiPanel, request_to};

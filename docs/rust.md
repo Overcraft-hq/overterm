@@ -4330,6 +4330,12 @@ open.
 - **Under the address** are the names the URL and headers use that nothing defines now
   (`plan::unresolved`), or what the last thing done said: Copy as cURL (`Plan::curl`, or why
   nothing was copied) and Prettify (a JSON body indented, or left as it is with why).
+- **What a checkout offers to import** (`discovery`): its OpenAPI documents, Postman
+  collections and `.http` files, and with `api.discoverServers` an OpenAPI document a port its
+  tabs listen on serves, asked on 127.0.0.1 only. The ports are the app's to say
+  (`Apis::set_ports`): Activity's census — a reading of those tabs no older than 5 s, else one
+  made then, off the interface's thread (`browsing::checkout_ports`) —, the agents' own
+  listeners left out. Nothing is imported until it is picked.
 - **The MCP inspector** (`mcp`, `mcp_view`, `mcp_answering`): the servers under the
   collections — the checkout's `.mcp.json` and the agents' configs, read and never written,
   and those added here (`Support/API/MCPServers.json`, their secrets in the store) —, one
