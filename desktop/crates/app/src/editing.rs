@@ -194,7 +194,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
-        let apis = apis(&launch, &settings, cx);
+        let apis = apis(&launch, &settings, &panes, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -330,7 +330,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
-        let apis = apis(&launch, &settings, cx);
+        let apis = apis(&launch, &settings, &panes, cx);
         let given = Given {
             terraforms: &terraforms,
             judge,
@@ -494,6 +494,7 @@ fn finds(
 fn apis(
     launch: &Launch,
     settings: &Entity<Settings>,
+    panes: &Entity<Panes>,
     cx: &mut App,
 ) -> Entity<overterm_api_page::Apis> {
     let ground = overterm_api_page::Ground {
@@ -501,6 +502,8 @@ fn apis(
         processes: launch.processes.clone(),
     };
     let apis = overterm_api_page::Apis::new(ground, cx);
+    let sampler = panes.read(cx).readings().read(cx).sampler().clone();
+    apis.update(cx, |it, _| it.set_ports(crate::browsing::checkout_ports(sampler)));
     let wishes = settings.read(cx).apis();
     apis.update(cx, |it, cx| it.set(wishes, cx));
     let told = apis.clone();

@@ -3,13 +3,17 @@
 //! address opens.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Entity, Window};
 use overterm_activity::context;
-use overterm_activity::sampler::Want;
+use overterm_activity::sampler::{Sampler, Want};
 use overterm_activity::snapshot::{Demand, Level};
+use overterm_activity::sockets::Protocol;
 use overterm_activity::tab::TabRuns;
 use overterm_browser::links::opens_inside;
 use overterm_browser::servers::{Listener, is_agent_listener, name};
@@ -98,4 +102,83 @@ pub fn servers(readings: Entity<Readings>) -> Servers {
             })
             .collect()
     })
+}
+
+/// How old a reading may be for the API client's question.
+const FRESH: Duration = Duration::from_secs(5);
+
+/// The ports a checkout's tabs listen on, for the API client to ask for an
+/// OpenAPI document (`api.discoverServers`): from Activity's census — a
+/// reading of those tabs no older than [`FRESH`], else one made then —, never
+/// a reading of its own, and asked off the interface's thread. The agents'
+/// own listeners are left out, as the browser's servers leave them.
+pub fn checkout_ports(sampler: Sampler) -> overterm_api_page::Ports {
+    Arc::new(move |top: &Path| {
+        let context = sampler.context();
+        let tabs: BTreeSet<context::TabId> = context
+            .tabs
+            .iter()
+            .filter(|it| it.checkout.as_deref().is_some_and(|it| Path::new(it) == top))
+            .map(|it| it.id)
+            .collect();
+        if tabs.is_empty() {
+            return Vec::new();
+        }
+        let demand = Demand::of(&[Level::Panes(Some(tabs.clone()))]);
+        let Some(snapshot) = sampler.look_up(&demand, FRESH, |_| true) else { return Vec::new() };
+        let mut ports: Vec<u16> = tabs
+            .iter()
+            .filter_map(|tab| TabRuns::of(*tab, &snapshot))
+            .flat_map(|runs| runs.ports)
+            .filter(|it| it.protocol == Protocol::Tcp && !is_agent_listener(&it.process))
+            .map(|it| it.port)
+            .collect();
+        ports.sort_unstable();
+        ports.dedup();
+        ports
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use overterm_activity::context::{Context, Pane, Tab, Title};
+    use overterm_activity::made::{Bullets, Computer, Program};
+    use overterm_activity::process::Os;
+
+    use super::*;
+
+    /// Two checkouts' tabs on a made-up computer: each is told only its own
+    /// tabs' listeners, the agents' left out.
+    #[test]
+    fn a_checkouts_ports_are_its_tabs_listeners() {
+        let computer = Computer::new(Os::Mac);
+        computer.add(Program::new(1, 0, "init").root());
+        computer.add(Program::new(1_000, 1, "Overterm"));
+        let shop = computer.add(Program::new(1_100, 1_000, "zsh").on(3));
+        let server = Program::new(1_101, 1_100, "node").on(3).listens("127.0.0.1", 5_173);
+        computer.add(server);
+        let agent = Program::new(1_102, 1_100, "claude").on(3).listens("127.0.0.1", 45_000);
+        computer.add(agent);
+        let blog = computer.add(Program::new(1_200, 1_000, "zsh").on(4));
+        computer.add(Program::new(1_201, 1_200, "ruby").on(4).listens("0.0.0.0", 4_000));
+        let mut context = Context::new(1_000);
+        for (id, folder) in [(7, "/work/shop"), (8, "/work/blog")] {
+            let mut tab = Tab::new(context::TabId(id), Title::masked("t", &Bullets));
+            tab.checkout = Some(folder.into());
+            context.tabs.push(tab);
+        }
+        let pane = |tag: &str, tab: u64, root| Pane {
+            tag: tag.into(),
+            tab: context::TabId(tab),
+            root: Some(root),
+            terminal: None,
+        };
+        context.panes = vec![pane("a", 7, shop), pane("b", 8, blog)];
+        let sampler = Sampler::made(&computer, || {});
+        sampler.set_context(context);
+        let ports = checkout_ports(sampler);
+        assert_eq!(ports(Path::new("/work/shop")), [5_173]);
+        assert_eq!(ports(Path::new("/work/blog")), [4_000]);
+        assert_eq!(ports(Path::new("/work/none")), Vec::<u16>::new());
+    }
 }
