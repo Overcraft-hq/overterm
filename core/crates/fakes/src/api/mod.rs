@@ -28,6 +28,14 @@ pub struct Asked {
     pub body: String,
 }
 
+/// What the echo server keeps of a request: what it asked, and its
+/// `Authorization` header.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Echoed {
+    pub asked: Asked,
+    pub authorization: Option<String>,
+}
+
 /// The echo server: `/missing` is a 404, anything else a 200 with JSON naming
 /// the method and the path. `/graphql` is a GraphQL server — its schema by
 /// introspection, and a query's answer naming Ada —, and `/e2e/picture`,
@@ -35,7 +43,7 @@ pub struct Asked {
 /// A request is answered and its connection closed.
 pub struct FakeEcho {
     server: Server,
-    asked: Arc<Log<Asked>>,
+    asked: Arc<Log<Echoed>>,
 }
 
 impl FakeEcho {
@@ -43,9 +51,9 @@ impl FakeEcho {
         let asked = Arc::new(Log::new());
         let log = asked.clone();
         let server = Server::start(place::on_loopback()?, move |connection| {
-            let Some((asked, mut out)) = read(connection) else { return };
+            let Some((asked, authorization, mut out)) = read_with(connection) else { return };
             let (status, kind, body) = answer(&asked);
-            log.push(asked);
+            log.push(Echoed { asked, authorization });
             respond_bytes(&mut out, status, kind, &body);
         });
         Ok(FakeEcho { server, asked })
@@ -58,6 +66,11 @@ impl FakeEcho {
 
     /// What it was sent, in order.
     pub fn asked(&self) -> Vec<Asked> {
+        self.asked.all().into_iter().map(|it| it.asked).collect()
+    }
+
+    /// What it was sent, with each request's `Authorization`.
+    pub fn echoed(&self) -> Vec<Echoed> {
         self.asked.all()
     }
 }
@@ -125,11 +138,6 @@ pub(crate) fn id_of(text: &str) -> Option<String> {
     let rest = text[at + 4..].trim_start().strip_prefix(':')?.trim_start();
     let end = rest.find([',', '}']).unwrap_or(rest.len());
     Some(rest[..end].trim().to_owned())
-}
-
-/// The request on `connection`, and where to answer it.
-fn read(connection: Connection) -> Option<(Asked, Connection)> {
-    read_with(connection).map(|(asked, _, out)| (asked, out))
 }
 
 /// The request on `connection`, its `Authorization` header, and where to
