@@ -16,7 +16,9 @@
 //! `docker.service.<name>`, each verb on its header `….<word>`; its graph's
 //! edges `docker.graph`, each node `docker.graph.<service>`; its log
 //! `docker.logs`, its events `docker.events`, its inspect `docker.inspect`.
-//! The right slot's detail is the same under `docker.slot.`.
+//! The right slot's detail is the same under `docker.slot.`. What the page
+//! asks in a sheet of its own (New Volume…, Rename…) is `docker.ask`, its
+//! fields `docker.ask.field.<n>`, its button `docker.ask.done`.
 
 use gpui::{App, Context, Window};
 use overterm_e2e::Node;
@@ -79,6 +81,21 @@ impl DockerPage {
         }
         if let Some(opened) = &self.opened {
             nodes.push(Node::new("detail").id("docker.detail").text(&row_id(opened)));
+        }
+        if let Some(asked) = &self.asked {
+            let sheet = asked.sheet.read(cx);
+            let words: Vec<&str> = [Some(sheet.title.as_ref()), sheet.problem.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect();
+            let mut node = Node::new("dialog").id("docker.ask").text(&words.join("\n"));
+            for at in 0..sheet.fields.len() {
+                let field = Node::new("field").id(&format!("docker.ask.field.{at}"));
+                node = node.child(field.text(&sheet.text(at, cx)));
+            }
+            let done = Node::new("button").id("docker.ask.done").text(&sheet.button);
+            node = node.child(if sheet.problem.is_some() { done.state("disabled") } else { done });
+            nodes.push(node);
         }
         nodes.extend(self.detail_nodes("docker", cx));
         nodes
@@ -174,6 +191,14 @@ impl DockerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Result<(), String>> {
+        if id == "docker.ask.done" {
+            let Some(asked) = &self.asked else { return Some(Err("nothing is asked".into())) };
+            if let Some(problem) = asked.sheet.read(cx).problem.clone() {
+                return Some(Err(problem));
+            }
+            self.sheet_done(cx);
+            return Some(Ok(()));
+        }
         if let Some(done) = self.press_detail(id, "docker", window, cx) {
             return Some(done);
         }
