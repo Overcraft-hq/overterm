@@ -24,6 +24,7 @@ futures = { workspace = true, features = ["executor"] }
 getrandom.workspace = true
 jiff.workspace = true
 miniz_oxide.workspace = true
+regex.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
 unicode-normalization.workspace = true

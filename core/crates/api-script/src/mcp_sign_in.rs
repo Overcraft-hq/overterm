@@ -263,6 +263,52 @@ pub trait Browser: Send + Sync {
     fn close(&self);
 }
 
+/// An isolated run's browser (Swift's `MCPFetchBrowser`): the address
+/// fetched and its redirects followed to the loopback listener, on a thread
+/// of its own — nothing opens, nothing is typed. Only the loopback is
+/// reached: the authorization server is the run's own.
+pub struct Fetcher(pub Net);
+
+impl Fetcher {
+    fn follow(net: &Net, first: String) {
+        let mut address = first;
+        for _ in 0..5 {
+            if !mcp_oauth::is_loopback(&address) {
+                return;
+            }
+            let request = Request::get("").header("Accept", "text/html");
+            let Ok(place) = target(&address, &Options::default()) else { return };
+            let transport = net
+                .transport(place.address, place.host_header)
+                .limits(Limits { body: 1 << 20, timeout: Duration::from_secs(30) });
+            let mut request = request;
+            request.path = place.path;
+            let Ok(answer) = transport.send_blocking(request, &Cancel::new()) else { return };
+            if !(300..400).contains(&answer.status) {
+                return;
+            }
+            let Some(location) = answer.header("location") else { return };
+            address = location.to_owned();
+        }
+    }
+}
+
+impl Browser for Fetcher {
+    fn open(&self, url: &str) -> Result<(), Failure> {
+        if !mcp_oauth::is_loopback(url) {
+            return Err(failure("An isolated run signs in only on 127.0.0.1."));
+        }
+        let (net, url) = (self.0.clone(), url.to_owned());
+        thread::Builder::new()
+            .name("mcp sign-in fetch".into())
+            .spawn(move || Fetcher::follow(&net, url))
+            .map_err(|_| failure("Couldn't start the sign-in."))?;
+        Ok(())
+    }
+
+    fn close(&self) {}
+}
+
 /// The issuer has no registration endpoint and no client is known for it:
 /// the person types one, registered there with [`typed_redirect_uri`].
 pub fn needs_client_id(issuer: &str) -> String {

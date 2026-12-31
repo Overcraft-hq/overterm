@@ -44,6 +44,7 @@ mod hub;
 mod manage;
 mod marks;
 mod mcp;
+mod mcp_answering;
 mod mcp_view;
 mod mock;
 mod mock_view;
