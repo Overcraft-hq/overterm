@@ -51,5 +51,6 @@ pub mod quit;
 pub mod screen;
 pub mod shown;
 pub mod start;
+pub mod table;
 pub mod told;
 pub mod watch;

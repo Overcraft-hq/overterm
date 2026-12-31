@@ -555,6 +555,7 @@ impl Host for Editing {
             updates: self.updates.clone(),
             trash: self.launch.platform.trash(),
             platform: self.launch.platform.clone(),
+            agents: self.agents.clone(),
             parts: [(overterm_settings::schema::Section::Browser, browser.site_permissions(cx))]
                 .into_iter()
                 .chain(

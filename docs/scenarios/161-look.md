@@ -11,12 +11,13 @@ Reset All, the JSON view showing each section's file, Reset Section… asked and
 colour picked from its row's picker, a font searched for, refused and picked
 (`valueFieldChecks` 4–5), Accessibility's four settings each following the system
 untouched (`accessibilitySettingsChecks`), a security setting's change in the history
-and its file 0600 (`securityHistoryChecks`, the part the page reaches), a setting's
+and its file 0600 (`securityHistoryChecks`, the part the page reaches), the agents'
+table with Claude Code's arguments in its line, pi and Codex unguarded (`agentTableChecks`), a setting's
 `overterm://` link; `look::themes` — the gallery's popular ten, a pick written,
 Back; `look::palette` — actions and tabs listed with keys, a setting found and turned in
 place without Settings, "font size" found, Esc and the key putting it away, a history row
 found and forgotten. The rest of the kept checks wait for what
-the Rust page doesn’t have yet (the agents' table, a picture), or that a scenario
+the Rust page doesn’t have yet (a picture), or that a scenario
 can't do headless (the history's kept and reverted events, which ask in the window's
 corner: `overterm-settings src/store/tests.rs::every_change_to_a_security_setting_goes_into_the_history`).
 

@@ -3300,7 +3300,16 @@ and a follow of changes kept only while the page is on screen.
   — the same lines the Swift app writes. Read from the file only while General
   is on screen, again at each change; a line it can't read is counted and said.
 - **A theme file dropped on the gallery** is imported as Import… imports it.
-- Not yet: the agents' table.
+- **Agents' table** (Swift's AGT-N7) under Agents' settings: for each agent the
+  line a start types, the person's arguments and permission mode in it, and what
+  it gets — Overterm's tools (what a start with the bridge adds over one
+  without, or why none), how it says it waits, whether the Inbox reads its
+  choices, the command guards switched on (or why its program takes none),
+  isolation and its permission mode. Made from the starts themselves
+  (`overterm_agents::table`, over `Start::of`), so it can't say what a start
+  doesn't do; a pane's tools are said by their variables, `$OVERTERM_MCP_CONFIG`,
+  since the table is no pane's. Swift's three guard rows (Terraform, mass kill,
+  policy profiles) are one here: the Rust guards are one set of denials.
 
 - **It asks as it opens, before it takes the keyboard**: which commands can be done
   is up to what has that. Until then nobody reads anything for it, and nothing
