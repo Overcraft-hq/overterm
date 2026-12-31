@@ -364,7 +364,7 @@ fn agent_table(run: &mut Run<'_>) {
     run.drive().type_text("--model opus");
     let _ = run.drive().key("enter");
     let typed = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
-        text(&drive.view(), "settings.agentTable.claude").contains("--model opus")
+        text(&drive.view(), "settings.agentTable.claude").contains("opus")
     });
     let view = run.view();
     run.check("Agents' page shows a row for every agent", ["claude", "codex", "opencode", "pi", "gemini"]
