@@ -45,6 +45,10 @@ impl ApiPage {
         if let Some(said) = &self.said {
             nodes.push(Node::new("said").id("api.said").text(said));
         }
+        if let Some(collection) = self.collection() {
+            let words = crate::marks::chip_words(&self.hub, collection, cx);
+            nodes.push(Node::new("button").id("api.environments").text(&words));
+        }
         let hub = self.hub.read(cx);
         let shown = self
             .request
@@ -364,6 +368,17 @@ impl ApiPage {
             }
             return Some(Ok(()));
         }
+        if id == "api.environments" {
+            let collection = self.collection()?.clone();
+            let entries = self.environment_entries(&collection, cx);
+            let page = cx.weak_entity();
+            window.defer(cx, move |window, cx| {
+                let _ = page.update(cx, |it, cx| {
+                    it.open_menu(entries, gpui::Point::default(), window, cx);
+                });
+            });
+            return Some(Ok(()));
+        }
         if let Some(rest) = id.strip_prefix("api.menu.") {
             let wanted = format!("api.row.{rest}");
             let line = self.lines.iter().find(|it| row_id(top.as_deref(), &it.node) == wanted)?;
@@ -383,7 +398,11 @@ impl ApiPage {
         match id {
             "api.send" => {
                 let request = shown?;
-                request.update(cx, |it, cx| it.send(window, cx));
+                // A send may ask first, over the window that is busy with
+                // the press now.
+                window.defer(cx, move |window, cx| {
+                    request.update(cx, |it, cx| it.send(window, cx));
+                });
                 return Some(Ok(()));
             }
             "api.save" => {

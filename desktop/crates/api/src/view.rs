@@ -74,7 +74,7 @@ impl ApiPage {
         Some(chip.into_any_element())
     }
 
-    fn environment_entries(
+    pub(crate) fn environment_entries(
         &self,
         collection: &overterm_api::collection::Collection,
         cx: &mut Context<Self>,
