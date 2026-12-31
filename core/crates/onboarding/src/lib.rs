@@ -11,6 +11,7 @@ pub mod first_run;
 pub mod fresh_install;
 pub mod probe;
 pub mod setup_check;
+pub mod setup_panels;
 pub mod start_state;
 pub mod start_text;
 pub mod welcome;

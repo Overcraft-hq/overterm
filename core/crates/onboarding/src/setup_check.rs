@@ -159,7 +159,7 @@ pub struct SetupRow {
 }
 
 impl SetupRow {
-    fn new(id: RowId, title: &str, detail: impl Into<String>, found: bool) -> SetupRow {
+    pub(crate) fn new(id: RowId, title: &str, detail: impl Into<String>, found: bool) -> SetupRow {
         SetupRow {
             id,
             title: title.into(),
@@ -172,17 +172,17 @@ impl SetupRow {
         }
     }
 
-    fn problem(mut self, is_problem: bool) -> SetupRow {
+    pub(crate) fn problem(mut self, is_problem: bool) -> SetupRow {
         self.is_problem = is_problem;
         self
     }
 
-    fn looked(mut self, looked: &str) -> SetupRow {
+    pub(crate) fn looked(mut self, looked: &str) -> SetupRow {
         self.looked = Some(looked.into());
         self
     }
 
-    fn action(mut self, action: Option<Action>) -> SetupRow {
+    pub(crate) fn action(mut self, action: Option<Action>) -> SetupRow {
         self.action = action;
         self
     }

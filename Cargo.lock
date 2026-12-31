@@ -5197,6 +5197,7 @@ dependencies = [
  "overterm-agents",
  "overterm-agents-view",
  "overterm-api-page",
+ "overterm-api-script",
  "overterm-ask",
  "overterm-ask-agent",
  "overterm-blocks-view",

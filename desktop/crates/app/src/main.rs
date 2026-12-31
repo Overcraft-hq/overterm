@@ -46,6 +46,7 @@ mod runnables;
 mod session;
 mod sessions;
 mod settings;
+mod setup_panels;
 mod simulator;
 mod taking;
 mod tasks;

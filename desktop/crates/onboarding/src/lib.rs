@@ -18,7 +18,7 @@ mod start;
 mod tests;
 
 pub use card::{Acts, palette_tip, slots};
-pub use setup::{Ground as SetupGround, show as show_setup};
+pub use setup::{Ground as SetupGround, PanelsRead, show as show_setup};
 pub use start::{FIRST_LAUNCH_KEY, Ground, Keep, Probe, SCENARIO_KEY, Start, learner, note};
 
 use std::collections::BTreeMap;

@@ -44,19 +44,24 @@ impl Kubectl {
         set: Option<&str>,
     ) -> Result<Self, Problem> {
         let home = platform.folders().path(Folder::Home);
+        Ok(Self {
+            program: Self::locate(home, environment, set).ok_or(Problem::NoKubectl)?,
+            environment: environment.clone(),
+            home: home.to_owned(),
+        })
+    }
+
+    /// Where [`find`](Self::find) would take it from, looked for and never run: the Setup
+    /// page's row says it.
+    pub fn locate(home: &Path, environment: &Environment, set: Option<&str>) -> Option<PathBuf> {
         let set = set.map(str::trim).filter(|set| !set.is_empty());
-        let program = match set {
+        match set {
             Some(set) => full(Path::new(set), home).and_then(|set| program(&set, environment)),
             None => find_program("kubectl", environment).or_else(|| {
                 let usual = USUAL.iter().filter_map(|folder| full(Path::new(folder), home));
                 usual.into_iter().find_map(|folder| program(&folder.join("kubectl"), environment))
             }),
-        };
-        Ok(Self {
-            program: program.ok_or(Problem::NoKubectl)?,
-            environment: environment.clone(),
-            home: home.to_owned(),
-        })
+        }
     }
 
     /// `kubectl` for `context`, `arguments` after its name. An error when it is
