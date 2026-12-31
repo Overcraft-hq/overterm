@@ -241,6 +241,19 @@ impl Platform {
         if self.is_isolated() { None } else { crate::motion::is_reduced() }
     }
 
+    /// Whether the person asked the system for more contrast. None where that isn't
+    /// known, and in an isolated run. It doesn't wait.
+    pub fn increases_contrast(&self) -> Option<bool> {
+        if self.is_isolated() { None } else { crate::motion::is_more_contrast() }
+    }
+
+    /// Whether the person asked the system to say what colour says otherwise too
+    /// (macOS's Differentiate Without Colour). None where that isn't known, and in
+    /// an isolated run. It doesn't wait.
+    pub fn differentiates_without_colour(&self) -> Option<bool> {
+        if self.is_isolated() { None } else { crate::motion::is_without_colour() }
+    }
+
     /// The programs that open files, or in an isolated run those that a test installs.
     pub fn openers(&self) -> &Openers {
         &self.0.openers

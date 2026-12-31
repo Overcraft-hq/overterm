@@ -5,8 +5,8 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    Context, Entity, FontWeight, Hsla, Rgba, SharedString, Stateful, Task, Window, div, prelude::*,
-    px,
+    Context, Entity, ExternalPaths, FontWeight, Hsla, Rgba, SharedString, Stateful, Task, Window,
+    div, prelude::*, px,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_settings::value::Value;
@@ -192,7 +192,8 @@ impl SettingsPage {
             .children(showing)
             .children(slots)
             .children(back)
-            .child(import);
+            .child(import)
+            .child(self.small("or drop theme files on the gallery"));
         let problem = self
             .yours
             .problem
@@ -216,13 +217,22 @@ impl SettingsPage {
         };
         let grid = div()
             .id("themes")
+            .debug_selector(|| "themes".into())
             .role(Role::ListBox)
             .aria_label("Themes")
             .flex()
             .flex_wrap()
             .gap(px(14.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(gpui::transparent_black())
             .children(cards)
-            .children(empty.map(|it| self.small(it)));
+            .children(empty.map(|it| self.small(it)))
+            // A theme file dropped on the gallery is imported, as Import… does.
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(theme.accent))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.import_themes(paths.paths().to_vec(), cx);
+            }));
         div()
             .flex()
             .flex_col()

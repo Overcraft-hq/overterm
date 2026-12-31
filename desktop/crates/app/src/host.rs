@@ -554,6 +554,7 @@ impl Host for Editing {
             themes: crate::config::places(&self.launch.platform).themes,
             updates: self.updates.clone(),
             trash: self.launch.platform.trash(),
+            platform: self.launch.platform.clone(),
             parts: [(overterm_settings::schema::Section::Browser, browser.site_permissions(cx))]
                 .into_iter()
                 .chain(

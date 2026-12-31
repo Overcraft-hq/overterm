@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::edit;
 use crate::held::Held;
+use crate::history::{self, Event, Writer};
 use crate::read;
 use crate::schema::{self, Kind, SPECS};
 use crate::value::Value;
@@ -29,6 +30,9 @@ pub trait Files {
     /// Writes settings-confirmed.json; a failure only means the next launch
     /// holds against an older record.
     fn write_confirmed(&mut self, text: &str);
+    /// Adds events to the security settings' history (`settings-history.jsonl`).
+    /// A write that fails is the history's problem, never the setting's.
+    fn add_history(&mut self, _events: &[Event]) {}
 }
 
 /// Whose text [`Store::apply`] takes, and so which security settings it holds.
@@ -37,8 +41,9 @@ enum Trust {
     /// The file at the first launch that keeps a record.
     All,
     /// The app's own edit of these keys (a set, a reset, Revert); the others
-    /// as the file has them.
-    Keys(BTreeSet<String>),
+    /// as the file has them. Who, for the history: none for Revert, which
+    /// keeps its own event.
+    Keys(BTreeSet<String>, Option<Writer>),
     /// The JSON view's Save: a security setting is the person's own only
     /// where the text changes it from the file before (`None`: that file
     /// didn't parse, so nothing is); the rest held as an outside edit.
@@ -60,6 +65,8 @@ pub struct Store<F: Files> {
     problems_parsing: bool,
     /// The file as last read or written, to tell an outside edit from ours.
     known_text: Option<String>,
+    /// How many events went to the history: a list on screen reads it again.
+    history_added: usize,
 }
 
 const EMPTY: &str = "{\n}\n";
@@ -79,6 +86,7 @@ impl<F: Files> Store<F> {
             problems: Vec::new(),
             problems_parsing: false,
             known_text: text.clone(),
+            history_added: 0,
         };
         let Some(record) = store
             .files
@@ -177,6 +185,11 @@ impl<F: Files> Store<F> {
     /// when it isn't in effect: refused (a file that doesn't parse, an
     /// unknown key) or not written.
     pub fn set(&mut self, key: &str, value: Option<Value>) -> bool {
+        self.set_by(key, value, Writer::OVERTERM)
+    }
+
+    /// [`Store::set`], `by` named in the security settings' history.
+    pub fn set_by(&mut self, key: &str, value: Option<Value>, by: Writer) -> bool {
         let Some(spec) = schema::spec(key) else { return false };
         // An outside edit not read yet is held first: this write must not
         // carry it in as the app's own.
@@ -201,13 +214,18 @@ impl<F: Files> Store<F> {
         if !self.write(&text) {
             return false;
         }
-        self.apply(&text, Trust::Keys([key.to_owned()].into()));
+        self.apply(&text, Trust::Keys([key.to_owned()].into(), Some(by)));
         true
     }
 
     /// Every one of `keys` back to its default in one write, each line taken
     /// out in place. The app's own edit: a held key takes its default.
     pub fn reset(&mut self, keys: &[&str]) -> bool {
+        self.reset_by(keys, Writer::SETTINGS_PAGE)
+    }
+
+    /// [`Store::reset`], `by` named in the security settings' history.
+    pub fn reset_by(&mut self, keys: &[&str], by: Writer) -> bool {
         self.reload();
         let mut known: Vec<&str> =
             keys.iter().copied().filter(|key| schema::spec(key).is_some()).collect();
@@ -234,7 +252,8 @@ impl<F: Files> Store<F> {
         if !self.write(&written) {
             return false;
         }
-        self.apply(&written, Trust::Keys(known.iter().map(|key| (*key).to_owned()).collect()));
+        let keys = known.iter().map(|key| (*key).to_owned()).collect();
+        self.apply(&written, Trust::Keys(keys, Some(by)));
         true
     }
 
@@ -266,6 +285,12 @@ impl<F: Files> Store<F> {
         }
         self.held.clear();
         self.record();
+        let now = history::now();
+        let events = shown.values().map(|it| {
+            let (from, to) = (it.current.as_ref(), it.proposed.as_ref());
+            Event::make(&it.key, history::Kind::Kept, None, from, to, now.clone())
+        });
+        self.remember(events.collect());
     }
 
     /// Revert: the values before written back into the file, in place.
@@ -288,7 +313,26 @@ impl<F: Files> Store<F> {
         if !self.write(&written) {
             return;
         }
-        self.apply(&written, Trust::Keys(shown.keys().cloned().collect()));
+        let now = history::now();
+        let events = shown.values().map(|it| {
+            let (from, to) = (it.proposed.as_ref(), it.current.as_ref());
+            Event::make(&it.key, history::Kind::Reverted, None, from, to, now.clone())
+        });
+        self.remember(events.collect());
+        self.apply(&written, Trust::Keys(shown.keys().cloned().collect(), None));
+    }
+
+    /// How many events this store added to the history.
+    pub fn history_added(&self) -> usize {
+        self.history_added
+    }
+
+    fn remember(&mut self, events: Vec<Event>) {
+        if events.is_empty() {
+            return;
+        }
+        self.files.add_history(&events);
+        self.history_added += events.len();
     }
 
     fn write(&mut self, text: &str) -> bool {
@@ -361,12 +405,19 @@ impl<F: Files> Store<F> {
         self.problems = found;
         let mut next = parsed.clone();
         let mut next_held = BTreeMap::new();
+        let mut events = Vec::new();
+        let writer = match &trust {
+            Trust::Keys(_, writer) => *writer,
+            Trust::SavedText(_) => Some(Writer::SETTINGS_JSON),
+            Trust::All | Trust::Outside => None,
+        };
+        let now = history::now();
         for spec in SPECS.iter().filter(|spec| spec.held) {
             let key = spec.key;
             let written = object.get(key).and_then(Value::from_json);
             let trusted = match &trust {
                 Trust::All => true,
-                Trust::Keys(keys) => keys.contains(key),
+                Trust::Keys(keys, _) => keys.contains(key),
                 Trust::SavedText(before) => {
                     before.as_ref().is_some_and(|before| before.get(key) != written.as_ref())
                 }
@@ -374,6 +425,15 @@ impl<F: Files> Store<F> {
             };
             if trusted || parsed.get(key) == self.values.get(key) {
                 set_or_remove(&mut self.taken, key, written);
+                // The app's own change of a security setting, in the history.
+                let fallback = spec.default_value();
+                let (old, new) = (self.values.get(key), parsed.get(key));
+                if let Some(writer) = writer.filter(|_| trusted)
+                    && new.or(fallback.as_ref()) != old.or(fallback.as_ref())
+                {
+                    let kind = history::Kind::Changed;
+                    events.push(Event::make(key, kind, Some(writer), old, new, now.clone()));
+                }
                 continue;
             }
             set_or_remove(&mut next, key, self.values.get(key).cloned());
@@ -390,6 +450,7 @@ impl<F: Files> Store<F> {
         }
         self.held = next_held;
         self.record();
+        self.remember(events);
         self.values = next;
     }
 }

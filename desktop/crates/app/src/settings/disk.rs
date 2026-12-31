@@ -8,9 +8,9 @@ use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use overterm_platform::{Folder, Platform};
-use overterm_settings::read;
 use overterm_settings::store::Files;
 use overterm_settings::value::Value;
+use overterm_settings::{history, read};
 
 use super::keys::Keys;
 use super::words::Fault;
@@ -247,5 +247,29 @@ impl Files for Disk {
 
     fn write_confirmed(&mut self, text: &str) {
         self.keep(text);
+    }
+
+    fn add_history(&mut self, events: &[history::Event]) {
+        let file = self.folder.join(history::FILE);
+        let existing = match text(&file) {
+            Ok(text) => text.unwrap_or_default(),
+            // What can't be read isn't written over.
+            Err(why) => return eprintln!("overterm: {} couldn't be read: {why}", history::FILE),
+        };
+        let text = history::appended(&existing, events, history::LIMIT);
+        // Made anew for the user alone, as the Swift app makes it.
+        let made = self.platform.folders().make(Folder::Settings);
+        let written = made.and_then(|_| write(&file, |new| new.write_all(text.as_bytes())));
+        if let Err(error) = written {
+            eprintln!("overterm: {} couldn't be written: {error}", history::FILE);
+        }
+    }
+}
+
+/// The security settings' history as it is now, read beside the interface.
+pub(super) fn history(folder: &Path) -> history::Reading {
+    match text(&folder.join(history::FILE)) {
+        Ok(text) => history::read(Ok(text.as_deref())),
+        Err(_) => history::read(Err(())),
     }
 }

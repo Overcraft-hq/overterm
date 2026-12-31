@@ -8,7 +8,10 @@
 
 pub mod draft;
 pub mod edit;
+pub mod follow;
+pub mod fonts;
 pub mod held;
+pub mod history;
 pub mod keybindings;
 pub mod keys;
 pub mod read;

@@ -10,7 +10,7 @@ use gpui::{
     prelude::*, px,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
-use overterm_settings::keybindings::{COMMANDS, Command};
+use overterm_settings::keybindings::{COMMANDS, Command, System};
 use overterm_settings::schema::{Choice, Kind, Section, Spec, spec};
 use overterm_settings::search::{SearchIndex, SearchResults, SpecGroup};
 use overterm_settings::value::Value;
@@ -37,9 +37,9 @@ pub struct SettingsPage {
     /// The choice whose values are listed.
     pub(crate) open_choice: Option<&'static str>,
     /// The setting typed in now, and its line.
-    editing: Option<(&'static str, Entity<Field>)>,
+    pub(crate) editing: Option<(&'static str, Entity<Field>)>,
     /// Why what was typed for it isn't taken.
-    problem: Option<(&'static str, String)>,
+    pub(crate) problem: Option<(&'static str, String)>,
     pub(crate) gallery: Gallery,
     is_shown: bool,
     following: Option<Subscription>,
@@ -63,6 +63,10 @@ pub struct SettingsPage {
     pub(crate) yours: Yours,
     /// The colour picker that is open, and where its colour goes.
     pub(crate) picking: Option<crate::picker::Picking>,
+    /// The installed families, for a font row's list.
+    pub(crate) fonts: crate::fonts::Fonts,
+    /// General's history of the security settings, while it is on screen.
+    pub(crate) history: crate::history::History,
 }
 
 impl Focusable for SettingsPage {
@@ -83,6 +87,9 @@ impl SettingsPage {
             FieldEvent::Changed => {
                 this.open_choice = None;
                 this.body.scroll_to_item(0);
+                if this.shows_history(cx) != this.history.reading.is_some() {
+                    this.follow_history(cx);
+                }
                 cx.notify();
             }
             FieldEvent::Escaped => field.update(cx, |it, cx| it.set_text("", cx)),
@@ -125,6 +132,8 @@ impl SettingsPage {
             file_changed: false,
             yours: Yours::default(),
             picking: None,
+            fonts: crate::fonts::Fonts::default(),
+            history: crate::history::History::default(),
         };
         this.apply(&theme, cx);
         this
@@ -151,6 +160,7 @@ impl SettingsPage {
             let changed = Box::new(move |cx: &mut App| {
                 let _ = this.update(cx, |this, cx| {
                     this.file_may_have_changed();
+                    this.follow_history(cx);
                     cx.notify();
                 });
             });
@@ -163,6 +173,7 @@ impl SettingsPage {
             (self.following, self.editing, self.open_choice) = (None, None, None);
             (self.recording, self.clash, self.picking) = (None, None, None);
         }
+        self.follow_history(cx);
         cx.notify();
     }
 
@@ -194,7 +205,12 @@ impl SettingsPage {
         if section == Section::Themes && self.is_shown {
             self.read_themes(cx);
         }
+        self.follow_history(cx);
         cx.notify();
+    }
+
+    pub(crate) fn is_shown(&self) -> bool {
+        self.is_shown
     }
 
     /// Its section, and what is looked for in it.
@@ -273,10 +289,14 @@ impl SettingsPage {
             FieldEvent::Copied(_) | FieldEvent::Pasted => {
                 let _ = this.workspace.update(cx, |it, cx| it.field_said(field, event, cx));
             }
-            FieldEvent::Changed => {}
+            // A font row's list is searched by it.
+            FieldEvent::Changed => cx.notify(),
         })
         .detach();
         window.focus(&field.focus_handle(cx), cx);
+        if spec(key).is_some_and(crate::fonts::is_font) {
+            self.read_fonts(cx);
+        }
         self.editing = Some((key, field));
         self.problem = None;
         cx.notify();
@@ -286,7 +306,13 @@ impl SettingsPage {
     pub(crate) fn commit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((key, field)) = self.editing.clone() else { return };
         let Some(spec) = spec(key) else { return };
-        match rows::read(spec, field.read(cx).text()) {
+        let text = field.read(cx).text().to_owned();
+        let read = if crate::fonts::is_font(spec) {
+            self.read_font(&text)
+        } else {
+            rows::read(spec, &text)
+        };
+        match read {
             Ok(value) => {
                 self.hands.set(key, value, cx);
                 self.end_edit(window, cx);
@@ -298,7 +324,7 @@ impl SettingsPage {
         }
     }
 
-    fn end_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn end_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.editing = None;
         self.problem = None;
         window.focus(&self.search.focus_handle(cx), cx);
@@ -507,6 +533,7 @@ impl SettingsPage {
             self.small(format!("Needs “{other}”"))
         });
         let help = spec.help.map(|it| self.small(it));
+        let follows = self.follow_line(spec, cx).map(|it| self.small(it));
         let problem =
             self.problem.as_ref().filter(|it| it.0 == key).map(|it| {
                 div().text_size(px(11.0)).text_color(theme.orange_text).child(it.1.clone())
@@ -519,6 +546,7 @@ impl SettingsPage {
             .gap(px(2.0))
             .child(div().child(spec.title))
             .children(help)
+            .children(follows)
             .children(needs)
             .children(problem);
         let reset = self.hands.is_set(key, cx).then(|| {
@@ -593,6 +621,9 @@ impl SettingsPage {
                             .border_color(theme.accent)
                             .child(field.clone()),
                     )
+                    .when(crate::fonts::is_font(spec), |it| {
+                        it.child(self.font_list(key, field, cx))
+                    })
                     .child(self.small(if cfg!(target_os = "macos") {
                         "↩ to set it, esc to leave it"
                     } else {
@@ -676,6 +707,16 @@ impl SettingsPage {
             .into_any_element()
     }
 
+    /// Under a row that follows the system with `system`: what it says now.
+    pub(crate) fn follow_line(&self, spec: &Spec, cx: &App) -> Option<String> {
+        let follows = self.value(spec.key, cx).is_some_and(|it| it.as_str() == Some("system"));
+        if !follows {
+            return None;
+        }
+        let says = self.hands.follows(spec.key, cx);
+        overterm_settings::follow::line(spec.key, System::current(), says)
+    }
+
     fn choices(
         &self,
         key: &'static str,
@@ -685,20 +726,22 @@ impl SettingsPage {
     ) -> Stateful<Div> {
         let theme = self.theme;
         let now = now.and_then(Value::as_str);
+        let spec = spec(key);
         let rows = choices.iter().map(|choice| {
+            let label = spec.map_or(choice.label, |it| rows::label(it, choice));
             let is_it = now == Some(choice.value);
             let value = choice.value;
             div()
                 .id(named("option", &format!("{key}={value}")))
                 .role(Role::MenuItemRadio)
-                .aria_label(choice.label)
+                .aria_label(label)
                 .aria_selected(is_it)
                 .px(px(8.0))
                 .py(px(3.0))
                 .rounded(px(4.0))
                 .when(is_it, |it| it.bg(theme.row_selected))
                 .hover(move |it| it.bg(theme.row_hovered))
-                .child(choice.label)
+                .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.choose(key, value, cx)))
         });
         div()
@@ -782,6 +825,9 @@ impl SettingsPage {
             }
             if !results.searching() {
                 parts.extend(self.hands.part(*section, cx).map(IntoElement::into_any_element));
+            }
+            if *section == Section::General && !results.searching() {
+                parts.push(self.history_part(cx).into_any_element());
             }
             if *section == Section::Shortcuts {
                 let all: Vec<&'static Command> = if results.searching() {

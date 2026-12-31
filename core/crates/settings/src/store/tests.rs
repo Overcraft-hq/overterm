@@ -7,6 +7,7 @@ use super::*;
 struct Memory {
     settings: Option<String>,
     confirmed: Option<String>,
+    history: Vec<Event>,
 }
 
 impl Files for Memory {
@@ -23,10 +24,13 @@ impl Files for Memory {
     fn write_confirmed(&mut self, text: &str) {
         self.confirmed = Some(text.to_owned());
     }
+    fn add_history(&mut self, events: &[Event]) {
+        self.history.extend_from_slice(events);
+    }
 }
 
 fn launched(file: &str) -> Store<Memory> {
-    Store::launch(Memory { settings: Some(file.to_owned()), confirmed: None })
+    Store::launch(Memory { settings: Some(file.to_owned()), ..Memory::default() })
 }
 
 #[test]
@@ -91,4 +95,42 @@ fn a_garbled_file_never_takes_the_store_down() {
         store.revert(&held);
         store.keep(&held);
     }
+}
+
+#[test]
+fn every_change_to_a_security_setting_goes_into_the_history() {
+    let mut store = launched("{\n  \"notes.agentWrites\": false\n}\n");
+    // Another setting, or the same value: nothing.
+    store.set_by("appearance.fontSize", Some(Value::Int(15)), Writer::SETTINGS_PAGE);
+    store.set_by("notes.agentWrites", Some(Value::Bool(false)), Writer::SETTINGS_PAGE);
+    assert!(store.files().history.is_empty());
+    // The page's own change, by who.
+    store.set_by("notes.agentWrites", Some(Value::Bool(true)), Writer::SETTINGS_PAGE);
+    let said = |store: &Store<Memory>| {
+        let all = store.files().history.iter();
+        all.map(|it| (it.kind, it.via.clone(), it.from.clone(), it.to.clone())).collect::<Vec<_>>()
+    };
+    let page = Some("the Settings page".to_owned());
+    let changed = (history::Kind::Changed, page, "false".to_owned(), "true".to_owned());
+    assert_eq!(said(&store), std::slice::from_ref(&changed));
+    // An outside edit, kept: no change until then.
+    store.files_mut().settings = Some("{\n  \"notes.agentWrites\": false\n}\n".into());
+    store.reload();
+    assert_eq!(store.files().history.len(), 1, "held, not yet said");
+    let held = store.held().clone();
+    store.keep(&held);
+    let kept = (history::Kind::Kept, None, "true".to_owned(), "false".to_owned());
+    assert_eq!(said(&store), [changed.clone(), kept.clone()]);
+    // Another, reverted: the file written back, its own event alone.
+    store.files_mut().settings = Some("{\n  \"notes.agentWrites\": true\n}\n".into());
+    store.reload();
+    let held = store.held().clone();
+    store.revert(&held);
+    let reverted = (history::Kind::Reverted, None, "true".to_owned(), "false".to_owned());
+    assert_eq!(said(&store), [changed, kept, reverted]);
+    // The JSON view's Save of a change of its own.
+    assert!(store.save("{\n  \"notes.agentWrites\": true\n}\n"));
+    let last = store.files().history.last().unwrap();
+    assert_eq!(last.via.as_deref(), Some("settings.json on the Settings page"));
+    assert_eq!(store.history_added(), 4);
 }

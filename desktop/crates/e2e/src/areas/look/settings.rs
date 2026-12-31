@@ -1,15 +1,18 @@
 //! Swift's `settingsScenario`, `shortcutClashChecks`, `jsonEditorChecks`,
-//! `unsavedDraftChecks`, `sectionResetChecks` and the link check of
+//! `unsavedDraftChecks`, `sectionResetChecks`, `valueFieldChecks`,
+//! `accessibilitySettingsChecks`, `securityHistoryChecks` and the link check of
 //! `chromeScenario`, the parts the Rust page has (docs/scenarios/161-look.md):
 //! the page shown, searched, a setting turned from it into settings.json, a key
 //! recorded on Keyboard Shortcuts and written to keybindings.json, a taken key
 //! asked about, Reset All, the JSON view showing each section's file, Reset
-//! Section… asked and written, a colour picked beside its typed line, and a
-//! setting's `overterm://` link.
+//! Section… asked and written, a colour picked beside its typed line, a font
+//! searched for and picked, Accessibility's rows following the system, the
+//! security settings' history, and a setting's `overterm://` link.
 
 use std::time::Duration;
 
 use overterm_platform::Folder;
+use overterm_settings::follow;
 use overterm_settings::keybindings::{System, command};
 
 use crate::{Drive, Run, Scenario, View};
@@ -224,6 +227,10 @@ fn steps(run: &mut Run<'_>) {
     let view = run.view();
     run.check("Done puts the picker away", view.find("settings.picker").is_none(), || view.to_string());
 
+    fonts(run);
+    accessibility(run);
+    history(run);
+
     // A setting's link opens Settings there.
     let opened = run.drive().open_link("overterm://settings/appearance.paneHeaders");
     run.check("a setting's link is taken", opened.is_ok(), || format!("{opened:?}"));
@@ -236,4 +243,111 @@ fn steps(run: &mut Run<'_>) {
     run.check("…at that setting", view.find("setting.appearance.paneHeaders").is_some(), || {
         view.to_string()
     });
+}
+
+/// Swift's `valueFieldChecks` 4–5: a font's row lists the installed fixed-pitch
+/// families, searched as it is typed; one that isn't installed is refused in
+/// words, one pressed in the list is written.
+fn fonts(run: &mut Run<'_>) {
+    let key = "editor.fontFamily";
+    let _ = run.drive().press("settings.section.editor");
+    run.drive().settle(Duration::from_millis(100));
+    let pressed = run.drive().press(&format!("settings.edit.{key}"));
+    run.check("the editor's font is typed in its line", pressed.is_ok(), || format!("{pressed:?}"));
+    let read = run.eventually(Duration::from_secs(20), |drive: &mut dyn Drive| {
+        drive.view().find("settings.fonts").is_some_and(|it| !it.is("busy"))
+    });
+    let view = run.view();
+    run.check("the installed fonts are listed under it", read, || view.to_string());
+    let listed = text(&view, "settings.fonts");
+    let first = listed.lines().next().map(str::to_owned);
+    if let Some(first) = &first {
+        let word: String = first.chars().take(3).collect();
+        run.drive().type_text(&word);
+        run.drive().settle(Duration::from_millis(100));
+        let view = run.view();
+        let found = text(&view, "settings.fonts");
+        let lower = word.to_lowercase();
+        let searched = !found.is_empty() && found.lines().all(|it| it.to_lowercase().contains(&lower));
+        run.check("the list is searched as it is typed", searched, || view.to_string());
+    }
+    // A family that isn't installed: refused in words, nothing written.
+    let _ = run.drive().press(&format!("settings.edit.{key}"));
+    run.drive().type_text("No Such Font Overterm");
+    let _ = run.drive().key("enter");
+    run.drive().settle(Duration::from_millis(100));
+    let view = run.view();
+    let problem = text(&view, &format!("settings.problem.{key}"));
+    run.check("a font that isn't installed is said", problem.starts_with("No font named “No Such Font Overterm” is installed"), || {
+        view.to_string()
+    });
+    let settings = file(run, "settings.json");
+    run.check("and isn't saved", !settings.contains(key), || settings.clone());
+    let Some(first) = first else {
+        let _ = run.drive().key("escape");
+        return;
+    };
+    let pressed = run.drive().press(&format!("settings.font.{first}"));
+    run.check("a family in the list is pressed", pressed.is_ok(), || format!("{pressed:?}"));
+    let written = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let folder = drive.platform().folders().path(Folder::Settings).to_owned();
+        let text = std::fs::read_to_string(folder.join("settings.json")).unwrap_or_default();
+        text.contains(&format!("\"{key}\": \"{first}\""))
+    });
+    let settings = file(run, "settings.json");
+    run.check("settings.json holds it", written, || settings.clone());
+}
+
+/// Swift's `accessibilitySettingsChecks`: the four settings, and untouched each
+/// that can follows the system, said as this system calls it.
+fn accessibility(run: &mut Run<'_>) {
+    let pressed = run.drive().press("settings.section.accessibility");
+    run.check("Accessibility is listed", pressed.is_ok(), || format!("{pressed:?}"));
+    run.drive().settle(Duration::from_millis(100));
+    let view = run.view();
+    let keys = ["motion", "contrast", "statusShapes", "announceAgents"].map(|it| format!("setting.accessibility.{it}"));
+    run.check("its page shows its four settings", keys.iter().all(|it| view.find(it).is_some()), || {
+        view.to_string()
+    });
+    for key in follow::KEYS {
+        let label = follow::label(key, System::current()).unwrap_or_default();
+        let row = text(&view, &format!("setting.{key}"));
+        run.check(&format!("untouched, {key} follows the system"), row.ends_with(label), || view.to_string());
+        let line = text(&view, &format!("settings.follows.{key}"));
+        run.check(&format!("and {key} says what holds"), line.contains(", so "), || view.to_string());
+    }
+    run.check("and nothing is overridden", keys.iter().all(|it| view.find(it).is_some_and(|it| !it.is("set"))), || {
+        view.to_string()
+    });
+}
+
+/// Swift's `securityHistoryChecks`, the part the page reaches: a security
+/// setting changed from the page goes into the history, listed newest first
+/// on General, its file the user's alone.
+fn history(run: &mut Run<'_>) {
+    let _ = run.drive().press("settings.section.general");
+    run.drive().settle(Duration::from_millis(100));
+    let view = run.view();
+    run.check("General lists the security settings' history", view.find("settings.history").is_some(), || {
+        view.to_string()
+    });
+    let pressed = run.drive().press("setting.notes.agentWrites");
+    run.check("a security setting is turned from the page", pressed.is_ok(), || format!("{pressed:?}"));
+    let listed = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let row = text(&drive.view(), "settings.history.row.0");
+        row == "notes.agentWrites · Changed in the Settings page · false → true"
+    });
+    let view = run.view();
+    run.check("the change is listed first, and where it was made", listed, || view.to_string());
+    let folder = run.drive().platform().folders().path(Folder::Settings).to_owned();
+    let lines = std::fs::read_to_string(folder.join("settings-history.jsonl")).unwrap_or_default();
+    let line = r#""from":"false","key":"notes.agentWrites","kind":"changed","to":"true","via":"the Settings page"}"#;
+    run.check("settings-history.jsonl holds it as the Swift app writes it", lines.contains(line), || lines.clone());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(folder.join("settings-history.jsonl")).map(|it| it.permissions().mode() & 0o777);
+        run.check("its file is the user's alone", matches!(mode, Ok(0o600)), || format!("{mode:?}"));
+    }
+    let _ = run.drive().press("setting.notes.agentWrites");
 }

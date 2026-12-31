@@ -8,12 +8,17 @@ Written so far (in the app's default list, headless and in CI's real window): `l
 — the page shown and searched, a setting turned into settings.json, a key recorded on
 Keyboard Shortcuts and written to keybindings.json, a taken key asked about (Keep Both),
 Reset All, the JSON view showing each section's file, Reset Section… asked and written, a
-colour picked from its row's picker, a setting's `overterm://` link; `look::themes` — the gallery's popular ten, a pick written,
+colour picked from its row's picker, a font searched for, refused and picked
+(`valueFieldChecks` 4–5), Accessibility's four settings each following the system
+untouched (`accessibilitySettingsChecks`), a security setting's change in the history
+and its file 0600 (`securityHistoryChecks`, the part the page reaches), a setting's
+`overterm://` link; `look::themes` — the gallery's popular ten, a pick written,
 Back; `look::palette` — actions and tabs listed with keys, a setting found and turned in
 place without Settings, "font size" found, Esc and the key putting it away, a history row
 found and forgotten. The rest of the kept checks wait for what
-the Rust page doesn’t have yet (the held settings' history, the agents' table,
-Accessibility, a picture).
+the Rust page doesn’t have yet (the agents' table, a picture), or that a scenario
+can't do headless (the history's kept and reverted events, which ask in the window's
+corner: `overterm-settings src/store/tests.rs::every_change_to_a_security_setting_goes_into_the_history`).
 
 ## `palette` — 42 checks
 
