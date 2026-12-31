@@ -876,6 +876,8 @@ pub struct Page {
     pub settings: Entity<Settings>,
     /// What the system says of what Accessibility's rows follow.
     pub platform: Platform,
+    /// Whose starts Agents' table is made of.
+    pub agents: Entity<crate::agents::Agents>,
     /// The person's folder of Ghostty themes; an isolated run's own.
     pub themes: Option<PathBuf>,
     /// Settings ▸ About's version and update.
@@ -905,6 +907,10 @@ impl overterm_settings_page::Hands for Page {
 
     fn history(&self, cx: &App) -> Task<overterm_settings::history::Reading> {
         self.settings.read(cx).history(cx)
+    }
+
+    fn agents(&self, cx: &App) -> Vec<overterm_settings_page::AgentRow> {
+        self.agents.read(cx).table(cx)
     }
 
     fn follows(&self, key: &str, _: &App) -> Option<bool> {

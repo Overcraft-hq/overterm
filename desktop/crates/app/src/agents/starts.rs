@@ -972,3 +972,56 @@ pub(super) fn redraw(cx: &mut App) {
         }
     });
 }
+
+impl Agents {
+    /// Settings ▸ Agents' table: what a start of each agent would get now, its line as
+    /// the shell would type it, made from the starts themselves
+    /// (`overterm_agents::table`). It looks into Gemini CLI's administrator's folder
+    /// for a few names, so only while the section is drawn.
+    pub fn table(&self, cx: &App) -> Vec<overterm_settings_page::AgentRow> {
+        use overterm_agents::table;
+        let settings = self.settings.read(cx);
+        let is_on = |key: &str| settings.value(key).and_then(|it| it.as_bool()) != Some(false);
+        let text =
+            |key: String| settings.value(&key).as_ref().and_then(Value::as_str).map(str::to_owned);
+        let is_windows = cfg!(windows);
+        let gemini = Gemini::here(&self.starts);
+        let folder = self.starts.folder.as_deref().unwrap_or(Path::new("")).to_string_lossy();
+        let home = self.starts.home.to_string_lossy().into_owned();
+        let named = |name: &str| match name {
+            "HOME" => Some(home.clone()),
+            _ => self.starts.variable(name).map(str::to_owned),
+        };
+        let shell = Shell::named(if is_windows { "pwsh" } else { "zsh" }).unwrap_or(Shell::Posix);
+        let mut rows = Vec::new();
+        for agent in Agent::ALL {
+            let name = agent.command();
+            let arguments = text(format!("agents.{name}Arguments")).unwrap_or_default();
+            let mode = text(format!("agents.{name}PermissionMode"));
+            let facts = table::Facts {
+                words: words(&arguments, is_windows, named).unwrap_or_default(),
+                mode: mode.as_deref(),
+                serving: self.bridge.as_ref().is_some_and(|it| it.port().is_some()),
+                hooks: (is_on("agents.hooks") && agent == Agent::Claude)
+                    .then(|| hooks::settings(is_windows))
+                    .flatten(),
+                guards: Kind::ALL.into_iter().filter(|it| is_on(it.setting())).collect(),
+                terraform: is_on("terraform.enabled") && is_on("terraform.agentWriteGuard"),
+                has_system_defaults: gemini.has_defaults,
+                has_system_policies: gemini.has_policies,
+                folder: &folder,
+                system: walls::SYSTEM,
+            };
+            let Some(row) = table::row(agent, &facts) else { continue };
+            let started = &row.started;
+            let variables: Vec<_> =
+                started.variables.iter().map(|it| (it.0, it.1.as_str())).collect();
+            let line = shell.line(&variables, started.program, &started.words).unwrap_or_default();
+            // A pane's own variable, said as the pane's shell reads it.
+            let line = line.replace("'$OVERTERM_MCP_CONFIG'", "\"$OVERTERM_MCP_CONFIG\"");
+            let (id, name) = (agent.command(), agent.name());
+            rows.push(overterm_settings_page::AgentRow { id, name, line, facts: row.facts });
+        }
+        rows
+    }
+}

@@ -100,6 +100,11 @@ impl Hands for Fake {
         Task::ready(self.0.history.borrow().clone())
     }
 
+    fn agents(&self, _: &App) -> Vec<crate::AgentRow> {
+        let facts = vec![("Overterm's tools", "No — nothing it takes for one start".to_owned())];
+        vec![crate::AgentRow { id: "pi", name: "pi", line: "pi -e x".into(), facts }]
+    }
+
     fn follows(&self, key: &str, _: &App) -> Option<bool> {
         (key == "accessibility.motion").then_some(true)
     }
@@ -375,6 +380,21 @@ fn a_row_that_follows_the_system_says_what_it_says_now(cx: &mut TestAppContext) 
     assert_eq!(stage.read(|it, cx| it.follow_line(motion, cx)), None, "set, it doesn't");
     let vim = spec("editor.vimMode").unwrap();
     assert_eq!(stage.read(|it, cx| it.follow_line(vim, cx)), None);
+}
+
+#[gpui::test]
+fn agents_has_the_table_of_what_each_gets(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.show();
+    stage.on_page(|it, _, cx| it.go(Section::Agents, cx));
+    stage.draw();
+    let nodes = stage.read(|it, cx| it.nodes(cx));
+    let row = nodes.iter().find(|it| it.id == "settings.agentTable.pi").expect("pi's row");
+    assert_eq!(row.text, "pi -e x");
+    assert_eq!(row.children[0].text, "Overterm's tools: No — nothing it takes for one start");
+    stage.on_page(|it, _, cx| it.go(Section::General, cx));
+    let nodes = stage.read(|it, cx| it.nodes(cx));
+    assert!(!nodes.iter().any(|it| it.id == "settings.agentTable.pi"), "only on Agents");
 }
 
 #[gpui::test]

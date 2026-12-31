@@ -1,13 +1,13 @@
 //! Swift's `settingsScenario`, `shortcutClashChecks`, `jsonEditorChecks`,
 //! `unsavedDraftChecks`, `sectionResetChecks`, `valueFieldChecks`,
-//! `accessibilitySettingsChecks`, `securityHistoryChecks` and the link check of
+//! `accessibilitySettingsChecks`, `securityHistoryChecks`, `agentTableChecks` and the link check of
 //! `chromeScenario`, the parts the Rust page has (docs/scenarios/161-look.md):
 //! the page shown, searched, a setting turned from it into settings.json, a key
 //! recorded on Keyboard Shortcuts and written to keybindings.json, a taken key
 //! asked about, Reset All, the JSON view showing each section's file, Reset
 //! Section… asked and written, a colour picked beside its typed line, a font
 //! searched for and picked, Accessibility's rows following the system, the
-//! security settings' history, and a setting's `overterm://` link.
+//! security settings' history, the agents' table, and a setting's `overterm://` link.
 
 use std::time::Duration;
 
@@ -230,6 +230,7 @@ fn steps(run: &mut Run<'_>) {
     fonts(run);
     accessibility(run);
     history(run);
+    agent_table(run);
 
     // A setting's link opens Settings there.
     let opened = run.drive().open_link("overterm://settings/appearance.paneHeaders");
@@ -350,4 +351,34 @@ fn history(run: &mut Run<'_>) {
         run.check("its file is the user's alone", matches!(mode, Ok(0o600)), || format!("{mode:?}"));
     }
     let _ = run.drive().press("setting.notes.agentWrites");
+}
+
+/// Swift's `agentTableChecks`: a row for every agent, Claude Code's line the one a
+/// start types with the person's arguments in it, pi without the bridge or a guard,
+/// Codex without a guard.
+fn agent_table(run: &mut Run<'_>) {
+    let _ = run.drive().press("settings.section.agents");
+    run.drive().settle(Duration::from_millis(100));
+    let pressed = run.drive().press("settings.edit.agents.claudeArguments");
+    run.check("Claude Code's arguments are typed in their line", pressed.is_ok(), || format!("{pressed:?}"));
+    run.drive().type_text("--model opus");
+    let _ = run.drive().key("enter");
+    let typed = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        text(&drive.view(), "settings.agentTable.claude").contains("--model opus")
+    });
+    let view = run.view();
+    run.check("Agents' page shows a row for every agent", ["claude", "codex", "opencode", "pi", "gemini"]
+        .iter()
+        .all(|it| view.find(&format!("settings.agentTable.{it}")).is_some()), || view.to_string());
+    let claude = text(&view, "settings.agentTable.claude");
+    run.check("Claude Code's line is the one a start types, the arguments in it", typed && claude.starts_with("claude --model opus"), || {
+        view.to_string()
+    });
+    let pi_tools = text(&view, "settings.agentTable.pi.Overterm's tools");
+    let pi_guard = text(&view, "settings.agentTable.pi.Command guards");
+    run.check("pi gets no bridge, and its guard isn't possible", pi_tools.contains(": No") && pi_guard.contains("Not possible"), || {
+        view.to_string()
+    });
+    let codex_guard = text(&view, "settings.agentTable.codex.Command guards");
+    run.check("Codex's guard isn't possible either", codex_guard.contains("Not possible"), || view.to_string());
 }

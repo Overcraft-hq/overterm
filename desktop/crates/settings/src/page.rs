@@ -829,6 +829,9 @@ impl SettingsPage {
             if *section == Section::General && !results.searching() {
                 parts.push(self.history_part(cx).into_any_element());
             }
+            if *section == Section::Agents && !results.searching() {
+                parts.push(self.agent_table(cx).into_any_element());
+            }
             if *section == Section::Shortcuts {
                 let all: Vec<&'static Command> = if results.searching() {
                     results.commands.clone()

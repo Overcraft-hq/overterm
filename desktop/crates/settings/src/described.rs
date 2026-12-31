@@ -119,7 +119,24 @@ impl SettingsPage {
         all.extend(self.picker_node());
         all.extend(self.editing_described(cx));
         all.extend(self.history_described(cx));
+        if sections == [Section::Agents] && !showing_json && !results.searching() {
+            all.extend(self.agents_described(cx));
+        }
         all
+    }
+
+    /// Agents' table: a row an agent, its line, each fact a line under it.
+    fn agents_described(&self, cx: &App) -> Vec<Node> {
+        let rows = self.hands.agents(cx).into_iter().map(|row| {
+            let id = format!("settings.agentTable.{}", row.id);
+            let mut node = Node::new("row").id(&id).text(&row.line);
+            for (label, value) in &row.facts {
+                let words = format!("{label}: {value}");
+                node = node.child(Node::new("text").id(&format!("{id}.{label}")).text(&words));
+            }
+            node
+        });
+        rows.collect()
     }
 
     /// General's history of the security settings, a row an event shown.

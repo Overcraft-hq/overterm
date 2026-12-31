@@ -28,11 +28,15 @@
 //!   installed is refused in words.
 //! - **Accessibility's rows that follow the system** name its setting as this
 //!   system calls it, and say under them what it says now and what holds.
+//! - **Agents** has the table of what each agent gets: the line a start types,
+//!   Overterm's tools, how it says it waits, the Inbox, the guards, isolation and
+//!   its permission mode — made from the starts themselves.
 //! - **General** ends with the security settings' history: every change to
 //!   one, kept or reverted or made here and where, newest first, read from
 //!   its file only while it is on screen.
 //! - The page reads nothing while it is not on screen.
 
+mod agent_table;
 mod described;
 mod fonts;
 mod gallery;
@@ -94,6 +98,18 @@ pub struct AboutButton {
     pub press: overterm_window::Press,
 }
 
+/// One agent's row of Settings ▸ Agents' table (Swift's `AgentCapabilities`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentRow {
+    /// Its command: `claude`.
+    pub id: &'static str,
+    pub name: &'static str,
+    /// What a start types, the person's arguments in it.
+    pub line: String,
+    /// Each fact by its label, in order.
+    pub facts: Vec<(&'static str, String)>,
+}
+
 /// What the page asks of the app, which has the settings.
 pub trait Hands: 'static {
     /// What holds now: the file's, else the default.
@@ -129,6 +145,11 @@ pub trait Hands: 'static {
     /// About's part, read as it is drawn.
     fn about(&self, _: &App) -> Option<AboutPart> {
         None
+    }
+    /// Settings ▸ Agents' table: what a start of each agent would get now, made from
+    /// the starts themselves. Asked as the section is drawn.
+    fn agents(&self, _: &App) -> Vec<AgentRow> {
+        Vec::new()
     }
     /// The security settings' history as it is now, read beside the interface.
     fn history(&self, _: &App) -> Task<overterm_settings::history::Reading> {
