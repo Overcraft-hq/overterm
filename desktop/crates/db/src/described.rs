@@ -102,6 +102,14 @@ impl DatabasePage {
                 let words = if console.shows_keys { "Console" } else { "Keys" };
                 node = node.child(Described::new("button").id("database.console.keys").text(words));
             }
+            if console.connection.kind == Kind::Redis {
+                let words = if console.shows_pubsub { "Console" } else { "Pub/Sub" };
+                node =
+                    node.child(Described::new("button").id("database.console.pubsub").text(words));
+            }
+            if let (true, Some(pubsub)) = (console.shows_pubsub, &console.pubsub) {
+                node = node.child(pubsub_node(pubsub.read(cx), cx));
+            }
             if console.has_server(cx) {
                 let words = if console.shows_server { "Console" } else { "Server" };
                 node =
@@ -227,6 +235,16 @@ impl DatabasePage {
                 return Some(Err("Nothing observed is shown.".into()));
             };
             return press_observed(&observed, rest, cx);
+        }
+        if id == "database.console.pubsub" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            console.update(cx, |it, cx| it.toggle_pubsub(window, cx));
+            return Some(Ok(()));
+        }
+        if let Some(part) = id.strip_prefix("database.pubsub.") {
+            let pubsub = console.as_ref().and_then(|it| it.read(cx).pubsub.clone());
+            let Some(pubsub) = pubsub else { return Some(Err("No Pub/Sub is shown.".into())) };
+            return press_pubsub(&pubsub, part, window, cx);
         }
         if id == "database.console.server" {
             let Some(console) = console else { return Some(Err("No console is shown.".into())) };
@@ -410,6 +428,70 @@ fn observed_node(observed: &crate::observe::Observed) -> Described {
                 );
             }
         }
+    }
+    node
+}
+
+/// A press on Pub/Sub: a field (it takes the keyboard), Listen or Stop,
+/// Publish.
+fn press_pubsub(
+    pubsub: &gpui::Entity<crate::pubsub::PubSub>,
+    part: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<(), String>> {
+    let field = match part {
+        "channels" => pubsub.read(cx).channels.clone(),
+        "channel" => pubsub.read(cx).channel.clone(),
+        "message" => pubsub.read(cx).message.clone(),
+        "listen" => {
+            pubsub.update(cx, |it, cx| match it.listening.is_some() {
+                true => it.stop(cx),
+                false => it.listen(cx),
+            });
+            return Some(Ok(()));
+        }
+        "publish" => {
+            pubsub.update(cx, |it, cx| it.publish(cx));
+            return Some(Ok(()));
+        }
+        _ => return None,
+    };
+    let focus = gpui::Focusable::focus_handle(field.read(cx), cx);
+    window.focus(&focus, cx);
+    Some(Ok(()))
+}
+
+/// Pub/Sub: what it listens on, its fields, what it said and heard.
+fn pubsub_node(pubsub: &crate::pubsub::PubSub, cx: &App) -> Described {
+    let words = match &pubsub.listening {
+        Some(channels) => format!("Listening on {}", channels.join(", ")),
+        None => "Not listening".to_owned(),
+    };
+    let mut node = Described::new("pubsub").id("database.pubsub").text(&words);
+    let field = |part: &str, field: &gpui::Entity<overterm_field::Field>| {
+        Described::new("field").id(&format!("database.pubsub.{part}")).text(field.read(cx).text())
+    };
+    let listen = if pubsub.listening.is_some() { "Stop" } else { "Listen" };
+    node = node
+        .child(field("channels", &pubsub.channels))
+        .child(Described::new("button").id("database.pubsub.listen").text(listen));
+    if pubsub.publishes() {
+        node = node
+            .child(field("channel", &pubsub.channel))
+            .child(field("message", &pubsub.message))
+            .child(Described::new("button").id("database.pubsub.publish").text("Publish"));
+    }
+    if let Some((said, failed)) = &pubsub.said {
+        let said = Described::new("said").id("database.pubsub.said").text(said);
+        node = node.child(if *failed { said.state("problem") } else { said });
+    }
+    for (at, heard) in pubsub.heard.iter().take(ROWS_SHOWN).enumerate() {
+        node = node.child(
+            Described::new("row")
+                .id(&format!("database.pubsub.heard.{at}"))
+                .text(&format!("{} · {}", heard.channel, heard.message)),
+        );
     }
     node
 }

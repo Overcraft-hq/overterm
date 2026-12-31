@@ -1,7 +1,8 @@
 //! Redis, made up: RESP2 on 127.0.0.1, db0's keys in memory — strings, hashes,
 //! lists, sets and sorted sets —, the commands the page's console, key browser
-//! and Server page send, and a password when it is started with one. Any other
-//! command is refused as a server refuses one it doesn't know.
+//! and Server page send, Pub/Sub — SUBSCRIBE and PSUBSCRIBE on a connection,
+//! PUBLISH on another —, and a password when it is started with one. Any
+//! other command is refused as a server refuses one it doesn't know.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
@@ -43,6 +44,8 @@ enum Reply {
     Integer(i64),
     Bulk(Option<String>),
     Array(Vec<Reply>),
+    /// Several replies to one command, one after another: SUBSCRIBE's.
+    Many(Vec<Reply>),
 }
 
 impl Reply {
@@ -75,9 +78,24 @@ impl Reply {
                     item.write(out);
                 }
             }
+            Reply::Many(replies) => {
+                for reply in replies {
+                    reply.write(out);
+                }
+            }
         }
     }
 }
+
+/// A connection that listens: its channels and patterns, and where what is
+/// published to them is written.
+struct Subscriber {
+    channels: Vec<String>,
+    patterns: Vec<String>,
+    out: Connection,
+}
+
+type Subscribers = Arc<Mutex<Vec<Subscriber>>>;
 
 /// The made-up server. Dropped, it stops.
 pub struct FakeRedis {
@@ -97,8 +115,9 @@ impl FakeRedis {
         let asked = Log::new();
         let (held, log) = (keys.clone(), asked.clone());
         let password = password.map(str::to_owned);
+        let subscribers = Subscribers::default();
         let server = Server::start(place::on_loopback()?, move |connection| {
-            serve(connection, &held, &log, password.as_deref());
+            serve(connection, &held, &log, password.as_deref(), &subscribers);
         });
         Ok(FakeRedis { server, keys, asked })
     }
@@ -158,11 +177,72 @@ fn command(reader: &mut BufReader<Connection>) -> Option<Vec<String>> {
     Some(words)
 }
 
+/// SUBSCRIBE or PSUBSCRIBE: the connection listens on them from now, each
+/// confirmed as Redis does.
+fn subscribe(verb: &str, names: &[String], out: &Connection, subscribers: &Subscribers) -> Reply {
+    let Ok(writer) = out.try_clone() else {
+        return Reply::Error("ERR the fake couldn't listen".into());
+    };
+    let mut all = subscribers.lock().unwrap_or_else(PoisonError::into_inner);
+    let is_pattern = verb == "PSUBSCRIBE";
+    let mut listening = Subscriber { channels: Vec::new(), patterns: Vec::new(), out: writer };
+    let mut confirmed = Vec::new();
+    for (at, name) in names.iter().enumerate() {
+        if is_pattern {
+            listening.patterns.push(name.clone());
+        } else {
+            listening.channels.push(name.clone());
+        }
+        confirmed.push(Reply::Array(vec![
+            Reply::bulk(verb.to_ascii_lowercase()),
+            Reply::bulk(name.clone()),
+            count(at + 1),
+        ]));
+    }
+    all.push(listening);
+    // Each confirmation is a reply of its own: written one after another.
+    match confirmed.len() {
+        1 => confirmed.remove(0),
+        _ => Reply::Many(confirmed),
+    }
+}
+
+/// PUBLISH: written to each connection listening on the channel or a
+/// pattern it matches; how many heard it.
+fn publish(channel: &str, message: &str, subscribers: &Subscribers) -> Reply {
+    let mut all = subscribers.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut heard = 0;
+    all.retain_mut(|listening| {
+        let mut bytes = Vec::new();
+        if listening.channels.iter().any(|it| it == channel) {
+            let said = [Reply::bulk("message"), Reply::bulk(channel), Reply::bulk(message)];
+            Reply::Array(said.to_vec()).write(&mut bytes);
+        }
+        for pattern in listening.patterns.iter().filter(|it| matches(it, channel)) {
+            let said = [
+                Reply::bulk("pmessage"),
+                Reply::bulk(pattern.clone()),
+                Reply::bulk(channel),
+                Reply::bulk(message),
+            ];
+            Reply::Array(said.to_vec()).write(&mut bytes);
+        }
+        if bytes.is_empty() {
+            return true;
+        }
+        let written = listening.out.write_all(&bytes).is_ok();
+        heard += usize::from(written);
+        written
+    });
+    count(heard)
+}
+
 fn serve(
     connection: Connection,
     keys: &Mutex<Keys>,
     log: &Log<Vec<String>>,
     password: Option<&str>,
+    subscribers: &Subscribers,
 ) {
     let Ok(mut out) = connection.try_clone() else { return };
     let mut reader = BufReader::new(connection);
@@ -185,11 +265,15 @@ fn serve(
             }
         } else {
             log.push(words.clone());
-            if signed_in {
+            if !signed_in {
+                Reply::Error("NOAUTH Authentication required.".into())
+            } else if verb == "SUBSCRIBE" || verb == "PSUBSCRIBE" {
+                subscribe(&verb, &words[1..], &out, subscribers)
+            } else if verb == "PUBLISH" && words.len() == 3 {
+                publish(&words[1], &words[2], subscribers)
+            } else {
                 let mut keys = keys.lock().unwrap_or_else(PoisonError::into_inner);
                 answer(&verb, &words[1..], &mut keys)
-            } else {
-                Reply::Error("NOAUTH Authentication required.".into())
             }
         };
         let mut bytes = Vec::new();
@@ -450,6 +534,24 @@ mod tests {
         let asked = redis.asked();
         assert_eq!(asked[1], ["AUTH", "••••"], "a password is never kept");
         assert!(!asked.iter().flatten().any(|it| it.contains("made-up")));
+    }
+
+    #[test]
+    fn what_is_published_is_heard_where_it_is_listened_for() {
+        let redis = FakeRedis::start(None).unwrap();
+        let mut listener = std::net::TcpStream::connect(("127.0.0.1", redis.port())).unwrap();
+        let said = send(&mut listener, &["PSUBSCRIBE", "orders.*"]);
+        assert_eq!(said, "*3\r\n$10\r\npsubscribe\r\n$8\r\norders.*\r\n:1\r\n");
+        let mut publisher = std::net::TcpStream::connect(("127.0.0.1", redis.port())).unwrap();
+        assert_eq!(send(&mut publisher, &["PUBLISH", "orders.new", "7"]), ":1\r\n");
+        assert_eq!(send(&mut publisher, &["PUBLISH", "news", "x"]), ":0\r\n");
+        let mut buffer = [0; 4096];
+        let read = listener.read(&mut buffer).unwrap();
+        let heard = String::from_utf8_lossy(&buffer[..read]).into_owned();
+        assert_eq!(
+            heard,
+            "*4\r\n$8\r\npmessage\r\n$8\r\norders.*\r\n$10\r\norders.new\r\n$1\r\n7\r\n"
+        );
     }
 
     #[test]

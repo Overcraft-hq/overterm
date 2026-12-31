@@ -160,10 +160,18 @@ impl Connection {
         self.socket.write_all(&bytes).await.map_err(lost)?;
         let mut values = Vec::with_capacity(commands.len());
         while values.len() < commands.len() {
+            values.push(self.next_value().await?);
+        }
+        Ok(values)
+    }
+
+    /// The next value the server sends: a reply, or what a channel heard.
+    async fn next_value(&mut self) -> Result<Value, DatabaseError> {
+        loop {
             match redis::decode(&self.buffer) {
                 Ok(Some((value, used))) => {
                     self.buffer.drain(..used);
-                    values.push(value);
+                    return Ok(value);
                 }
                 Ok(None) => {
                     let mut chunk = [0u8; 16 * 1024];
@@ -180,7 +188,49 @@ impl Connection {
                 }
             }
         }
-        Ok(values)
+    }
+}
+
+/// A message heard on a channel listened to; the pattern it matched, for
+/// a pattern's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    pub channel: String,
+    pub pattern: Option<String>,
+    pub message: String,
+}
+
+/// Whether a channel's name is a pattern — PSUBSCRIBE's, not SUBSCRIBE's.
+pub fn is_pattern(name: &str) -> bool {
+    name.contains(['*', '?', '['])
+}
+
+/// What a listening connection sent, when it is a message.
+fn heard(value: &Value) -> Option<Heard> {
+    let Value::Array(Some(items)) = value else { return None };
+    let texts: Vec<String> = items.iter().filter_map(Value::text).collect();
+    match texts.as_slice() {
+        [kind, channel, message] if kind == "message" => {
+            Some(Heard { channel: channel.clone(), pattern: None, message: message.clone() })
+        }
+        [kind, pattern, channel, message] if kind == "pmessage" => Some(Heard {
+            channel: channel.clone(),
+            pattern: Some(pattern.clone()),
+            message: message.clone(),
+        }),
+        _ => None,
+    }
+}
+
+/// Channels listened to on a connection of their own (Pub/Sub). Dropped,
+/// it stops and its connection closes.
+pub struct Listening {
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }
 
@@ -366,6 +416,48 @@ impl RedisDriver {
         })
     }
 
+    /// `channels` listened to on a connection of its own — a name with `*`,
+    /// `?` or `[` as a pattern —, each message told to `told` as it comes;
+    /// a failure told once, and it stops. The console's connection is left
+    /// free: a listening connection takes no other command.
+    pub fn listen(
+        &self,
+        channels: &[String],
+        told: impl Fn(Result<Heard, DatabaseError>) + Send + Sync + 'static,
+    ) -> Listening {
+        let config = self.config.clone();
+        let commands: Vec<Vec<String>> = channels
+            .iter()
+            .map(|it| {
+                let verb = if is_pattern(it) { "PSUBSCRIBE" } else { "SUBSCRIBE" };
+                vec![verb.to_owned(), it.clone()]
+            })
+            .collect();
+        let task = self.runtime.spawn(async move {
+            let mut state = State { connection: None, current: 0, selected: 0 };
+            let listened = async {
+                open(&config, &mut state).await?;
+                let connection = state.connection.as_mut().ok_or(DatabaseError::NotConnected)?;
+                for reply in connection.send_all(&commands).await? {
+                    if let Value::Error(message) = reply {
+                        return Err(DatabaseError::failed(message));
+                    }
+                }
+                loop {
+                    let value = connection.next_value().await?;
+                    if let Some(message) = heard(&value) {
+                        told(Ok(message));
+                    }
+                }
+            };
+            let ended: Result<(), DatabaseError> = listened.await;
+            if let Err(error) = ended {
+                told(Err(error));
+            }
+        });
+        Listening { task }
+    }
+
     /// One command on a database.
     pub fn command(&self, arguments: Vec<String>, db: Option<i64>) -> Answer<'static, Value> {
         let replies = self.pipeline(vec![arguments], db);
@@ -454,11 +546,21 @@ impl Driver for RedisDriver {
             let started = Instant::now();
             let mut state = state.lock().await;
             open(&config, &mut state).await?;
-            let words = redis::words(&line).map_err(|error| DatabaseError::failed(format!("Couldn't read the command: {error}")))?;
-            let first = words.first().map(|it| it.to_uppercase()).ok_or_else(|| DatabaseError::failed("No command."))?;
+            let words = redis::words(&line).map_err(|error| {
+                DatabaseError::failed(format!("Couldn't read the command: {error}"))
+            })?;
+            let first = words
+                .first()
+                .map(|it| it.to_uppercase())
+                .ok_or_else(|| DatabaseError::failed("No command."))?;
             if ["SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE", "MONITOR"].contains(&first.as_str()) {
+                let instead = if first == "MONITOR" {
+                    ""
+                } else {
+                    " Pub/Sub, beside Keys, listens on channels."
+                };
                 return Err(DatabaseError::failed(format!(
-                    "{first} doesn't return — it listens. The server's page has Pub/Sub and the Profiler for it."
+                    "{first} doesn't return — it listens.{instead}"
                 )));
             }
             let current = state.current;

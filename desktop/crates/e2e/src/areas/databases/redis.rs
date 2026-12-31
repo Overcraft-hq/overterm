@@ -3,8 +3,9 @@
 //! password opens with it, its console runs a command as typed — no
 //! semicolon — and ⌘↩ the line at the caret, the Server page reads INFO,
 //! db0's keys are scanned with their types into folders, a hash's field is
-//! edited, a string read whole, a new key made and listed, and the password
-//! is never in `connections.json` nor on the page.
+//! edited, a string read whole, a new key made and listed, Pub/Sub hears
+//! what is published, and the password is never in `connections.json` nor
+//! on the page.
 
 use std::time::Duration;
 
@@ -167,4 +168,41 @@ fn edits(run: &mut Run<'_>, redis: &FakeRedis) {
     let kept = redis.key("fresh").is_some();
     let view = run.view();
     run.check("a made key joins the browser", form && made && kept, || view.to_string());
+    pubsub(run, redis);
+}
+
+fn pubsub(run: &mut Run<'_>, redis: &FakeRedis) {
+    let _ = run.drive().press("database.console.pubsub");
+    let shown = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        text(&drive.view(), "database.pubsub.channels").as_deref() == Some("*")
+    });
+    let _ = run.drive().press("database.pubsub.listen");
+    let psubscribe = vec!["PSUBSCRIBE".to_owned(), "*".to_owned()];
+    let listening = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        text(&drive.view(), "database.pubsub").as_deref() == Some("Listening on *")
+            && redis.asked().contains(&psubscribe)
+    });
+    let view = run.view();
+    run.check("Pub/Sub listens on a pattern", shown && listening, || {
+        format!("{:?}\n{view}", redis.asked())
+    });
+    let _ = run.drive().press("database.pubsub.channel");
+    run.drive().type_text("orders");
+    let _ = run.drive().press("database.pubsub.message");
+    run.drive().type_text("made-up order 7");
+    let _ = run.drive().press("database.pubsub.publish");
+    let heard = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        text(&view, "database.pubsub.heard.0").as_deref() == Some("orders · made-up order 7")
+            && text(&view, "database.pubsub.said").as_deref()
+                == Some("Published to orders: heard by 1 listener.")
+    });
+    let view = run.view();
+    run.check("Pub/Sub hears what is published", heard, || view.to_string());
+    let _ = run.drive().press("database.pubsub.listen");
+    let stopped = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        text(&drive.view(), "database.pubsub").as_deref() == Some("Not listening")
+    });
+    let view = run.view();
+    run.check("and stops listening when asked", stopped, || view.to_string());
 }
