@@ -5,7 +5,8 @@
 //! `file_preview` says. And its writes, each asked as Swift asks
 //! (`storage_ask`): files and folders uploaded, a file downloaded, renamed,
 //! moved or copied on the server, deleted, a folder or a bucket made, a
-//! link to share copied. A transfer is listed with its progress and its
+//! link to share copied. Files and folders dropped on the list are uploaded
+//! as picked ones are. A transfer is listed with its progress and its
 //! Cancel. A read-only connection offers none of them.
 
 use std::path::{Path, PathBuf};
@@ -13,8 +14,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gpui::{
-    AppContext as _, Context, Entity, Focusable as _, Image, ImageFormat, PathPromptOptions,
-    Render, SharedString, Subscription, Task, Window, div, img, prelude::*, px,
+    AppContext as _, Context, Entity, ExternalPaths, Focusable as _, Image, ImageFormat,
+    PathPromptOptions, Render, SharedString, Subscription, Task, Window, div, img, prelude::*, px,
 };
 use overterm_database::file_preview::{self, Kind as FileKind, Preview};
 use overterm_database::storage_copy;
@@ -63,7 +64,7 @@ pub enum Naming {
 }
 
 impl Naming {
-    fn title(&self) -> &'static str {
+    pub fn title(&self) -> &'static str {
         match self {
             Naming::Folder => "New folder",
             Naming::Bucket => "New bucket",
@@ -924,6 +925,9 @@ impl StorageView {
 
     /// What was picked, uploaded a file at a time — asked first on production.
     pub fn upload_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if !self.writes(cx) {
+            return self.tell("This connection only reads.", true, cx);
+        }
         let Some(bucket) = self.bucket.clone() else { return };
         let names: Vec<String> = paths
             .iter()
@@ -1038,6 +1042,23 @@ impl StorageView {
                 this.download_to(key, to, cx);
             });
         }));
+    }
+
+    /// Where a download is offered to go first: the Downloads folder, under
+    /// the file's name — `name 2.ext` and on where one is there already.
+    pub fn first_offer(&self, key: &str) -> PathBuf {
+        let name = storage_copy::name(key);
+        let (stem, extension) = match name.rsplit_once('.') {
+            Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+            _ => (name.as_str(), String::new()),
+        };
+        let mut path = self.downloads.join(&name);
+        let mut count = 2;
+        while path.exists() {
+            path = self.downloads.join(format!("{stem} {count}{extension}"));
+            count += 1;
+        }
+        path
     }
 
     pub fn download_to(&mut self, key: String, to: PathBuf, cx: &mut Context<Self>) {
@@ -1289,6 +1310,7 @@ impl Render for StorageView {
             }
             _ => None,
         };
+        let drops = writes && self.bucket.is_some();
         let list = div()
             .id("files")
             .flex_1()
@@ -1297,6 +1319,14 @@ impl Render for StorageView {
             .overflow_y_scroll()
             .flex()
             .flex_col()
+            .when(drops, |it| {
+                it.drag_over::<ExternalPaths>(move |style, _, _, _| {
+                    style.border_1().border_color(theme.accent)
+                })
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                    this.upload_paths(paths.paths().to_vec(), cx);
+                }))
+            })
             .children(folders)
             .children(files)
             .children(more);
