@@ -488,11 +488,28 @@ impl RequestView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let FieldEvent::Changed = event {
-            let typed = self.url.read(cx).text().to_owned();
-            if typed != form::url_of(&self.file) {
-                self.edit(|file| form::type_url(file, &typed), window, cx);
+        match event {
+            FieldEvent::Changed => {
+                let typed = self.url.read(cx).text().to_owned();
+                if typed != form::url_of(&self.file) {
+                    self.edit(|file| form::type_url(file, &typed), window, cx);
+                }
             }
+            // Return is Swift's (`onSubmit`): an HTTP request sent, a
+            // WebSocket connected, a gRPC server's methods read again. ⌘↩
+            // never comes here (`url_box`).
+            FieldEvent::Entered(_) if self.kind == Kind::Request => {
+                if self.is_websocket() {
+                    if !self.hub.read(cx).sockets.get(&self.path).is_some_and(|it| it.is_active()) {
+                        self.connect(window, cx);
+                    }
+                } else if self.is_grpc() {
+                    self.read_grpc_schema(true, cx);
+                } else {
+                    self.send(window, cx);
+                }
+            }
+            _ => {}
         }
     }
 

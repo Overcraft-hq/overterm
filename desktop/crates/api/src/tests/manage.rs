@@ -7,6 +7,7 @@ use overterm_api::bru::BruFile;
 
 use super::Stage;
 use super::server::Server;
+use crate::drafts::Draft;
 use crate::manage::{Naming, Verb};
 use crate::tree::Node;
 
@@ -24,7 +25,7 @@ fn a_new_request_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
             it.requests.iter().map(|it| it.read(cx).path.clone()).collect::<Vec<_>>()
         })
     };
-    stage.update(|it, window, cx| it.act(Verb::Draft(folder.clone(), false), window, cx));
+    stage.update(|it, window, cx| it.act(Verb::Draft(folder.clone(), Draft::Http), window, cx));
     let draft = open(&mut stage)[0].clone();
     assert!(!draft.starts_with(stage.path("")), "kept in Overterm's folder: {draft:?}");
     let request = stage.update(|it, _, _| it.requests[0].clone());
@@ -47,7 +48,7 @@ fn a_new_request_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
     stage.until("listed", |it| it.words().contains(&"Delete user".to_owned()));
     assert_eq!(open(&mut stage), [stage.path("api/users/Delete user.bru")], "and opened");
     // A name that is taken: the next one free, nothing written over.
-    stage.update(|it, window, cx| it.act(Verb::Draft(folder, false), window, cx));
+    stage.update(|it, window, cx| it.act(Verb::Draft(folder, Draft::Http), window, cx));
     let request = stage.update(|it, _, _| it.requests.last().cloned().unwrap());
     stage.request(&request, |it, window, cx| it.save(window, cx));
     stage.secondary("a");
@@ -56,7 +57,7 @@ fn a_new_request_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
     assert!(stage.path("api/users/Delete user 2.bru").exists());
     // One closed unsaved is gone.
     stage.update(|it, window, cx| {
-        it.act(Verb::Draft(stage_root(&it.collections), false), window, cx)
+        it.act(Verb::Draft(stage_root(&it.collections), Draft::Http), window, cx)
     });
     let draft = open(&mut stage).last().cloned().unwrap();
     let at = open(&mut stage).len() - 1;

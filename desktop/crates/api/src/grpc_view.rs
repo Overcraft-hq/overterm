@@ -102,7 +102,7 @@ impl RequestView {
         let _ = self.window.update(cx, |it, cx| it.confirm(asks, answered, window, cx));
     }
 
-    fn grpc_method_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+    pub(crate) fn grpc_method_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
         let view = cx.weak_entity();
         let now = self.file.grpc_method();
         let note = |words: String| Entry::Item(MenuItem::new(words, |_, _| {}).enabled(false));

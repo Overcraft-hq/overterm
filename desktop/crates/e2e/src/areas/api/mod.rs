@@ -1,7 +1,17 @@
 //! The API client (issue-tracker #176). A scenario is a file here, named below;
 //! what the Swift scenarios asked is in docs/scenarios.
 
-crate::scenarios![page, requests, mcp, mcp_asks, mcp_oauth, production];
+crate::scenarios![
+    page,
+    requests,
+    mcp,
+    mcp_asks,
+    mcp_oauth,
+    production,
+    api_websocket,
+    api_graphql,
+    api_grpc
+];
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

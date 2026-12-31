@@ -10,6 +10,7 @@ use gpui::TestAppContext;
 use overterm_window::{Front, Panel as _};
 
 use super::Stage;
+use crate::drafts::Draft;
 use crate::manage::Verb;
 use crate::tree::Node;
 
@@ -61,7 +62,7 @@ fn a_tab_in_no_checkout_has_my_requests(cx: &mut TestAppContext) {
     assert!(!root.starts_with(stage.path("")), "in Overterm's folder: {root:?}");
     assert!(root.join("environments/Local.bru").exists());
     // A new request of yours starts blank, for a URL typed whole.
-    stage.update(|it, window, cx| it.act(Verb::Draft(root.clone(), false), window, cx));
+    stage.update(|it, window, cx| it.act(Verb::Draft(root.clone(), Draft::Http), window, cx));
     let request = stage.update(|it, _, _| it.requests[0].clone());
     stage.until("read", |it| it.cx.update(|_, cx| request.read(cx).is_read(cx)));
     assert!(

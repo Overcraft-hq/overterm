@@ -8,6 +8,7 @@ use gpui::{AppContext as _, Context, Entity, Focusable as _, PathPromptOptions, 
 use overterm_field::{Field, FieldEvent, here};
 use overterm_window::Confirmation;
 
+use crate::drafts::Draft;
 use crate::files;
 use crate::page::ApiPage;
 use crate::run::RunView;
@@ -69,7 +70,7 @@ impl ApiPage {
         let page = cx.weak_entity();
         cx.defer(move |cx| {
             let _ = window.update(cx, |_, window, cx| {
-                page.update(cx, |it, cx| it.start_draft(&folder, &url, false, window, cx))
+                page.update(cx, |it, cx| it.start_draft(&folder, &url, Draft::Http, window, cx))
             });
         });
     }
@@ -219,25 +220,24 @@ impl ApiPage {
     pub fn open_draft(
         &mut self,
         folder: &Path,
-        graphql: bool,
+        kind: Draft,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let personal = tree::collection_of(&self.collections, &folder.join("x"))
             .is_some_and(|it| it.is_personal);
-        let url = if personal { "" } else { "{{baseUrl}}/" };
-        self.start_draft(folder, url, graphql, window, cx);
+        self.start_draft(folder, kind.url(personal), kind, window, cx);
     }
 
     fn start_draft(
         &mut self,
         folder: &Path,
         url: &str,
-        graphql: bool,
+        kind: Draft,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.hub.update(cx, |it, _| it.new_draft(folder, url, graphql)) {
+        match self.hub.update(cx, |it, _| it.new_draft(folder, url, kind)) {
             Ok(path) => {
                 self.said = None;
                 self.open(&path, window, cx);
@@ -605,12 +605,12 @@ impl ApiPage {
     /// The menu's lines for a line of the tree, beyond Open and Reload.
     pub fn more_verbs(&self, node: &Node) -> Vec<(String, Verb)> {
         let folder = self.folder_of(node);
-        let mut verbs = vec![
-            ("New Request".into(), Verb::Draft(folder.clone(), false)),
-            ("New GraphQL Request".into(), Verb::Draft(folder.clone(), true)),
-            ("New Folder".into(), Verb::Name(Naming::Folder(folder.clone()))),
-            ("New Request from cURL on the Clipboard".into(), Verb::Curl(folder)),
-        ];
+        let mut verbs: Vec<(String, Verb)> = Draft::ALL
+            .into_iter()
+            .map(|kind| (kind.name().to_owned(), Verb::Draft(folder.clone(), kind)))
+            .collect();
+        verbs.push(("New Folder".into(), Verb::Name(Naming::Folder(folder.clone()))));
+        verbs.push(("New Request from cURL on the Clipboard".into(), Verb::Curl(folder)));
         match node {
             Node::Request(path) => {
                 // Order and place (API-U11): among the requests beside it.
@@ -672,7 +672,7 @@ impl ApiPage {
             }
             Verb::Order(path, index) => self.reorder(&path, index, cx),
             Verb::Import(source) => self.import_found(&source, cx),
-            Verb::Draft(folder, graphql) => self.open_draft(&folder, graphql, window, cx),
+            Verb::Draft(folder, kind) => self.open_draft(&folder, kind, window, cx),
             Verb::Move(path, folder) => self.move_into(&path, &folder, window, cx),
         }
     }
@@ -690,8 +690,8 @@ pub enum Verb {
     Open(PathBuf),
     /// What the checkout offers, imported.
     Import(overterm_api::discovery::Source),
-    /// A new request opened unnamed, a GraphQL one or not.
-    Draft(PathBuf, bool),
+    /// A new request of that kind opened unnamed.
+    Draft(PathBuf, Draft),
     /// A request put at a place among those beside it.
     Order(PathBuf, usize),
     /// A request or folder moved into a folder.

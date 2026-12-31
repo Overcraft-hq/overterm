@@ -341,6 +341,20 @@ fn boxed(field: &Entity<Field>, theme: &ChromeTheme) -> gpui::Div {
 }
 
 impl RequestView {
+    /// The address's field, boxed. ⌘↩ in it is the view's — Send, Connect or
+    /// Invoke —, taken before the field takes it as Return.
+    fn url_box(&self, cx: &mut Context<Self>) -> gpui::Div {
+        boxed(&self.url, &self.theme).flex_1().min_w_0().capture_key_down(cx.listener(
+            |this, event: &gpui::KeyDownEvent, window, cx| {
+                let keys = &event.keystroke;
+                if keys.key == "enter" && keys.modifiers == gpui::Modifiers::secondary_key(cx) {
+                    cx.stop_propagation();
+                    this.send(window, cx);
+                }
+            },
+        ))
+    }
+
     /// Method, URL, the environment, and the text's switch.
     fn address_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
@@ -379,14 +393,14 @@ impl RequestView {
             .py(px(6.0))
             .when(self.is_grpc(), |it| {
                 it.child(self.grpc_label())
-                    .child(boxed(&self.url, &theme).flex_1().min_w_0())
+                    .child(self.url_box(cx))
                     .child(self.grpc_method_button(cx))
             })
             .when(self.kind == Kind::Request && !self.is_websocket() && !self.is_grpc(), |it| {
-                it.child(method_button).child(boxed(&self.url, &theme).flex_1().min_w_0())
+                it.child(method_button).child(self.url_box(cx))
             })
             .when(self.is_websocket(), |it| {
-                it.child(self.websocket_label()).child(boxed(&self.url, &theme).flex_1().min_w_0())
+                it.child(self.websocket_label()).child(self.url_box(cx))
             })
             .when(self.kind != Kind::Request, |it| {
                 it.child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(self.name()))
