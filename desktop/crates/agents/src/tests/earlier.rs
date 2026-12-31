@@ -187,6 +187,24 @@ fn one_is_read_back_at_the_right(cx: &mut TestAppContext) {
     assert_eq!(of(&stage), None);
 }
 
+/// In a window with no room for the panel, a terminal and a view, the panel stays beside the
+/// conversation it opened: its row says which one is read.
+#[gpui::test]
+fn the_panel_stays_beside_the_one_it_opened(cx: &mut TestAppContext) {
+    let mut stage = Stage::sessions(cx);
+    stage.cx.simulate_resize(size(px(900.), px(800.)));
+    stage.opens_sessions();
+    stage.cx.simulate_keystrokes("down space");
+    stage.waits_for("it is read", |it| {
+        it.transcript().read_with(&it.cx, |it, _| !it.turns.is_empty())
+    });
+    let shown = stage.update(|it, _, _| {
+        let id = |it: &Rc<dyn Panel>| it.about().id;
+        (it.shown_panel().map(id), it.shown_aside().map(id))
+    });
+    assert_eq!(shown, (Some(SESSIONS.id), Some(crate::transcript::SESSION.id)));
+}
+
 #[gpui::test]
 fn what_is_off_reads_nothing(cx: &mut TestAppContext) {
     let mut stage = Stage::sessions(cx);

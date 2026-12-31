@@ -683,6 +683,36 @@ fn the_sidebar_is_as_it_was_left(cx: &mut TestAppContext) {
     assert!(!kept.sidebar().is_open);
 }
 
+/// A pull request picked in Overgit comes in its pane, and Overgit stays beside it however
+/// narrow the window: its row says which one the pane shows.
+#[gpui::test]
+fn overgit_stays_beside_the_pull_request_it_opened(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let first = First::Terminal(Some(folder.path().to_owned()));
+    let window = cx.add_window(move |window, cx| workspace(&editing, first, window, cx));
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(800.0)));
+    window.update(&mut inside, |it, window, cx| it.show_panel(OVERGIT.id, window, cx)).unwrap();
+    inside.run_until_parked();
+    window
+        .update(&mut inside, |_, window, cx| {
+            let overgit = crate::pulls::overgit_of(cx.entity_id(), cx).unwrap();
+            overgit.open_pull(7, window, cx);
+        })
+        .unwrap();
+    inside.run_until_parked();
+    let shown = window
+        .read_with(&inside, |it, _| {
+            let id = |it: &Rc<dyn overterm_window::Panel>| it.about().id;
+            (it.shown_panel().map(id), it.shown_aside().map(id))
+        })
+        .unwrap();
+    assert_eq!(shown, (Some(OVERGIT.id), Some(overterm_pullrequests::PULL_REQUEST.id)));
+}
+
 /// Each terminal's programs carry a name that is its alone, and this run's.
 #[gpui::test]
 fn a_panes_programs_are_marked(cx: &mut TestAppContext) {

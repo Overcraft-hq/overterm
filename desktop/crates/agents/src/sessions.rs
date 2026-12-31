@@ -393,7 +393,8 @@ impl List {
         self.transcript.update(cx, |transcript, cx| transcript.open(it, place, cx));
         let workspace = self.workspace.clone();
         window.defer(cx, move |window, cx| {
-            let _ = workspace.update(cx, |it, cx| it.show_aside(SESSION.id, window, cx));
+            let _ = workspace
+                .update(cx, |it, cx| it.show_aside_from(SESSIONS.id, SESSION.id, window, cx));
         });
         cx.notify();
     }

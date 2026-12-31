@@ -345,7 +345,9 @@ impl Render for RootsPanel {
                 _ => format!("{applies} applies go on, or their ends aren’t seen yet"),
             };
             let show = push("Show", false, &theme).on_click(cx.listener(|this, _, window, cx| {
-                this.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
+                this.ask(window, cx, |it, window, cx| {
+                    it.show_aside_from(ROOTS.id, PLAN.id, window, cx)
+                });
             }));
             said("", &theme)
                 .flex()
