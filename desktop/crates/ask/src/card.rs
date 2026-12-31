@@ -63,6 +63,16 @@ fn color(it: u32) -> Hsla {
     rgb(it).into()
 }
 
+/// What became of a press on a button by its place (`Card::press_at`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pressed {
+    Taken,
+    /// It can't be pressed yet: the question hasn't all been seen.
+    NotYet,
+    /// There is no such button.
+    Missing,
+}
+
 /// What a button says, and what its press is.
 struct Way {
     says: SharedString,
@@ -140,11 +150,15 @@ impl Card {
 
     /// The button at `at`, in the order drawn (`answer-<at>`), pressed as a click on it:
     /// a scenario's in a real window, where nothing says where it is drawn. A yes still
-    /// only once all of the question was read. False when there is no such button.
-    pub fn press_at(&mut self, at: usize, cx: &mut Context<Self>) -> bool {
-        let Some(way) = self.ways(cx).into_iter().nth(at) else { return false };
+    /// only once all of the question was read: until it has been drawn, a press on it
+    /// is `Pressed::NotYet`, as a click would do nothing.
+    pub fn press_at(&mut self, at: usize, cx: &mut Context<Self>) -> Pressed {
+        let Some(way) = self.ways(cx).into_iter().nth(at) else { return Pressed::Missing };
+        if way.reply != Reply::No && !self.is_open(cx) {
+            return Pressed::NotYet;
+        }
         self.press(way.reply, cx);
-        true
+        Pressed::Taken
     }
 
     fn press(&mut self, reply: Reply, cx: &mut Context<Self>) {

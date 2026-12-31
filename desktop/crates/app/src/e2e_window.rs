@@ -26,6 +26,7 @@ use gpui::{
     Keystroke, PromptButton, PromptLevel, PromptResponse, Render, Window, WindowHandle, div,
     prelude::*,
 };
+use overterm_ask::Pressed;
 use overterm_e2e::{Drive, Given, Node, Scenario, View, areas, runner};
 use overterm_platform::Platform;
 use overterm_window::Workspace;
@@ -305,9 +306,21 @@ impl Drive for Real {
         if let Some(at) = id.strip_prefix("card.") {
             let at: usize = at.parse().map_err(|_| format!("nothing is {id}"))?;
             let front = self.front.ok_or("no window")?;
-            let done = self.ask(move |cx| press_card(front, at, cx));
+            // A card's yes takes a press only once it has been drawn whole, as a
+            // person's click would; the view has the card as soon as it is asked.
+            let deadline = Instant::now() + ANSWERS_WITHIN;
+            loop {
+                let pressed = self.ask(move |cx| press_card(front, at, cx)).and_then(|it| it);
+                match pressed {
+                    Ok(Pressed::NotYet) if Instant::now() < deadline => self.caught_up(),
+                    Ok(Pressed::NotYet) => return Err(format!("{id} never could be pressed")),
+                    Ok(Pressed::Missing) => return Err(format!("nothing is {id}")),
+                    Ok(Pressed::Taken) => break,
+                    Err(why) => return Err(why),
+                }
+            }
             self.caught_up();
-            return done.and_then(|it| it);
+            return Ok(());
         }
         let id = id.to_owned();
         let done = self.on_front(move |it, window, cx| it.press_node(&id, window, cx));
@@ -385,15 +398,12 @@ fn cards(window: WindowHandle<Workspace>, cx: &App) -> Vec<(String, Vec<String>)
 }
 
 /// The button at `at` of the question over a pane of the tab in front.
-fn press_card(window: WindowHandle<Workspace>, at: usize, cx: &mut App) -> Result<(), String> {
+fn press_card(window: WindowHandle<Workspace>, at: usize, cx: &mut App) -> Result<Pressed, String> {
     let agents = cx.try_global::<AgentsHere>().ok_or("no agents")?.0.clone();
     let panes = front_panes(window, cx);
     let asked = panes.into_iter().find(|it| agents.read(cx).asked_over(*it, cx).is_some());
     let card = asked.and_then(|pane| agents.read(cx).card_over(pane)).ok_or("nothing is asked")?;
-    match card.update(cx, |it, cx| it.press_at(at, cx)) {
-        true => Ok(()),
-        false => Err(format!("nothing is card.{at}")),
-    }
+    Ok(card.update(cx, |it, cx| it.press_at(at, cx)))
 }
 
 /// What the app asks as the system would, asked in the window: the last one
