@@ -371,7 +371,10 @@ fn agent_table(run: &mut Run<'_>) {
         .iter()
         .all(|it| view.find(&format!("settings.agentTable.{it}")).is_some()), || view.to_string());
     let claude = text(&view, "settings.agentTable.claude");
-    run.check("Claude Code's line is the one a start types, the arguments in it", typed && claude.starts_with("claude --model opus"), || {
+    // As this system's shell quotes them: PowerShell quotes every word.
+    let words: Vec<String> = claude.split(' ').map(|it| it.trim_matches('\'').to_owned()).collect();
+    let typed = typed && words.get(..3) == Some(&["claude".to_owned(), "--model".into(), "opus".into()][..]);
+    run.check("Claude Code's line is the one a start types, the arguments in it", typed, || {
         view.to_string()
     });
     let pi_tools = text(&view, "settings.agentTable.pi.Overterm's tools");

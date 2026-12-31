@@ -1018,7 +1018,9 @@ impl Agents {
                 started.variables.iter().map(|it| (it.0, it.1.as_str())).collect();
             let line = shell.line(&variables, started.program, &started.words).unwrap_or_default();
             // A pane's own variable, said as the pane's shell reads it.
-            let line = line.replace("'$OVERTERM_MCP_CONFIG'", "\"$OVERTERM_MCP_CONFIG\"");
+            let variable =
+                if is_windows { "$env:OVERTERM_MCP_CONFIG" } else { "\"$OVERTERM_MCP_CONFIG\"" };
+            let line = line.replace("'$OVERTERM_MCP_CONFIG'", variable);
             let (id, name) = (agent.command(), agent.name());
             rows.push(overterm_settings_page::AgentRow { id, name, line, facts: row.facts });
         }
