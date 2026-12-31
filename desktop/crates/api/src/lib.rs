@@ -33,6 +33,7 @@ mod agents;
 #[cfg(test)]
 mod answers;
 mod described;
+mod described_request;
 mod discovery;
 mod drafts;
 mod files;

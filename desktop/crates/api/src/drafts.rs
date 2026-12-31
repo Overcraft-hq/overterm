@@ -15,6 +15,47 @@ use overterm_platform::Folder;
 
 use crate::hub::Apis;
 
+/// What a new request is (Swift's `BruFile.RequestKind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Draft {
+    Http,
+    GraphQl,
+    Grpc,
+    WebSocket,
+}
+
+impl Draft {
+    pub const ALL: [Draft; 4] = [Draft::Http, Draft::GraphQl, Draft::Grpc, Draft::WebSocket];
+
+    /// Its name, and its line in the tree's menu.
+    pub fn name(self) -> &'static str {
+        match self {
+            Draft::Http => "New Request",
+            Draft::GraphQl => "New GraphQL Request",
+            Draft::Grpc => "New gRPC Request",
+            Draft::WebSocket => "New WebSocket Request",
+        }
+    }
+
+    /// Its address to start from, in a collection with a `baseUrl` or none.
+    pub fn url(self, personal: bool) -> &'static str {
+        match (self, personal) {
+            (Draft::Grpc | Draft::WebSocket, _) | (_, true) => "",
+            _ => "{{baseUrl}}/",
+        }
+    }
+
+    fn file(self, url: &str) -> BruFile {
+        let name = self.name();
+        match self {
+            Draft::Http => BruFile::new_request(name, "get", url, 1),
+            Draft::GraphQl => BruFile::new_graphql_request(name, url, 1),
+            Draft::Grpc => BruFile::new_grpc_request(name, url, 1),
+            Draft::WebSocket => BruFile::new_websocket_request(name, url, 1),
+        }
+    }
+}
+
 impl Apis {
     /// Where drafts are kept: Overterm's folder (an isolated run's own).
     pub fn drafts_folder(&self) -> PathBuf {
@@ -43,19 +84,13 @@ impl Apis {
         }
     }
 
-    /// A new request, unnamed and unsaved, ready to send; `graphql` a
-    /// GraphQL one. Its file.
-    pub fn new_draft(&mut self, folder: &Path, url: &str, graphql: bool) -> io::Result<PathBuf> {
+    /// A new request of that kind, unnamed and unsaved, ready to send. Its
+    /// file.
+    pub fn new_draft(&mut self, folder: &Path, url: &str, kind: Draft) -> io::Result<PathBuf> {
         let drafts = self.drafts_folder();
         std::fs::create_dir_all(&drafts)?;
-        let name = if graphql { "New GraphQL Request" } else { "New Request" };
-        let path = crate::files::unique(&drafts.join(format!("{name}.bru")), false);
-        let file = if graphql {
-            BruFile::new_graphql_request(name, url, 1)
-        } else {
-            BruFile::new_request(name, "get", url, 1)
-        };
-        std::fs::write(&path, file.text())?;
+        let path = crate::files::unique(&drafts.join(format!("{}.bru", kind.name())), false);
+        std::fs::write(&path, kind.file(url).text())?;
         self.drafts.insert(path.clone(), folder.to_owned());
         Ok(path)
     }

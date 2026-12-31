@@ -10,6 +10,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The API client's gRPC server: HTTP/2 without TLS (src/api/grpc.rs).
+bytes.workspace = true
+futures.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+# The API client's WebSocket server's handshake (src/api/websocket.rs).
+base64.workspace = true
+sha1.workspace = true
 # Its engine, started for an isolated run (src/docker).
 overterm-docker = { path = "../docker" }
 overterm-platform = { path = "../platform" }

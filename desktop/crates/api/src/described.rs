@@ -49,6 +49,17 @@ impl ApiPage {
             let words = crate::marks::chip_words(&self.hub, collection, cx);
             nodes.push(Node::new("button").id("api.environments").text(&words));
         }
+        for (at, request) in self.requests.iter().enumerate() {
+            let request = request.read(cx);
+            let mut node = Node::new("tab").id(&format!("api.open.{at}")).text(&request.name());
+            if self.request == Some(at) {
+                node = node.state("selected");
+            }
+            if request.is_unsaved(cx) {
+                node = node.state("unsaved");
+            }
+            nodes.push(node);
+        }
         let hub = self.hub.read(cx);
         let shown = self
             .request
@@ -85,6 +96,7 @@ impl ApiPage {
             if hub.is_sending(&request.path) {
                 nodes.push(Node::new("status").id("api.sending").text("Sending"));
             }
+            nodes.extend(request.nodes(cx));
         }
         if let Some(collection) = self.collection()
             && let Some(mock) = hub.mock(&collection.root)
@@ -395,6 +407,11 @@ impl ApiPage {
             return Some(Ok(()));
         }
         let shown = self.request.and_then(|at| self.requests.get(at)).cloned();
+        if let Some(request) = shown.clone().filter(|_| !self.shows_run && !self.shows_mcp)
+            && let Some(pressed) = request.update(cx, |it, cx| it.press_node(id, window, cx))
+        {
+            return Some(pressed);
+        }
         match id {
             "api.send" => {
                 let request = shown?;
@@ -427,6 +444,24 @@ impl ApiPage {
                 return Some(Ok(()));
             }
             _ => {}
+        }
+        if let Some(at) = id.strip_prefix("api.open.") {
+            let (at, close) = match at.strip_suffix(".close") {
+                Some(at) => (at, true),
+                None => (at, false),
+            };
+            let at: usize = at.parse().ok()?;
+            let path = self.requests.get(at)?.read(cx).path.clone();
+            if close {
+                // Closing may ask first, over the window busy with the press.
+                let page = cx.weak_entity();
+                window.defer(cx, move |window, cx| {
+                    let _ = page.update(cx, |it, cx| it.close_request(at, window, cx));
+                });
+            } else {
+                self.open(&path, window, cx);
+            }
+            return Some(Ok(()));
         }
         if let Some(name) = id.strip_prefix("api.environment.") {
             let collection = self.collection()?;

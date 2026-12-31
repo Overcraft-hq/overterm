@@ -5953,8 +5953,17 @@ dependencies = [
 name = "overterm-fakes"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "overterm-docker",
  "overterm-platform",
+ "sha1",
+ "tokio",
 ]
 
 [[package]]

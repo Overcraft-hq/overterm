@@ -112,7 +112,7 @@ impl RequestView {
         self.edit(|file| form::set_text(file, form::MESSAGE, &pretty), window, cx);
     }
 
-    fn message_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+    pub(crate) fn message_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
         let shown = form::message_at(&self.file);
         let items = self
             .file

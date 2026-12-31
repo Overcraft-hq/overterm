@@ -4303,6 +4303,16 @@ open.
   session — read once, again on Refresh, a failure tried again —, shown as GraphQL's own
   language writes types (`graphql::text`, pure, the schema's own `__` types left out). Its
   query goes as GraphQL's JSON (the core's plan).
+- **A new request** (a tree line's menu: New Request, New GraphQL Request, New gRPC Request,
+  New WebSocket Request; `drafts::Draft`) opens at once as a draft in Overterm's folder, Bruno's
+  file of its kind, and lands in its folder named when it is saved. In the address, Return is
+  Swift's: an HTTP request sent, a WebSocket connected, a gRPC server's methods read again;
+  ⌘↩ is the view's anywhere in it (Send, Connect or the message shown, Invoke or Cancel), taken
+  before the field takes it as Return (`view::url_box`).
+- **As a scenario reads it** (`described`, `described_request`): the tree's lines, the requests
+  open (`api.open.<n>`, `.close`), the one shown — its kind, address and tabs, what is
+  undefined, a WebSocket's state and transcript (`api.ws.*`), a gRPC call's status and replies
+  or its stream (`api.grpc.*`), a GraphQL schema, the response's text — never a secret.
 - **An environment** (a collection's Open Environment “…”) opens as its table: the Vars tab
   over `vars`, each row with Secret, which moves the value to the platform's secret store
   (under Swift's names), the name into `vars:secret` and out of `vars` — the file never holds
