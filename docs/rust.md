@@ -2688,7 +2688,8 @@ Nothing in `overterm-window` changes for it. Besides that there are:
   where it is. The view's key brings the keyboard too, and closes the view when
   it has that already.
 - `Workspace::show_aside_from`: a view the sidebar's panel opened for one of its
-  rows (the rail's Docker panel's container in its slot): the panel stays beside
+  rows (the rail's Docker panel's container in its slot, Terraform's plans, a
+  Sessions row's conversation, Overgit's pull request in its pane): the panel stays beside
   it, since its row says what the view shows.
 - `Workspace::close_aside`: for the view's own ×.
 

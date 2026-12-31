@@ -87,7 +87,14 @@ impl PullRequests {
     /// Shows a pull request of the checkout's repository by its number, and brings the pane.
     pub fn show(&self, number: i64, window: &mut Window, cx: &mut App) {
         self.0.update(cx, |it, cx| it.pick(number, None, cx));
-        self.bring(window, cx);
+        self.bring(None, window, cx);
+    }
+
+    /// As [`show`](Self::show), for a row of the sidebar's panel `from`: that panel stays
+    /// beside the pane, since its row says which pull request it shows.
+    pub fn show_from(&self, from: &'static str, number: i64, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.pick(number, None, cx));
+        self.bring(Some(from), window, cx);
     }
 
     /// A pull request of `checkout`'s repository with these failed checks' logs open, and
@@ -107,7 +114,7 @@ impl PullRequests {
                 it.open_log(check, cx);
             }
         });
-        self.bring(window, cx);
+        self.bring(None, window, cx);
     }
 
     /// The one that the pane shows: its checkout and its number, where it is one of the
@@ -121,10 +128,13 @@ impl PullRequests {
         self.0.update(cx, |it, cx| it.refresh(cx));
     }
 
-    fn bring(&self, window: &mut Window, cx: &mut App) {
+    fn bring(&self, from: Option<&'static str>, window: &mut Window, cx: &mut App) {
         let workspace = self.0.read(cx).workspace.clone();
         window.defer(cx, move |window, cx| {
-            let _ = workspace.update(cx, |it, cx| it.show_aside(PULL_REQUEST.id, window, cx));
+            let _ = workspace.update(cx, |it, cx| match from {
+                Some(from) => it.show_aside_from(from, PULL_REQUEST.id, window, cx),
+                None => it.show_aside(PULL_REQUEST.id, window, cx),
+            });
         });
     }
 }
@@ -188,7 +198,7 @@ impl Panel for PullRequests {
     fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
         if command == INBOX {
             self.0.update(cx, |it, cx| it.set_mode(Mode::Inbox, cx));
-            self.bring(window, cx);
+            self.bring(None, window, cx);
         }
     }
 }

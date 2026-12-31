@@ -5,7 +5,8 @@ use overterm_layout::Opening;
 use overterm_terraform::marked::{Badge, Marked};
 
 use super::support::{Desk, Stage, production, stage};
-use crate::panel::{Fold, Seen};
+use crate::panel::{Fold, ROOTS, Seen};
+use crate::plan::PLAN;
 
 fn paths(stage: &mut Stage) -> Vec<String> {
     stage.roots(|it, _| match &it.seen {
@@ -180,4 +181,22 @@ fn off_is_off(cx: &mut TestAppContext) {
     stage.roots(|it, cx| it.read(cx));
     assert_eq!(stage.roots(|it, _| it.reads), before);
     assert!(!stage.is_drawn("card"));
+}
+
+/// In a window with no room for the panel, a terminal and a view, the plans it opens leave the
+/// panel beside them: its card says which root they are of.
+#[gpui::test]
+fn the_panel_stays_beside_the_plans_it_opened(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, Desk::new(), Some(Marked::default()));
+    stage.cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(800.0)));
+    stage.cx.run_until_parked();
+    let (roots, window) = (stage.roots.clone(), stage.window.clone());
+    stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.show_plans(w, cx)));
+    stage.cx.run_until_parked();
+    let shown = stage.cx.update(|_, cx| {
+        let it = window.read(cx);
+        let id = |it: &std::rc::Rc<dyn overterm_window::Panel>| it.about().id;
+        (it.shown_panel().map(id), it.shown_aside().map(id))
+    });
+    assert_eq!(shown, (Some(ROOTS.id), Some(PLAN.id)));
 }

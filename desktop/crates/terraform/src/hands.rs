@@ -66,7 +66,7 @@ impl RootsPanel {
     }
 
     pub fn show_plans(&self, window: &Window, cx: &mut Context<Self>) {
-        self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
+        self.ask(window, cx, |it, window, cx| it.show_aside_from(ROOTS.id, PLAN.id, window, cx));
     }
 
     /// Once it is known that Overterm can.

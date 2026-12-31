@@ -29,11 +29,15 @@ mod view;
 
 use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, SharedString, Window};
 use overterm_files::Files;
+use overterm_git::conflict::{MergeConflict, Side as ConflictSide};
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 use overterm_window::{About, ChromeTheme, Front, Icon, Node, Panel, Stands, Workspace};
 
 pub use card::{Action, Card, Hunk, Picks, Side};
+
+/// So many of the list's files are described, at most.
+const FILES_DESCRIBED: usize = 500;
 pub use read::{Failure, Read, Reader};
 pub use scope::{Badge, Comparison, Scope};
 
@@ -106,29 +110,90 @@ impl Panel for Changes {
         self.0.read(cx).badge.and_then(Badge::words).map(Into::into)
     }
 
-    /// The conflicts of an operation that stopped, a row a file still in conflict with its
-    /// Open: `changes.conflicts`, `changes.conflict.<path>`, `….open`.
+    /// The conflicts of an operation that stopped: `changes.conflicts` says the operation and
+    /// how many are resolved, with its `.ask`, `.abort` and `.continue` (disabled while any is
+    /// left); a row a file still in conflict, `changes.conflict.<path>`, with its `.detail` and
+    /// its `.ours`, `.theirs`, `.resolved` and `.open`; a row each resolved one,
+    /// `changes.resolved.<path>`. And every file the list has, `changes.file.<path>`, its kind
+    /// its state: what is in conflict is there once.
     fn nodes(&self, cx: &App) -> Vec<Node> {
         let pane = self.0.read(cx);
         if pane.shown_scope() != Scope::Uncommitted {
             return Vec::new();
         }
-        let progress = pane.read.as_ref().and_then(|it| it.as_ref().ok()?.conflicts.as_ref());
-        let Some(progress) = progress else { return Vec::new() };
-        let mut node = Node::new("group").id("changes.conflicts").text(&progress.counter());
+        let Some(Ok(read)) = pane.read.as_ref() else { return Vec::new() };
+        let kind = |it: &overterm_git::status::ChangedFile| format!("{:?}", it.kind).to_lowercase();
+        let mut files = Node::new("list").id("changes.files");
+        for file in read.files.iter().take(FILES_DESCRIBED) {
+            let row = Node::new("row").id(&format!("changes.file.{}", file.path));
+            files = files.child(row.text(&file.path).state(&kind(file)));
+        }
+        let Some(progress) = read.conflicts.as_ref() else { return vec![files] };
+        let words = match progress.operation {
+            Some(it) => format!("{} · {}", it.title(), progress.counter()),
+            None => format!("Conflicts · {}", progress.counter()),
+        };
+        let mut node = Node::new("group").id("changes.conflicts").text(&words);
+        let button = |id: &str, words: &str| Node::new("button").id(id).text(words);
+        if !progress.unresolved.is_empty() {
+            node = node.child(button("changes.conflicts.ask", "Ask an Agent"));
+        }
+        if progress.operation.is_some() {
+            let mut go_on = button("changes.conflicts.continue", "Continue");
+            if !progress.unresolved.is_empty() {
+                go_on = go_on.state("disabled");
+            }
+            node = node.child(button("changes.conflicts.abort", "Abort")).child(go_on);
+        }
+        let operation = progress.operation.unwrap_or(overterm_git::state::InProgress::Merge);
+        let titles = operation.side_titles(read.branch.as_deref());
         for file in &progress.unresolved {
             let id = format!("changes.conflict.{}", file.path);
-            let open = Node::new("button").id(&format!("{id}.open")).text("Open");
-            node = node.child(Node::new("row").id(&id).text(&file.path).child(open));
+            let conflict = MergeConflict::of(file);
+            let take =
+                |side| MergeConflict::take_title(side, conflict.as_ref(), (&titles.0, &titles.1));
+            let detail = Node::new("said").id(&format!("{id}.detail")).text(&progress.detail(file));
+            let row = Node::new("row").id(&id).text(&file.path).child(detail);
+            node = node.child(
+                row.child(button(&format!("{id}.ours"), &take(ConflictSide::Ours)))
+                    .child(button(&format!("{id}.theirs"), &take(ConflictSide::Theirs)))
+                    .child(button(&format!("{id}.resolved"), "Resolved"))
+                    .child(button(&format!("{id}.open"), "Open")),
+            );
         }
-        vec![node]
+        for path in progress.resolved() {
+            node = node.child(Node::new("row").id(&format!("changes.resolved.{path}")).text(&path));
+        }
+        vec![node, files]
     }
 
     fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
-        let path = id.strip_prefix("changes.conflict.")?.strip_suffix(".open")?.to_owned();
         let pane = self.0.clone();
-        window
-            .defer(cx, move |window, cx| pane.update(cx, |it, cx| it.open_file(&path, window, cx)));
+        let verb = id.strip_prefix("changes.conflicts.");
+        if let Some(verb) = verb.filter(|it| ["ask", "abort", "continue"].contains(it)) {
+            let verb = verb.to_owned();
+            window.defer(cx, move |window, cx| {
+                pane.update(cx, |it, cx| match verb.as_str() {
+                    "ask" => it.ask_agent_about_conflicts(window, cx),
+                    "abort" => it.abort_operation(window, cx),
+                    _ => it.continue_operation(cx),
+                });
+            });
+            return Some(Ok(()));
+        }
+        let (path, verb) = id.strip_prefix("changes.conflict.")?.rsplit_once('.')?;
+        if !["ours", "theirs", "resolved", "open"].contains(&verb) {
+            return None;
+        }
+        let (path, verb) = (path.to_owned(), verb.to_owned());
+        window.defer(cx, move |window, cx| {
+            pane.update(cx, |it, cx| match verb.as_str() {
+                "ours" => it.take_side(&path, ConflictSide::Ours, window, cx),
+                "theirs" => it.take_side(&path, ConflictSide::Theirs, window, cx),
+                "resolved" => it.mark_resolved(&path, window, cx),
+                _ => it.open_file(&path, window, cx),
+            });
+        });
         Some(Ok(()))
     }
 }

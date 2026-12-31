@@ -135,6 +135,11 @@ impl Overgit {
     ) {
         self.0.update(cx, |it, _| it.set_opens_pull(Rc::new(opens)));
     }
+
+    /// One of the repository's pull requests in its pane, as a press on its row.
+    pub fn open_pull(&self, number: i64, window: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.open_pull(number, window, cx));
+    }
 }
 
 impl Panel for Overgit {

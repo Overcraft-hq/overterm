@@ -469,7 +469,7 @@ impl RootsPanel {
         let patience = Patience::Short;
         let want = Want { overview: overview.clone(), path, scope, files, patience, review: None };
         self.plans.update(cx, |it, cx| it.start(want, false, window, cx));
-        self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
+        self.ask(window, cx, |it, window, cx| it.show_aside_from(ROOTS.id, PLAN.id, window, cx));
     }
 
     /// Runs that in the root that is open, and shows it where its plans are.
@@ -486,7 +486,7 @@ impl RootsPanel {
             job,
         };
         self.plans.update(cx, |it, cx| it.run(wanted, None, window, cx));
-        self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
+        self.ask(window, cx, |it, window, cx| it.show_aside_from(ROOTS.id, PLAN.id, window, cx));
     }
 
     /// What it is called in a terminal.

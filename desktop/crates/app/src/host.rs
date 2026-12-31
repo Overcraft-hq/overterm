@@ -372,7 +372,10 @@ impl Host for Editing {
         let overgit = Overgit::new(&self.launch.platform, &self.launch.processes, window, cx)
             .with_lists(crate::pulls::lists(), cx);
         let pulls = pull_requests.clone();
-        overgit.on_pull_request(move |number, window, cx| pulls.show(number, window, cx), cx);
+        overgit.on_pull_request(
+            move |number, window, cx| pulls.show_from(OVERGIT.id, number, window, cx),
+            cx,
+        );
         crate::pulls::keep(cx.entity_id(), overgit.clone(), pull_requests.clone(), cx);
         let reviews = review.clone();
         overgit.on_review(

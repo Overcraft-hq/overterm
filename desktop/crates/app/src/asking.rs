@@ -13,7 +13,7 @@ use overterm_layout::PaneId;
 use overterm_platform::{Folder, checkout_of};
 use overterm_settings::value::Value;
 use overterm_terminal::TerminalPane;
-use overterm_window::{Answered, Corner, Question, Workspace};
+use overterm_window::{Answered, Corner, Node, Question, Workspace};
 
 use crate::editing::Editing;
 use crate::tasks;
@@ -121,7 +121,15 @@ fn open(
     // It ends with the sheet.
     hears.detach();
     let first = gpui::Focusable::focus_handle(sheet.read(cx), cx);
+    let read = sheet.downgrade();
     workspace.show_sheet(sheet, first, window, cx);
+    // What is sent, as it is now: `ask.prompt`.
+    workspace.describe_sheet(move |cx| {
+        let Some(prompt) = read.upgrade().map(|it| it.read(cx).prompt(cx)) else {
+            return Vec::new();
+        };
+        vec![Node::new("said").id("ask.prompt").text(&prompt.text)]
+    });
 }
 
 /// Those that can be started, the one of New Task first; Claude Code where that is only a

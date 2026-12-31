@@ -38,6 +38,12 @@ pub fn keep(workspace: EntityId, overgit: Overgit, pulls: PullRequests, cx: &mut
     kept.0.insert(workspace, (overgit, pulls));
 }
 
+/// A window's Overgit, by its workspace.
+#[cfg(test)]
+pub fn overgit_of(workspace: EntityId, cx: &App) -> Option<Overgit> {
+    Some(cx.try_global::<Mending>()?.0.get(&workspace)?.0.clone())
+}
+
 /// The window `tab` is in, and its Overgit and pane.
 fn of_tab(tab: TabId, cx: &App) -> Option<(WindowHandle<Workspace>, Overgit, PullRequests)> {
     let kept = cx.try_global::<Mending>()?;
