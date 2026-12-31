@@ -109,6 +109,8 @@ pub struct RequestView {
     pub said: Option<String>,
     /// The Schema tab's text, read only.
     pub schema: Option<Entity<EditorPane>>,
+    /// The latest response's body as a picture, where it is an image.
+    pub picture: Option<std::sync::Arc<gpui::Image>>,
     _parts: Vec<Subscription>,
     _hears: Vec<Subscription>,
 }
@@ -173,6 +175,7 @@ impl RequestView {
             undefined: Vec::new(),
             said: None,
             schema: None,
+            picture: None,
             _parts: Vec::new(),
             _hears,
         }

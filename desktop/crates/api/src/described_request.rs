@@ -7,6 +7,8 @@
 use gpui::{Context, Focusable as _, Window};
 use overterm_e2e::Node;
 
+use overterm_api::response::BodyKind;
+
 use crate::form::{Kind, Tab};
 use crate::request::{RequestView, Shown};
 use crate::socket::{Entry, Kind as Line};
@@ -65,10 +67,32 @@ impl RequestView {
             nodes
                 .push(Node::new("text").id("api.schema").text(&schema.read(cx).text().to_string()));
         }
-        if let Some(response) = &self.response {
-            nodes.push(
-                Node::new("text").id("api.response").text(&response.read(cx).text().to_string()),
-            );
+        let kind = self.body_kind(cx);
+        if let Some(kind) = kind {
+            let words = match kind {
+                BodyKind::Text => "text",
+                BodyKind::Image => "image",
+                BodyKind::Pdf => "pdf",
+                BodyKind::Binary => "binary",
+            };
+            nodes.push(Node::new("said").id("api.response.kind").text(words));
+            if let Some(name) = self.body_file_name(cx) {
+                nodes.push(Node::new("said").id("api.response.name").text(&name));
+            }
+        }
+        match (kind, self.latest_response(cx), &self.response) {
+            (Some(BodyKind::Image | BodyKind::Pdf | BodyKind::Binary), Some(response), _) => {
+                let words = crate::response::body_words(response);
+                nodes.push(Node::new("said").id("api.response.said").text(&words));
+                if self.picture.is_some() {
+                    nodes.push(Node::new("picture").id("api.response.picture"));
+                }
+            }
+            (_, _, Some(editor)) => {
+                let text = editor.read(cx).text().to_string();
+                nodes.push(Node::new("text").id("api.response").text(&text));
+            }
+            _ => {}
         }
         nodes
     }
@@ -244,6 +268,14 @@ impl RequestView {
                 window.focus(&handle, cx);
             }
             "api.source" => self.toggle_source(window, cx),
+            "api.response.open" => {
+                // It opens a tab, in the window busy with the press now.
+                let view = cx.weak_entity();
+                window.defer(cx, move |window, cx| {
+                    let _ = view.update(cx, |it, cx| it.open_body(window, cx));
+                });
+            }
+            "api.response.save" => self.save_body(cx),
             "api.request.environment" => {
                 let entries = self.environment_entries(cx);
                 self.open_menu_here(entries, window, cx);

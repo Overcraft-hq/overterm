@@ -7,10 +7,15 @@ use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, FontWeight, Window, div, prelude::*, px,
 };
 use overterm_api::example::Example;
-use overterm_api::response::{StreamEvent, format, format_duration, format_size, status_text};
+use overterm_api::response::{
+    BodyKind, StreamEvent, body_kind, format, format_duration, format_size, media_type,
+    status_text, suggested_file_name,
+};
 use overterm_api_script::history::{self, Entry as Sent};
 use overterm_editor::{EditorPane, Look, Options};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, push, status};
+
+use overterm_api_script::ScriptResponse;
 
 use crate::hub::Ask;
 use crate::request::RequestView;
@@ -52,6 +57,71 @@ pub enum Showing {
 /// A response's time, as a menu says it: the computer's own clock.
 pub fn time(at: jiff::Timestamp) -> String {
     at.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M:%S").to_string()
+}
+
+/// The response's `Content-Type`, its media type alone.
+fn media_of(response: &ScriptResponse) -> String {
+    let found = response.headers.iter().find(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+    found.map(|(_, value)| media_type(value)).unwrap_or_default()
+}
+
+fn kind_of(response: &ScriptResponse) -> BodyKind {
+    body_kind(&media_of(response), &response.body)
+}
+
+fn file_name(response: &ScriptResponse) -> String {
+    let disposition = response
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-disposition"))
+        .map(|(_, value)| value.as_str());
+    suggested_file_name(disposition, response.url.as_deref(), &media_of(response), &response.body)
+}
+
+/// A body that isn't text, said in words: what it is, and its size.
+pub fn body_words(response: &ScriptResponse) -> String {
+    let size = format_size(response.body.len());
+    let media = media_of(response);
+    let kind = if media.is_empty() { "of no type".to_owned() } else { media };
+    match kind_of(response) {
+        BodyKind::Image => format!("An image, {kind}, {size}"),
+        BodyKind::Pdf => format!("A PDF, {size}"),
+        _ => format!("Binary, {size}, {kind}: not shown as text"),
+    }
+}
+
+/// The picture's format, by its type, else its first bytes.
+fn picture_format(response: &ScriptResponse) -> Option<gpui::ImageFormat> {
+    use gpui::ImageFormat;
+    let body = &response.body;
+    let by_type = match media_of(response).as_str() {
+        "image/png" => Some(ImageFormat::Png),
+        "image/jpeg" | "image/jpg" => Some(ImageFormat::Jpeg),
+        "image/gif" => Some(ImageFormat::Gif),
+        "image/webp" => Some(ImageFormat::Webp),
+        "image/bmp" => Some(ImageFormat::Bmp),
+        "image/tiff" => Some(ImageFormat::Tiff),
+        _ => None,
+    };
+    by_type.or_else(|| {
+        if body.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+            Some(ImageFormat::Png)
+        } else if body.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            Some(ImageFormat::Jpeg)
+        } else if body.starts_with(b"GIF8") {
+            Some(ImageFormat::Gif)
+        } else if body.starts_with(b"BM") {
+            Some(ImageFormat::Bmp)
+        } else if body.starts_with(b"RIFF") {
+            Some(ImageFormat::Webp)
+        } else if body.starts_with(&[0x49, 0x49, 0x2A, 0x00])
+            || body.starts_with(&[0x4D, 0x4D, 0x00, 0x2A])
+        {
+            Some(ImageFormat::Tiff)
+        } else {
+            None
+        }
+    })
 }
 
 impl RequestView {
@@ -271,6 +341,9 @@ impl RequestView {
             Showing::Latest => {
                 let result = hub.results.get(&self.path)?;
                 match &result.response {
+                    Some(response) if kind_of(response) != BodyKind::Text => {
+                        Some((body_words(response), None))
+                    }
                     Some(response) => {
                         let (shown, _, is_json) = format(&response.body);
                         Some((shown, is_json.then_some("json")))
@@ -347,10 +420,84 @@ impl RequestView {
         }
     }
 
+    /// The latest response, while it is the one shown.
+    pub fn latest_response<'a>(&self, cx: &'a gpui::App) -> Option<&'a ScriptResponse> {
+        let hub = self.hub.read(cx);
+        let result = hub.results.get(&self.path).filter(|_| self.showing == Showing::Latest)?;
+        result.response.as_ref()
+    }
+
+    /// What the latest response's body is to the pane.
+    pub fn body_kind(&self, cx: &gpui::App) -> Option<BodyKind> {
+        self.latest_response(cx).map(kind_of)
+    }
+
+    /// The name Save Body As… offers.
+    pub fn body_file_name(&self, cx: &gpui::App) -> Option<String> {
+        self.latest_response(cx).map(file_name)
+    }
+
+    /// Save Body As…'s file: the bytes as they came, never the text shown.
+    pub fn save_body_to(&self, target: &std::path::Path, cx: &gpui::App) -> std::io::Result<()> {
+        let response = self
+            .latest_response(cx)
+            .ok_or_else(|| std::io::Error::other("There is no response to save."))?;
+        let body = response.body.clone();
+        std::fs::write(target, body)
+    }
+
+    /// Save Body As…: where, asked, then written.
+    pub fn save_body(&mut self, cx: &mut Context<Self>) {
+        let Some(name) = self.body_file_name(cx) else { return };
+        let downloads =
+            self.hub.read(cx).platform.folders().path(overterm_platform::Folder::Downloads);
+        let asked = cx.prompt_for_new_path(downloads, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(target))) = asked.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                this.said = match this.save_body_to(&target, cx) {
+                    Ok(()) => Some(format!("Saved the body to {}.", target.display())),
+                    Err(why) => Some(format!("The body couldn't be saved: {why}")),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// A PDF body opened in a tab of its own, where the app's preview lays it
+    /// out: written into Overterm's folder first, under the name it would be
+    /// saved as.
+    pub fn open_body(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(response) = self.latest_response(cx).cloned() else { return };
+        let folder = self
+            .hub
+            .read(cx)
+            .platform
+            .folders()
+            .path(overterm_platform::Folder::Support)
+            .join("api-responses");
+        let target = crate::files::unique(&folder.join(file_name(&response)), false);
+        let written =
+            std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&target, &response.body));
+        if let Err(why) = written {
+            self.said = Some(format!("The body couldn't be opened: {why}"));
+            return cx.notify();
+        }
+        let _ = self.window.update(cx, |it, cx| {
+            it.open_file(&target, window, cx);
+        });
+    }
+
     /// The response's editor, made or given its text again.
     pub(crate) fn show_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.undefined = self.undefined_now(cx);
         self.show_schema(window, cx);
+        self.picture =
+            self.latest_response(cx).filter(|it| kind_of(it) == BodyKind::Image).and_then(|it| {
+                let format = picture_format(it)?;
+                Some(std::sync::Arc::new(gpui::Image::from_bytes(format, it.body.clone())))
+            });
         let Some((text, language)) = self.response_text(cx) else {
             self.response = None;
             return cx.notify();
@@ -555,6 +702,12 @@ impl RequestView {
                 .h(px(20.0))
                 .on_click(cx.listener(|this, _, window, cx| this.save_example(window, cx)))
         });
+        let save_body = self.latest_response(cx).filter(|it| !it.body.is_empty()).map(|_| {
+            push("Save Body As…", false, &theme)
+                .debug_selector(|| "save body".into())
+                .h(px(20.0))
+                .on_click(cx.listener(|this, _, _, cx| this.save_body(cx)))
+        });
         let compare = (count > 1).then(|| {
             push("Compare", false, &theme).debug_selector(|| "compare".into()).h(px(20.0)).on_click(
                 cx.listener(|this, event: &ClickEvent, window, cx| {
@@ -586,6 +739,7 @@ impl RequestView {
                     .children(tabs)
                     .child(div().flex_1())
                     .children(showing.map(|it| div().text_color(theme.text3).child(it)))
+                    .children(save_body)
                     .children(save)
                     .children(history)
                     .children(compare),
@@ -698,6 +852,55 @@ impl RequestView {
             .into_any_element()
     }
 
+    /// The body by what it is: text in the editor, an image as one, a PDF a
+    /// press from a tab of its own, bytes of no kind said with their size —
+    /// never decoded as text.
+    fn body_view(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = self.theme;
+        let kind = self.body_kind(cx).unwrap_or(BodyKind::Text);
+        let words = || self.latest_response(cx).map(body_words).unwrap_or_default();
+        match kind {
+            BodyKind::Text => match &self.response {
+                Some(editor) => div().size_full().child(editor.clone()).into_any_element(),
+                None => div().into_any_element(),
+            },
+            BodyKind::Image => match &self.picture {
+                Some(picture) => div()
+                    .size_full()
+                    .p(px(10.0))
+                    .debug_selector(|| "response picture".into())
+                    .child(
+                        gpui::img(picture.clone()).size_full().object_fit(gpui::ObjectFit::Contain),
+                    )
+                    .into_any_element(),
+                None => div().p(px(10.0)).text_color(theme.text3).child(words()).into_any_element(),
+            },
+            BodyKind::Pdf => div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .p(px(10.0))
+                .child(div().text_color(theme.text2).child(words()))
+                .child(
+                    div().flex().child(
+                        push("Open in a Tab", false, &theme)
+                            .debug_selector(|| "open body".into())
+                            .h(px(22.0))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.open_body(window, cx)),
+                            ),
+                    ),
+                )
+                .into_any_element(),
+            BodyKind::Binary => div()
+                .p(px(10.0))
+                .debug_selector(|| "binary body".into())
+                .text_color(theme.text2)
+                .child(words())
+                .into_any_element(),
+        }
+    }
+
     /// The response half, where there is anything to show.
     pub(crate) fn response_half(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = self.theme;
@@ -716,10 +919,7 @@ impl RequestView {
                 self.events_list(&events, &theme)
             }
             (None, tab) => match tab {
-                ResponseTab::Body => match &self.response {
-                    Some(editor) => div().size_full().child(editor.clone()).into_any_element(),
-                    None => div().into_any_element(),
-                },
+                ResponseTab::Body => self.body_view(cx),
                 ResponseTab::Headers => self.headers_list(&theme, cx),
                 ResponseTab::Tests => self.tests_list(&theme, cx),
                 ResponseTab::Events => {
