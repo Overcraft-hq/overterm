@@ -119,16 +119,18 @@ fn steps(run: &mut Run<'_>) {
     let opened = open(run, "say", "Say");
     let view = run.view();
     run.check("the gRPC request opens", opened, || view.to_string());
-    // The menu says "Reading the methods…" while they are read: opened
-    // again, it lists them.
+    // Asked while they are read, the menu opens once they are.
+    let _ = run.drive().press("api.grpc.method");
     let listed = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
-        let _ = drive.key("escape");
-        let _ = drive.press("api.grpc.method");
-        drive.settle(Duration::from_millis(200));
         let view = drive.view();
-        ["Say  ·  unary", "Many  ·  server-streaming", "Upload  ·  client-streaming", "Chat  ·  bidi-streaming"]
-            .iter()
-            .all(|it| view.find(&format!("menu.test.Echoer/{it}")).is_some())
+        [
+            "Say  ·  unary",
+            "Many  ·  server-streaming",
+            "Upload  ·  client-streaming",
+            "Chat  ·  bidi-streaming",
+        ]
+        .iter()
+        .all(|it| view.find(&format!("menu.test.Echoer/{it}")).is_some())
     });
     let view = run.view();
     run.check("its methods are read by the server's reflection", listed, || view.to_string());

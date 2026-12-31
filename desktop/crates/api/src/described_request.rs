@@ -318,9 +318,7 @@ impl RequestView {
                 self.open_menu_here(entries, window, cx);
             }
             "api.grpc.method" if self.is_grpc() => {
-                self.read_grpc_schema(false, cx);
-                let entries = self.grpc_method_entries(cx);
-                self.open_menu_here(entries, window, cx);
+                self.ask_methods(gpui::Point::default(), window, cx);
             }
             "api.grpc.finish" => {
                 let path = self.path.clone();
