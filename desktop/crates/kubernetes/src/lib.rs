@@ -70,7 +70,7 @@ pub use panel::{
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use setting::{Becomes, Writes};
 pub use tasks::TaskContexts;
-pub use terminal::Lost;
+pub use terminal::{Lost, pin_to};
 pub use watches::ask_why;
 
 #[cfg(test)]
