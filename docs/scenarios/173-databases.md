@@ -149,7 +149,7 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `storageScenario` (E2ERunner+Storage) | 2 | unit | a CSV previewed as rows, a log as text: `overterm-database tests/file_preview_answers.rs::previews` (checks 11, 12) |
-| `storageScenario` (E2ERunner+Storage) | 14 | kept | `databases::storage`: an S3 connection — New Bucket, uploads by drop with progress, downloads and Cancel, Copy… and Move…, a file in the right pane, New Folder, a folder's delete, a read-only connection uploading nothing |
+| `storageScenario` (E2ERunner+Storage) | 14 | kept | `databases::storage` asks its first, against `overterm-fakes`' S3: an S3 connection opens, its buckets listed, a bucket's folders and files, a folder's own files, a JSON file and a log previewed, its secret key never shown; the rest to come — New Bucket, uploads by drop with progress, downloads and Cancel, Copy… and Move…, a file in the right pane, New Folder, a folder's delete, a read-only connection uploading nothing |
 
 <details><summary>The checks</summary>
 
@@ -162,7 +162,7 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `redisScenario` (E2ERunner+Redis) | 4 | unit | a hash and a string read: `overterm-database-redis tests/server.rs::a_keys_value_whatever_its_type`; a key completed: `overterm-database tests/completion_answers.rs::redis_completion`; the password not in connections.json: `overterm-database tests/connection_answers.rs::no_secret_is_ever_in_the_file` (checks 6, 8, 15, 19) |
-| `redisScenario` (E2ERunner+Redis) | 15 | kept | `databases::redis`: saved and opened with its password, keys scanned into folders, a key in the right pane edited and made, the console (no semicolon, ⌘↩), the server's page, Pub/Sub |
+| `redisScenario` (E2ERunner+Redis) | 15 | kept | `databases::redis` asks its first, against `overterm-fakes`' Redis: saved and opened with its password, the console running a command, db0's keys scanned with their types, a key read as a hash, the password neither in connections.json nor on the page; the rest to come — keys scanned into folders, a key in the right pane edited and made, the console (no semicolon, ⌘↩), the server's page, Pub/Sub |
 
 <details><summary>The checks</summary>
 
@@ -175,7 +175,7 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `observabilityScenario` (E2ERunner+Observability) | 4 | unit | a PromQL graph's series: `overterm-database-http tests/observability.rs::prometheus_graphs_a_window_and_falls_back_to_an_instant`; LogQL's lines newest first: `overterm-database-http tests/observability.rs::loki_reads_lines_backward_and_basic_auth_with_a_user`; a trace's spans and a TraceQL search: `overterm-database-http tests/observability.rs::tempo_searches_and_reads_a_trace_through_v1_where_v2_is_missing` (checks 7, 13, 17, 18) |
-| `observabilityScenario` (E2ERunner+Observability) | 17 | kept | `databases::observability`: the fake servers, each kind connected, metrics and label values in the panel, the consoles, the tab's name, a dragged Custom window, Live, a log line's trace opening Tempo, completion, saved queries |
+| `observabilityScenario` (E2ERunner+Observability) | 17 | kept | `databases::observability` asks its first, against `overterm-fakes`' Prometheus, Loki and Tempo: each kind connected and its console opened, a PromQL query graphed, LogQL's lines newest first, a trace's spans by its id; the rest to come — the fake servers, each kind connected, metrics and label values in the panel, the consoles, the tab's name, a dragged Custom window, Live, a log line's trace opening Tempo, completion, saved queries |
 
 <details><summary>The checks</summary>
 
