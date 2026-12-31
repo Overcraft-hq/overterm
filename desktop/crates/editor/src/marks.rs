@@ -333,8 +333,11 @@ impl EditorPane {
                     if let Some(mark) = opened {
                         pane.change_follows(&mark.place, &mark.before, cx);
                     }
-                    cx.notify();
                 }
+                // Even with the same marks: what waits for the lines to be
+                // compared — who last changed the caret's line — is asked
+                // for when the pane is drawn, and nothing else would draw it.
+                cx.notify();
             });
         });
         self.marks.comparing = Some(Comparing { cancel, _task: task });
