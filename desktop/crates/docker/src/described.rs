@@ -15,8 +15,8 @@
 //! detail's tabs are `docker.tab.<word>`; a project's services
 //! `docker.service.<name>`, each verb on its header `….<word>`; its graph's
 //! edges `docker.graph`, each node `docker.graph.<service>`; its log
-//! `docker.logs`, its events `docker.events`. The right slot's detail is the
-//! same under `docker.slot.`.
+//! `docker.logs`, its events `docker.events`, its inspect `docker.inspect`.
+//! The right slot's detail is the same under `docker.slot.`.
 
 use gpui::{App, Context, Window};
 use overterm_e2e::Node;
@@ -101,6 +101,18 @@ impl DockerPage {
             let state = format!("{:?}", pane.following()).to_lowercase();
             let text = format!("{lines} lines, {state}{source}");
             nodes.push(Node::new("log").id(&format!("{prefix}.logs")).text(&text));
+        }
+        if self.tab == Tab::Inspect {
+            let said = match &self.inspect.read {
+                Some(Ok(_)) => {
+                    let lines: Vec<String> =
+                        self.inspect.visible(cx).into_iter().map(|it| it.text).collect();
+                    lines.join("\n")
+                }
+                Some(Err(why)) => why.clone(),
+                None => String::new(),
+            };
+            nodes.push(Node::new("text").id(&format!("{prefix}.inspect")).text(&said));
         }
         let project = self.opened_project(cx);
         if self.tab == Tab::Events {
