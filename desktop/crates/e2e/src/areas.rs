@@ -35,7 +35,7 @@ use crate::Scenario;
 /// a Mac, `simulator::absent` elsewhere).
 pub const DEFAULT: &str = "app,window,window_more,notes,api,look,browser,overgit,changes,\
                            databases,updates,simulator,docker::page,docker::engine,\
-                           docker::project,docker::panel";
+                           docker::project,docker::panel,docker::docker";
 
 /// Every scenario there is, area by area.
 pub fn all() -> Vec<Scenario> {
