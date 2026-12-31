@@ -19,5 +19,5 @@ mod sight;
 #[cfg(test)]
 mod tests;
 
-pub use card::{Card, CardEvent, Look};
+pub use card::{Card, CardEvent, Look, Pressed};
 pub use sight::MOMENT;
