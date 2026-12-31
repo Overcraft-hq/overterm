@@ -286,13 +286,22 @@ impl Observed {
     }
 
     /// Whether new lines are being followed.
-    #[cfg(test)]
     pub fn is_live(&self) -> bool {
         matches!(&self.shown, Shown::Logs(logs) if logs.live.is_some())
     }
 
+    /// Whether it is Loki's lines: what Live follows.
+    pub fn is_logs(&self) -> bool {
+        matches!(self.shown, Shown::Logs(_))
+    }
+
+    /// What a person's press asks of the console — a line's Open Trace, a
+    /// span dragged over the graph —, told as the press tells it.
+    pub fn ask(&mut self, event: ObservedEvent, cx: &mut Context<Self>) {
+        cx.emit(event);
+    }
+
     /// The lines kept now, newest first.
-    #[cfg(test)]
     pub fn lines(&self) -> &[LokiLine] {
         match &self.shown {
             Shown::Logs(logs) => &logs.lines,
