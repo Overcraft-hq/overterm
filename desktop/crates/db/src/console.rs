@@ -206,6 +206,7 @@ impl Console {
                 }
             }),
             cx.observe(&session, Self::session_changed),
+            Self::run_keys(&editor, cx),
         ];
         Self {
             connection,
@@ -1559,6 +1560,33 @@ impl Console {
             });
         }
         cx.notify();
+    }
+
+    /// ⌘↩ and ⌘. in the text, before the editor's own bindings: ⌘↩ is the
+    /// editor's Insert Line Below, which would take it first.
+    fn run_keys(editor: &Entity<EditorPane>, cx: &mut Context<Self>) -> Subscription {
+        let (console, focus) = (cx.weak_entity(), editor.focus_handle(cx));
+        cx.intercept_keystrokes(move |event, window, cx| {
+            if !focus.contains_focused(window, cx) || window.has_pending_keystrokes() {
+                return;
+            }
+            let keys = &event.keystroke;
+            let secondary = keys.modifiers.secondary(cx);
+            let taken = console.update(cx, |it, cx| match keys.key.as_str() {
+                "enter" if secondary => {
+                    it.run(keys.modifiers.shift, window, cx);
+                    true
+                }
+                "." if secondary && it.is_running(cx) => {
+                    it.stop(cx);
+                    true
+                }
+                _ => false,
+            });
+            if matches!(taken, Ok(true)) {
+                cx.stop_propagation();
+            }
+        })
     }
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

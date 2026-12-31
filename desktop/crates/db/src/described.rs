@@ -88,7 +88,11 @@ impl DatabasePage {
             let console = console.read(cx);
             let mut node =
                 Described::new("console").id("database.console").text(&console.connection.name);
-            node = node.child(Described::new("button").id("database.console.run").text("Run"));
+            node = node
+                .child(
+                    Described::new("editor").id("database.console.editor").text(&console.text(cx)),
+                )
+                .child(Described::new("button").id("database.console.run").text("Run"));
             if let Some((words, failed)) = &console.status {
                 let status = Described::new("status").id("database.console.status").text(words);
                 node = node.child(if *failed { status.state("problem") } else { status });
@@ -96,6 +100,14 @@ impl DatabasePage {
             if console.connection.kind == Kind::Redis {
                 let words = if console.shows_keys { "Console" } else { "Keys" };
                 node = node.child(Described::new("button").id("database.console.keys").text(words));
+            }
+            if console.has_server(cx) {
+                let words = if console.shows_server { "Console" } else { "Server" };
+                node =
+                    node.child(Described::new("button").id("database.console.server").text(words));
+            }
+            if let (true, Some(server)) = (console.shows_server, &console.server) {
+                node = node.child(server_node(server.read(cx)));
             }
             if console.shows_keys
                 && let Some((keys, _)) = &console.keys
@@ -170,6 +182,23 @@ impl DatabasePage {
             let Some(console) = console else { return Some(Err("No console is shown.".into())) };
             console.update(cx, |it, cx| it.toggle_keys(window, cx));
             return Some(Ok(()));
+        }
+        if id == "database.console.editor" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            let focus = console.read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+            return Some(Ok(()));
+        }
+        if id == "database.console.server" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            console.update(cx, |it, cx| it.toggle_server(cx));
+            return Some(Ok(()));
+        }
+        if id.starts_with("database.redis.") && !id.starts_with("database.redis.key.") {
+            let keys =
+                console.as_ref().and_then(|it| it.read(cx).keys.as_ref().map(|it| it.0.clone()));
+            let Some(keys) = keys else { return Some(Err("No keys are shown.".into())) };
+            return press_redis(&keys, id, window, cx);
         }
         if let Some(name) = id.strip_prefix("database.redis.key.") {
             let keys =
@@ -288,18 +317,113 @@ fn press_storage(
     }
 }
 
-/// A Redis database's keys as listed, and the key opened in their place.
+/// A press on the keys: a folder opened or closed, New Key and its form's
+/// fields (pressed, the field takes the keyboard) and Add, the key's page's
+/// rows (chosen, the value in a field to change), ← Keys.
+fn press_redis(
+    keys: &gpui::Entity<crate::redis::RedisKeys>,
+    id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<(), String>> {
+    let rest = id.strip_prefix("database.redis.")?;
+    if let Some(prefix) = rest.strip_prefix("folder.") {
+        keys.update(cx, |it, cx| it.toggle_folder(prefix.to_owned(), cx));
+        return Some(Ok(()));
+    }
+    if rest == "new" {
+        if !keys.read(cx).writes() {
+            return Some(Err("This connection only reads.".into()));
+        }
+        keys.update(cx, |it, cx| it.begin_new_key(window, cx));
+        return Some(Ok(()));
+    }
+    if let Some(part) = rest.strip_prefix("form.") {
+        let form = keys.read(cx).creating.as_ref();
+        let Some(form) = form else { return Some(Err("No new key's form is open.".into())) };
+        let field = match part {
+            "name" => form.name.clone(),
+            "ttl" => form.ttl.clone(),
+            "value" => form.first.clone(),
+            "second" => form.second.clone(),
+            "add" => {
+                keys.update(cx, |it, cx| it.make_key(window, cx));
+                return Some(Ok(()));
+            }
+            _ => return None,
+        };
+        let focus = gpui::Focusable::focus_handle(field.read(cx), cx);
+        window.focus(&focus, cx);
+        return Some(Ok(()));
+    }
+    let page = keys.read(cx).key.as_ref().map(|it| it.0.clone());
+    let Some(page) = page else { return Some(Err("No key is open.".into())) };
+    if rest == "opened.back" {
+        keys.update(cx, |it, cx| it.back(cx));
+        return Some(Ok(()));
+    }
+    let at: usize = rest.strip_prefix("opened.row.")?.parse().ok()?;
+    let Some(row) = page.read(cx).rows.get(at).cloned() else {
+        return Some(Err(format!("The key has no row {at}.")));
+    };
+    page.update(cx, |it, cx| it.select(row, window, cx));
+    Some(Ok(()))
+}
+
+/// A Redis database's keys as listed — as folders, those open with what is
+/// in them, or a list —, a new key's form, and the key opened in their place.
 fn redis_keys(keys: &crate::redis::RedisKeys, cx: &App) -> Described {
+    use crate::redis::Shown;
     let words = format!("db{} · {} keys", keys.db, keys.keys.len());
     let mut node = Described::new("keys").id("database.redis").text(&words);
     if let Some(error) = &keys.error {
         node = node.state("problem").child(Described::new("note").text(error));
     }
-    for key in &keys.keys {
-        let row = Described::new("row")
+    if keys.writes() {
+        node = node.child(Described::new("button").id("database.redis.new").text("New Key"));
+    }
+    let key_row = |key: &crate::redis::Key| {
+        Described::new("row")
             .id(&format!("database.redis.key.{}", key.name))
-            .text(&format!("{} · {}", key.name, key.kind));
-        node = node.child(row);
+            .text(&format!("{} · {}", key.name, key.kind))
+    };
+    if keys.folders {
+        for line in crate::redis::shown(&keys.keys, &keys.open) {
+            match line {
+                Shown::Folder { name, prefix, count, is_open, .. } => {
+                    let row = Described::new("row")
+                        .id(&format!("database.redis.folder.{prefix}"))
+                        .text(&format!("{name} · {count}"))
+                        .state(if is_open { "open" } else { "closed" });
+                    node = node.child(row);
+                }
+                Shown::Key { at, .. } => {
+                    if let Some(key) = keys.keys.get(at) {
+                        node = node.child(key_row(key));
+                    }
+                }
+            }
+        }
+    } else {
+        for key in &keys.keys {
+            node = node.child(key_row(key));
+        }
+    }
+    if let Some(form) = &keys.creating {
+        let mut described = Described::new("form").id("database.redis.form").text(form.kind);
+        if let Some(error) = &form.error {
+            described = described.state("problem").child(Described::new("note").text(error));
+        }
+        for (part, field) in [("name", &form.name), ("value", &form.first), ("ttl", &form.ttl)] {
+            described = described.child(
+                Described::new("field")
+                    .id(&format!("database.redis.form.{part}"))
+                    .text(field.read(cx).text()),
+            );
+        }
+        node = node.child(
+            described.child(Described::new("button").id("database.redis.form.add").text("Add")),
+        );
     }
     if let Some((key, _)) = &keys.key {
         let key = key.read(cx);
@@ -316,9 +440,42 @@ fn redis_keys(keys: &crate::redis::RedisKeys, cx: &App) -> Described {
                 rows.collect::<Vec<_>>().join("\n")
             }
         };
-        node = node.child(
-            opened.child(Described::new("value").id("database.redis.opened.value").text(&value)),
-        );
+        opened = opened
+            .child(Described::new("button").id("database.redis.opened.back").text("← Keys"))
+            .child(Described::new("value").id("database.redis.opened.value").text(&value));
+        if key.text.is_none() {
+            for (at, row) in key.rows.iter().take(ROWS_SHOWN).enumerate() {
+                opened = opened.child(
+                    Described::new("row")
+                        .id(&format!("database.redis.opened.row.{at}"))
+                        .text(&row.cells.join("\t")),
+                );
+            }
+        }
+        if let Some((_, field)) = &key.selected {
+            opened = opened.child(
+                Described::new("field")
+                    .id("database.redis.opened.editing")
+                    .text(field.read(cx).text()),
+            );
+        }
+        node = node.child(opened);
+    }
+    node
+}
+
+/// The Server page: the part shown, and what it read — the overview's facts
+/// a line each, `title: value`.
+fn server_node(server: &crate::server::Server) -> Described {
+    use crate::server::Read;
+    let mut node = Described::new("server").id("database.server").text(server.part.title());
+    if let Some(error) = &server.error {
+        node = node.state("problem").child(Described::new("note").text(error));
+    }
+    if let Some(Read::Overview(overview)) = &server.read {
+        let facts = overview.facts.iter().map(|it| format!("{}: {}", it.title, it.value));
+        let text = facts.chain(overview.notes.iter().cloned()).collect::<Vec<_>>().join("\n");
+        node = node.child(Described::new("overview").id("database.server.overview").text(&text));
     }
     node
 }

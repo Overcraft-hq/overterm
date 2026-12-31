@@ -162,7 +162,7 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `redisScenario` (E2ERunner+Redis) | 4 | unit | a hash and a string read: `overterm-database-redis tests/server.rs::a_keys_value_whatever_its_type`; a key completed: `overterm-database tests/completion_answers.rs::redis_completion`; the password not in connections.json: `overterm-database tests/connection_answers.rs::no_secret_is_ever_in_the_file` (checks 6, 8, 15, 19) |
-| `redisScenario` (E2ERunner+Redis) | 15 | kept | `databases::redis` asks its first, against `overterm-fakes`' Redis: saved and opened with its password, the console running a command, db0's keys scanned with their types, a key read as a hash, the password neither in connections.json nor on the page; the rest to come — keys scanned into folders, a key in the right pane edited and made, the console (no semicolon, ⌘↩), the server's page, Pub/Sub |
+| `redisScenario` (E2ERunner+Redis) | 15 | kept | `databases::redis`, against `overterm-fakes`' Redis: saved and opened with its password, the console running a command as typed (no semicolon) and ⌘↩ the line at the caret, the Server page reading INFO, db0's keys scanned with their types into folders, a key read as a hash on its page in the list's place, a field edited and written, a string read whole, a new key made and listed, the password neither in connections.json nor on the page; still to come — Pub/Sub, which the Rust app hasn't (the driver says SUBSCRIBE listens and points to the server's page, which has no Pub/Sub yet), and the zoom given back |
 
 <details><summary>The checks</summary>
 
