@@ -616,12 +616,14 @@ fn clipboard(
     clusters: &Entity<Clusters>,
     cx: &mut App,
 ) {
-    // A pane pinned to a cluster copies what is one of Overterm's secrets: marked so, the
-    // history never keeps it. An isolated run's panes write to their own clipboards.
+    // A pane pinned to a cluster, or running a shell in a pod, copies what is one of
+    // Overterm's secrets: marked so, the history never keeps it. An isolated run's panes write
+    // to their own clipboards.
     if let Some(pasteboard) = platform.pasteboard() {
         let clusters = clusters.clone();
         let marks: overterm_terminal::SecretCopies = Rc::new(move |pane, text, cx| {
-            let pinned = clusters.read(cx).pin_of(pane).is_some();
+            let pinned =
+                clusters.read(cx).pin_of(pane).is_some() || crate::lines::is_in_pod(pane, cx);
             if pinned {
                 pasteboard.write_text(text, &overterm_clipboard::marks::ON_A_SECRET);
             }
