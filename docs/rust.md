@@ -4296,7 +4296,13 @@ open.
   headers, tests and assertions. Each response is kept for the session, newest first
   (`history::adding`, 20 a request); History shows one again, Compare the difference from it
   to the newest (`history::difference`, the clock's own time on each side). An event
-  stream's events come with its end, not yet as they come.
+  stream's events come with its end, not yet as they come. A body is shown by what it is
+  (`response::body_kind`, pure: the media type, else the bytes' first marks): text in the
+  editor, an image as one, a PDF a press from a tab of its own — written into Overterm's
+  folder, where the app's preview lays it out —, bytes of no kind said with their size and
+  never decoded. Save Body As… writes the bytes as they came, under the name
+  `response::suggested_file_name` offers (Content-Disposition's, the URL's, else
+  `response.<type>`).
 - **A GraphQL request** (New GraphQL Request; `graphql`) has a Schema tab: the schema read by
   introspection from the request's own URL, headers and auth (`introspection`: the plan Send
   would make, POST, the introspection query as its JSON body), kept by that URL for the

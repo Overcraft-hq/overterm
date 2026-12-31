@@ -375,3 +375,156 @@ impl TrustLedger {
         revoked
     }
 }
+
+/// What a response's body is to the pane (Swift's `APIResponse.BodyKind`):
+/// text to read, an image or a PDF to look at, or bytes that decoded as text
+/// would only be noise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BodyKind {
+    Text,
+    Image,
+    Pdf,
+    Binary,
+}
+
+/// The media type alone: `image/png; charset=…` is `image/png`.
+pub fn media_type(content_type: &str) -> String {
+    content_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase()
+}
+
+/// By the media type the server named, else by the bytes' first marks: a
+/// text type is text whatever its bytes, an SVG too (it is XML).
+pub fn body_kind(media_type: &str, body: &[u8]) -> BodyKind {
+    if body.is_empty() {
+        return BodyKind::Text;
+    }
+    let kind = media_type.to_ascii_lowercase();
+    if is_text_type(&kind) {
+        return BodyKind::Text;
+    }
+    if kind == "application/pdf" {
+        return BodyKind::Pdf;
+    }
+    if kind.starts_with("image/") {
+        return BodyKind::Image;
+    }
+    if let Some(sniffed) = sniff(body) {
+        return sniffed;
+    }
+    if looks_like_text(body) { BodyKind::Text } else { BodyKind::Binary }
+}
+
+fn is_text_type(kind: &str) -> bool {
+    if kind.starts_with("text/") || kind == "image/svg+xml" {
+        return true;
+    }
+    const TEXTUAL: [&str; 11] = [
+        "json",
+        "xml",
+        "javascript",
+        "ecmascript",
+        "yaml",
+        "graphql",
+        "x-www-form-urlencoded",
+        "csv",
+        "html",
+        "toml",
+        "x-ndjson",
+    ];
+    kind.starts_with("application/") && TEXTUAL.iter().any(|it| kind.contains(it))
+}
+
+/// PDF, PNG, JPEG, GIF, WebP, TIFF and BMP by their magic numbers.
+fn sniff(body: &[u8]) -> Option<BodyKind> {
+    let starts = |bytes: &[u8]| body.starts_with(bytes);
+    if starts(b"%PDF") {
+        return Some(BodyKind::Pdf);
+    }
+    let images: [&[u8]; 6] = [
+        &[0x89, 0x50, 0x4E, 0x47],
+        &[0xFF, 0xD8, 0xFF],
+        b"GIF8",
+        &[0x49, 0x49, 0x2A, 0x00],
+        &[0x4D, 0x4D, 0x00, 0x2A],
+        b"BM",
+    ];
+    if images.iter().any(|it| starts(it)) || (starts(b"RIFF") && body.get(8..12) == Some(b"WEBP")) {
+        return Some(BodyKind::Image);
+    }
+    None
+}
+
+/// The first 8 KB: no NUL, and UTF-8 once a character the cut split is left
+/// off — only a cut at the very end is forgiven.
+pub fn looks_like_text(body: &[u8]) -> bool {
+    let head = &body[..body.len().min(8192)];
+    if head.contains(&0) {
+        return false;
+    }
+    match std::str::from_utf8(head) {
+        Ok(_) => true,
+        Err(error) => head.len() == 8192 && error.error_len().is_none(),
+    }
+}
+
+/// `attachment; filename="report.pdf"` is report.pdf; a path in it is cut to
+/// its last part, so a server can't name a folder.
+pub fn disposition_file_name(value: &str) -> Option<String> {
+    for part in value.split(';') {
+        let piece = part.trim();
+        if !piece.to_ascii_lowercase().starts_with("filename=") {
+            continue;
+        }
+        let mut name = piece["filename=".len()..].trim();
+        if name.len() >= 2 && name.starts_with('"') && name.ends_with('"') {
+            name = &name[1..name.len() - 1];
+        }
+        let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+        return (!last.is_empty() && last != "." && last != "..").then(|| last.to_owned());
+    }
+    None
+}
+
+/// The name Save Body As… offers (Swift's `suggestedFileName`):
+/// Content-Disposition's filename, else the URL's last part when it has an
+/// extension, else "response" with the media type's extension.
+pub fn suggested_file_name(
+    disposition: Option<&str>,
+    url: Option<&str>,
+    media_type: &str,
+    body: &[u8],
+) -> String {
+    if let Some(name) = disposition.and_then(disposition_file_name) {
+        return name;
+    }
+    let path = url.map(|it| it.split(['?', '#']).next().unwrap_or_default());
+    let last = path.and_then(|it| it.rsplit('/').next()).unwrap_or_default();
+    if last
+        .rsplit_once('.')
+        .is_some_and(|(stem, extension)| !stem.is_empty() && !extension.is_empty())
+    {
+        return last.to_owned();
+    }
+    let extension = match media_type {
+        "application/pdf" => "pdf",
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        "text/html" => "html",
+        "text/csv" => "csv",
+        "application/xml" | "text/xml" => "xml",
+        _ => {
+            let text = String::from_utf8_lossy(body);
+            if !body.is_empty() && crate::import::parse_json_fragment(&text).is_some() {
+                "json"
+            } else if body_kind(media_type, body) == BodyKind::Text {
+                "txt"
+            } else {
+                "bin"
+            }
+        }
+    };
+    format!("response.{extension}")
+}

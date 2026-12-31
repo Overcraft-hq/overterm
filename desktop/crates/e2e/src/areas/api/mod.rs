@@ -12,7 +12,8 @@ crate::scenarios![
     api_graphql,
     api_grpc,
     api_settings,
-    api_request
+    api_request,
+    api_response
 ];
 
 use std::path::{Path, PathBuf};

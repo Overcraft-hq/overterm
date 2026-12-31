@@ -377,3 +377,27 @@ fn a_streams_line_says_its_count_first_event_and_end() {
         "3 events · first after 1.50 s · Stopped"
     );
 }
+
+#[gpui::test]
+fn save_body_as_writes_the_bytes_as_they_came(cx: &mut TestAppContext) {
+    let server = Server::start();
+    let mut stage = stage(&server, cx);
+    pick(&mut stage, "Local");
+    let request = stage.open("api/users/list.bru");
+    stage.press("send");
+    stage.until("answered", |it| status(it, &request) == Some(200));
+    let (kind, name) = stage
+        .cx
+        .update(|_, cx| (request.read(cx).body_kind(cx), request.read(cx).body_file_name(cx)));
+    assert_eq!(kind, Some(overterm_api::response::BodyKind::Text));
+    assert_eq!(name.as_deref(), Some("response.json"), "the server's JSON gets a .json name");
+    assert!(stage.cx.debug_bounds("save body").is_some(), "Save Body As… shows");
+    let target = stage.path("echo-body.json");
+    stage.cx.update(|_, cx| request.read(cx).save_body_to(&target, cx)).unwrap();
+    let shown = stage.cx.update(|_, cx| {
+        request.read(cx).response.as_ref().map(|it| it.read(cx).text().to_string()).unwrap()
+    });
+    let written = std::fs::read_to_string(&target).unwrap();
+    assert_eq!(written, "{\"path\":\"/users\",\"ok\":true}", "the bytes as they came");
+    assert_ne!(written, shown, "not the indented text the pane shows");
+}

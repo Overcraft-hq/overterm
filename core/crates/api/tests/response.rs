@@ -75,3 +75,56 @@ fn trust() {
         json!({ "revokes": steps.borrow_mut().next().unwrap_or_default() })
     });
 }
+
+#[test]
+fn a_body_is_what_its_type_or_its_bytes_say() {
+    use response::{BodyKind, body_kind, media_type};
+    assert_eq!(media_type("Image/PNG; charset=binary"), "image/png");
+    assert_eq!(body_kind("image/png", b"\x89PNG...."), BodyKind::Image);
+    assert_eq!(body_kind("application/pdf", b"%PDF-1.4"), BodyKind::Pdf);
+    assert_eq!(body_kind("image/svg+xml", b"<svg/>"), BodyKind::Text);
+    assert_eq!(body_kind("application/problem+json", b"{}"), BodyKind::Text);
+    // No type: by the first marks, else whether it reads as text.
+    assert_eq!(body_kind("", b"%PDF-1.7"), BodyKind::Pdf);
+    assert_eq!(body_kind("", b"RIFF\0\0\0\0WEBPVP8 "), BodyKind::Image);
+    assert_eq!(body_kind("application/octet-stream", &[0x00, 0x9F, 0x92, 0x96]), BodyKind::Binary);
+    assert_eq!(body_kind("application/octet-stream", "héllo".as_bytes()), BodyKind::Text);
+    assert_eq!(body_kind("image/png", b""), BodyKind::Text);
+    // A character cut at the 8 KB mark is forgiven; one inside isn't.
+    let mut long = vec![b'a'; 8191];
+    long.extend_from_slice("é".as_bytes());
+    assert!(response::looks_like_text(&long));
+    assert!(!response::looks_like_text(&[b'a', 0xC3, b'b']));
+}
+
+#[test]
+fn a_body_is_offered_a_name_to_be_saved_as() {
+    use response::{disposition_file_name, suggested_file_name};
+    assert_eq!(
+        disposition_file_name("attachment; filename=\"../etc/report.pdf\""),
+        Some("report.pdf".into())
+    );
+    assert_eq!(disposition_file_name("attachment; filename=.."), None);
+    assert_eq!(disposition_file_name("inline"), None);
+    let named = suggested_file_name(
+        Some("attachment; filename=\"a.csv\""),
+        Some("http://x/b.json"),
+        "",
+        b"{}",
+    );
+    assert_eq!(named, "a.csv");
+    assert_eq!(suggested_file_name(None, Some("http://x/e2e/b.json?x=1"), "", b"{}"), "b.json");
+    assert_eq!(
+        suggested_file_name(None, Some("http://x/echo"), "application/json", b"{\"a\":1}"),
+        "response.json"
+    );
+    assert_eq!(
+        suggested_file_name(None, Some("http://x/e2e/picture"), "image/png", b"\x89PNG"),
+        "response.png"
+    );
+    assert_eq!(
+        suggested_file_name(None, None, "application/octet-stream", &[0, 1]),
+        "response.bin"
+    );
+    assert_eq!(suggested_file_name(None, None, "", b"hello"), "response.txt");
+}
