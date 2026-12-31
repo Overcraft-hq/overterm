@@ -5721,6 +5721,7 @@ dependencies = [
  "overterm-bridge",
  "overterm-chart",
  "overterm-chart-view",
+ "overterm-clipboard",
  "overterm-database",
  "overterm-database-drivers",
  "overterm-database-http",

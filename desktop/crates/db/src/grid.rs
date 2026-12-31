@@ -51,6 +51,8 @@ pub struct Grid {
     window: gpui::WeakEntity<Workspace>,
     /// What the last copy said.
     pub said: Option<String>,
+    /// What a copy holding a column named like a secret is marked by.
+    pub platform: Option<overterm_platform::Platform>,
     /// The rows a run of it fetched at most; `None`: the settings' limit.
     pub limit: Option<usize>,
     /// The rows' order sorted, before the search.
@@ -120,6 +122,7 @@ impl Grid {
         Self {
             result,
             statement: String::new(),
+            platform: None,
             editable: None,
             edits: PendingEdits::default(),
             order: order.clone(),
@@ -268,7 +271,14 @@ impl Grid {
 
     pub fn copy(&mut self, format: Format, cx: &mut Context<Self>) {
         let count = self.chosen_rows().len();
-        cx.write_to_clipboard(ClipboardItem::new_string(self.text(format)));
+        let text = self.text(format);
+        // A column named like a password: copied as one of Overterm's secrets,
+        // never kept by a clipboard history (Swift's `ResultGrid`).
+        let secret =
+            self.result.columns.iter().any(|it| overterm_masking::names::is_secret_column(it));
+        if !(secret && crate::copying::copy_secret(self.platform.as_ref(), &text)) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
         let rows = if count == 1 { "row" } else { "rows" };
         self.said = Some(format!("Copied {count} {rows} as {}.", format.title()));
         cx.notify();

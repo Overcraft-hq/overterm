@@ -293,6 +293,8 @@ fn files_are_uploaded_copied_downloaded_and_deleted_as_asked(cx: &mut TestAppCon
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (port, _, heard, buckets) = standin_with(&runtime);
     let mut stage = stage_with_secret(vec![files(port)], cx);
+    let platform = overterm_platform::Platform::isolated(overterm_platform::App::OVERTERM).unwrap();
+    stage.cx.update(|_, cx| stage.hub.update(cx, |it, _| it.set_platform(platform.clone())));
     let console = stage.console("1");
     let view = stage.cx.update(|_, cx| console.read(cx).storage.clone().expect("the files' view"));
     stage
@@ -337,6 +339,13 @@ fn files_are_uploaded_copied_downloaded_and_deleted_as_asked(cx: &mut TestAppCon
     stage.until("downloaded", |_| {
         std::fs::read_to_string(&saved).is_ok_and(|it| it == "made-up text")
     });
+    stage.until("its transfer done", |it| {
+        it.cx.update(|_, cx| view.read(cx).transfers.iter().any(|it| it.done && !it.upward))
+    });
+    let id = stage.cx.update(|_, cx| view.read(cx).transfers.last().map(|it| it.id).unwrap());
+    assert_eq!(id, 2, "the upload, then the download");
+    stage.press("reveal transfer 2");
+    assert_eq!(platform.openers().revealed(), std::slice::from_ref(&saved), "shown in its folder");
 
     stage.press("copy link");
     let link = stage.window.update(&mut stage.cx, |it, _, cx| it.copied(cx)).unwrap().unwrap();

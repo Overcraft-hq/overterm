@@ -22,6 +22,8 @@ use overterm_database_drivers::Opened;
 use overterm_database_http::storage::{Bucket, Listing, Metadata, Storage};
 use overterm_field::{Field, FieldEvent, here};
 use overterm_net::Cancel;
+use overterm_platform::Platform;
+use overterm_platform::openers::REVEALS;
 use overterm_window::{ChromeTheme, Confirmation, push};
 
 use crate::storage_ask;
@@ -105,6 +107,9 @@ pub struct StorageView {
     asker: Asker,
     /// Where a download is offered to go first.
     downloads: PathBuf,
+    /// What a download is shown in its folder with, and a presigned link
+    /// copied by; none in a test that gives none.
+    platform: Option<Platform>,
     /// The name being given, its field.
     pub naming: Option<(Naming, Entity<Field>, Subscription)>,
     pub transfers: Vec<Transfer>,
@@ -167,6 +172,7 @@ impl StorageView {
         theme: ChromeTheme,
         asker: Asker,
         downloads: PathBuf,
+        platform: Option<Platform>,
         cx: &mut Context<Self>,
     ) -> Self {
         let hears = cx.observe(&session, |this, session, cx| {
@@ -179,6 +185,7 @@ impl StorageView {
             theme,
             asker,
             downloads,
+            platform,
             naming: None,
             transfers: Vec::new(),
             transfers_made: 0,
@@ -408,6 +415,13 @@ impl StorageView {
             } else {
                 format!("{:.0}%", transfer.progress() * 100.0)
             };
+            // A download that is there, shown in its folder (Swift's Show in Finder).
+            let reveal =
+                (transfer.done && !transfer.upward && transfer.file.is_some()).then(|| {
+                    push(format!("Show in {REVEALS}"), false, &theme)
+                        .debug_selector(move || format!("reveal transfer {id}"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.reveal(id, cx)))
+                });
             let button = if transfer.running() {
                 push("Cancel", false, &theme)
                     .debug_selector(move || format!("cancel transfer {id}"))
@@ -431,6 +445,7 @@ impl StorageView {
                         })
                         .child(state),
                 )
+                .children(reveal)
                 .child(button)
         });
         Some(
@@ -1081,6 +1096,18 @@ impl StorageView {
         cx.notify();
     }
 
+    /// A finished download's file, selected in the system's file manager.
+    pub fn reveal(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(file) = self.transfer(id).filter(|it| it.done).and_then(|it| it.file.clone())
+        else {
+            return;
+        };
+        let Some(platform) = &self.platform else { return };
+        if let Err(why) = platform.openers().reveal(&file) {
+            self.tell(why.to_string(), true, cx);
+        }
+    }
+
     /// One that is over, out of the list.
     pub fn dismiss(&mut self, id: u64, cx: &mut Context<Self>) {
         self.transfers.retain(|it| it.id != id || it.running());
@@ -1100,8 +1127,13 @@ impl StorageView {
             .and_then(|it| it.link(&bucket, &key, seconds).map_err(|it| it.to_string()));
         match link {
             Ok(link) => {
-                let presigned = link.contains("X-Amz-Signature=");
-                let _ = self.asker.workspace.update(cx, |it, cx| it.copy(link, cx));
+                // Its signature reads the file for the hour: marked so no
+                // clipboard history keeps it, where the system's clipboard
+                // takes marks.
+                let presigned = crate::copying::is_presigned(&link);
+                if !(presigned && crate::copying::copy_secret(self.platform.as_ref(), &link)) {
+                    let _ = self.asker.workspace.update(cx, |it, cx| it.copy(link, cx));
+                }
                 let said = if presigned {
                     format!(
                         "Link copied — {}: whoever has it reads the file.",

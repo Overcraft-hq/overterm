@@ -111,6 +111,8 @@ pub struct Databases {
     finding: bool,
     /// What was found, as its finder listed it last (Found Here).
     pub found: Vec<FoundDatabase>,
+    /// What a download is shown in its folder with, and a secret copied by.
+    platform: Option<Platform>,
 }
 
 /// Who finds databases (Swift's `DatabaseModel.discovery`), set by the app:
@@ -151,7 +153,9 @@ impl Databases {
     }
 
     fn with(store: Store, ground: Option<Ground>, made: Option<Made>) -> Self {
+        let platform = ground.as_ref().map(|it| it.platform.clone());
         Self {
+            platform,
             store: Arc::new(Mutex::new(store)),
             ground,
             made,
@@ -166,6 +170,17 @@ impl Databases {
             finding: false,
             found: Vec::new(),
         }
+    }
+
+    /// The platform the app's databases are made over; none in a test's
+    /// [`Databases::over`] unless it sets one ([`Databases::set_platform`]).
+    pub fn platform(&self) -> Option<Platform> {
+        self.platform.clone()
+    }
+
+    /// A test's platform, isolated: what it reveals and copies is its own.
+    pub fn set_platform(&mut self, platform: Platform) {
+        self.platform = Some(platform);
     }
 
     /// The person's home, once the drivers are made.
