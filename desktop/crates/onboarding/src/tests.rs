@@ -131,7 +131,7 @@ mod start {
     };
     use overterm_onboarding::first_run::Launch;
     use overterm_onboarding::setup_check::{Found, SetupFacts};
-    use overterm_onboarding::start_state::{Event, Mark};
+    use overterm_onboarding::start_state::{Event, Mark, Production};
     use overterm_onboarding::{Agent, Panel as SidebarPanelName};
     use overterm_settings::value::Value;
     use overterm_terminal::{TerminalPane, TerminalSettings};
@@ -446,6 +446,47 @@ mod start {
         stage.cx.run_until_parked();
         assert!(stage.view().find("tip").is_none());
         assert_eq!(stage.settings.borrow().get("general.tips"), Some(&Value::Bool(false)));
+    }
+
+    #[gpui::test]
+    fn the_palette_says_its_tip_on_its_first_three_showings(cx: &mut TestAppContext) {
+        let mut stage = stage(cx, Map::new());
+        stage.begin(Launch::Same);
+        let start = stage.start.clone();
+        let key: crate::KeyOf = Rc::new(|id, _| (id == "terminal.clear").then(|| "⇧⌘K".into()));
+        let tip = |stage: &mut Stage| {
+            stage.cx.update(|_, cx| crate::palette_tip(start.read(cx), &key, cx))
+        };
+        assert_eq!(tip(&mut stage), None, "not before the palette shows");
+        for showing in 1..=3 {
+            stage.note(Event::PaletteOpened);
+            assert_eq!(
+                tip(&mut stage).as_deref(),
+                Some("Clear the screen is ⇧⌘K here."),
+                "{showing}"
+            );
+            stage.note(Event::InRepository);
+            assert_eq!(tip(&mut stage), None, "only the showing just now");
+        }
+        assert_eq!(stage.kept.borrow().get("onboarding.paletteOpens"), Some(&Json::from(3)));
+        stage.note(Event::PaletteOpened);
+        assert_eq!(tip(&mut stage), None, "three showings, then never");
+    }
+
+    #[gpui::test]
+    fn a_production_pane_raises_its_tip_even_past_the_limit(cx: &mut TestAppContext) {
+        let mut stage = stage(cx, Map::new());
+        stage.begin(Launch::Same);
+        stage.note(Event::AgentTabStarted);
+        assert!(stage.view().find("tip").is_some(), "this launch's one tip");
+        stage.press("tip.close").unwrap();
+        let production = Production::Kubernetes { context: "acme".into() };
+        stage.note(Event::ProductionPane(production.clone()));
+        let tip = stage.view().find("tip").map(|it| it.text.clone()).unwrap_or_default();
+        assert!(tip.starts_with("This pane's kubectl points at production (acme)."), "{tip}");
+        stage.press("tip.close").unwrap();
+        stage.note(Event::ProductionPane(production));
+        assert!(stage.view().find("tip").is_none(), "seen: never again");
     }
 
     #[gpui::test]

@@ -86,6 +86,9 @@ mod tests {
         assert_eq!(begins("ls", cx), None);
         let said = begins("kubectl%20--context%20acme%20get%20po", cx);
         assert_eq!(said.unwrap(), "kubectl: acme · PRODUCTION");
+        // The Start card's T2 hears of it by the same rule.
+        let production = editing.clusters.read_with(cx, |it, _| it.typed_production());
+        assert_eq!(production.as_deref(), Some("acme"));
         assert_eq!(begins("kubectl%20--context%20dev%20get%20po", cx), None);
         editing.launch.processes.shutdown(std::time::Duration::from_millis(200));
     }

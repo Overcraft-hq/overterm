@@ -4,7 +4,7 @@
 //! first launch. The card is at the sidebar's foot with its five steps; collapsed and open
 //! again, each kept in `onboarding.json`, never the settings; the changes shown do their step;
 //! Check Setup lays the Setup page over the window, which says the isolated run's shell
-//! wasn't asked; Turn Off Tips takes the card away and says so in the settings. The tips'
+//! wasn't asked; the palette's first showing says its tip (T3) and is counted; Turn Off Tips takes the card away and says so in the settings. The tips'
 //! rules, the steps' words and the probe are `overterm-onboarding`'s and
 //! `overterm-onboarding-view`'s own tests; the welcome sheet needs a real fresh start.
 
@@ -102,6 +102,20 @@ fn steps(run: &mut Run<'_>) {
     let gone = run.eventually(SOON, |drive| drive.view().find("setup").is_none());
     let view = run.view();
     run.check("Esc puts it away", gone, || view.to_string());
+
+    // T3: the palette's first showings say where Clear the Screen went, in its hint row.
+    let tip = run.perform("palette.show")
+        && run.eventually(SOON, |drive| {
+            drive.view().find("palette.tip").is_some_and(|it| it.text.contains("Clear the screen"))
+        });
+    let view = run.view();
+    run.check("the palette's first showing says its tip", tip, || view.to_string());
+    let counted = run.eventually(SOON, |_| kept(&support)["onboarding.paletteOpens"] == 1);
+    run.check("the showing counted in onboarding.json", counted, || kept(&support).to_string());
+    let _ = run.drive().key("escape");
+    let closed = run.eventually(SOON, |drive| drive.view().find("palette").is_none());
+    let view = run.view();
+    run.check("Esc puts the palette away", closed, || view.to_string());
 
     let _ = run.drive().press("start.turnOffTips");
     let away = run.eventually(SOON, |drive| drive.view().find("start.card").is_none());

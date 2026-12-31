@@ -23,7 +23,7 @@ use overterm_onboarding::fresh_install::{
     self, PANELS_DECIDED_KEY, PANELS_HIDDEN_KEY, THEME_DECIDED_KEY, THEME_KEYS, Tools,
 };
 use overterm_onboarding::probe::{self, Places};
-use overterm_onboarding::start_state::{Event, Mark as Marked};
+use overterm_onboarding::start_state::{Event, Mark as Marked, Production};
 use overterm_onboarding::welcome::ThemeChoice;
 use overterm_onboarding::{Panel, Section};
 use overterm_onboarding_view::{Acts, Ground, Probe, SCENARIO_KEY, SetupGround, Start};
@@ -82,6 +82,21 @@ pub fn install(editing: &Editing, cx: &mut App) {
     cx.subscribe(&editing.settings, move |_, Changed(keys): &Changed, cx| {
         let keys: BTreeSet<&'static str> = keys.iter().copied().collect();
         told.update(cx, |it, cx| it.settings_changed(&keys, cx));
+    })
+    .detach();
+    // T2: the first pane whose header says production — a terminal pinned to such a
+    // context, or a kubectl typed that goes to one. Told once each time that changes.
+    let said: RefCell<Option<String>> = RefCell::new(None);
+    cx.observe(&editing.clusters, move |clusters, cx| {
+        let clusters = clusters.read(cx);
+        let now = clusters.pinned_production().or_else(|| clusters.typed_production());
+        if *said.borrow() == now {
+            return;
+        }
+        said.replace(now.clone());
+        if let Some(context) = now {
+            note(Event::ProductionPane(Production::Kubernetes { context }), cx);
+        }
     })
     .detach();
     let (card, tip) = overterm_onboarding_view::slots(start.clone(), acts(editing));
@@ -252,6 +267,14 @@ pub fn not_found(cx: &App) -> Vec<Panel> {
     overterm_onboarding_view::learner(cx)
         .map(|it| it.read(cx).hidden_at_install().to_vec())
         .unwrap_or_default()
+}
+
+/// The palette's hint row (T3), on its first three showings.
+pub fn palette_tip(cx: &App) -> Option<String> {
+    let start = overterm_onboarding_view::learner(cx)?;
+    let key: overterm_onboarding_view::KeyOf =
+        Rc::new(|id, cx| overterm_window::key_words(id, &PANELS, cx));
+    overterm_onboarding_view::palette_tip(start.read(cx), &key, cx)
 }
 
 // What the card asks of the window.

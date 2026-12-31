@@ -35,6 +35,8 @@ pub(crate) struct Rows {
     /// Added as each comes.
     pub reading: Vec<Task<Vec<Entry>>>,
     pub typed: Option<Typed>,
+    /// A line above the keys: the Start card's tip about the palette (T3).
+    pub tip: Option<String>,
 }
 
 pub struct Palette {
@@ -43,6 +45,7 @@ pub struct Palette {
     field: Entity<Field>,
     entries: Vec<Entry>,
     typed: Option<Typed>,
+    tip: Option<String>,
     /// Those of `entries` that what is typed made.
     of_typed: Range<usize>,
     /// Until there are more of them.
@@ -73,7 +76,7 @@ impl Palette {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let Rows { entries, reading, typed } = rows;
+        let Rows { entries, reading, typed, tip } = rows;
         let field = cx.new(|cx| Field::new("Type a command, a tab, a setting…", cx));
         let colors = FieldColors {
             text: theme.text,
@@ -113,6 +116,7 @@ impl Palette {
             of_typed: entries.len()..entries.len(),
             entries,
             typed,
+            tip,
             awaited: None,
             choosing: None,
             scope: None,
@@ -313,6 +317,9 @@ impl Palette {
         if self.marked(cx).is_some_and(|it| it.forget.is_some()) {
             node = node.child(Node::new("button").id("palette.forget").text("Forget"));
         }
+        if let Some(tip) = &self.tip {
+            node = node.child(Node::new("text").id("palette.tip").text(tip));
+        }
         node
     }
 
@@ -508,12 +515,25 @@ impl Render for Palette {
             .children(rows)
             .children(nothing);
         let tabs = self.choosing.is_none().then(|| self.tabs(cx));
+        // The Start card's T3: where the old meaning of the palette's key went. No
+        // button; it goes after the third showing.
+        let tip = self.tip.clone().map(|tip| {
+            div()
+                .id("palette.tip")
+                .flex_none()
+                .px(px(16.0))
+                .pt(px(8.0))
+                .text_size(px(11.0))
+                .text_color(theme.text2)
+                .child(tip)
+        });
         let card = over_card("Command Palette", (WIDE, HIGH), window, &theme)
             .text_size(px(12.5))
             .child(over_field(&self.field, &theme))
             .children(tabs)
             .children(heading)
             .child(rows)
+            .children(tip)
             .child(over_keys(self.keys(cx), &theme).children(self.forget_button(cx)));
         let ground = over_ground(card).capture_key_down(cx.listener(Self::key)).on_any_mouse_down(
             cx.listener(|_, _: &MouseDownEvent, _, cx| {

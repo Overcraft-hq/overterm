@@ -180,6 +180,19 @@ impl Clusters {
         context.is_as_production().then(|| context.name.clone())
     }
 
+    /// A terminal's pin whose header says production now, by the name it shows: the first
+    /// the Start card's T2 hears of.
+    pub fn pinned_production(&self) -> Option<String> {
+        let goes = self.terminals.of.values().filter(|it| it.stands == Stands::Goes);
+        let mut found: Vec<String> = goes
+            .filter_map(|held| self.contexts.get(&held.pin.context))
+            .filter(|it| it.is_as_production())
+            .map(|it| it.title().to_owned())
+            .collect();
+        found.sort();
+        found.into_iter().next()
+    }
+
     /// What the bar of a terminal says of where its `kubectl` goes, by the marks as they are
     /// now.
     pub fn word_of(&self, terminal: EntityId) -> Option<Word> {
