@@ -5,7 +5,8 @@
 //! again and not refreshed; a LogQL query lists its lines newest first, Live
 //! puts new ones on top until stopped, a line's trace opens Tempo's console;
 //! a trace's id reads its spans; a saved query is listed under its
-//! connection, put in its console and run there.
+//! connection and in ⌘K, put in its console and run there; ⌘K opens a
+//! console on a connection.
 
 use std::time::Duration;
 
@@ -244,4 +245,37 @@ fn saved_query(run: &mut Run<'_>, fake: &FakeObservability) {
     });
     let graph = observed(run, &["graph · 2 series"]);
     run.check("and runs in its console", ran && graph, || format!("{:?}", fake.asked()));
+
+    if !run.perform("palette.show") {
+        return;
+    }
+    run.drive().type_text("Requests by code");
+    let offered = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        drive.view().nodes().into_iter().any(|it| {
+            it.id.starts_with("palette.row.") && it.text.starts_with("Requests by code")
+        })
+    });
+    let view = run.view();
+    run.check("⌘K lists the saved query", offered, || view.to_string());
+    let _ = run.drive().key("enter");
+    let again = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        text(&drive.view(), "database.console.editor")
+            .is_some_and(|it| it.matches(SAVED_TEXT).count() == 2)
+    });
+    let view = run.view();
+    run.check("and puts it in its console", again, || view.to_string());
+    if run.perform("palette.show") {
+        run.drive().type_text("New Console on Logs");
+        let console = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+            drive.view().nodes().into_iter().any(|it| {
+                it.id.starts_with("palette.row.") && it.text.starts_with("New Console on Logs")
+            })
+        });
+        let _ = run.drive().key("enter");
+        let shown = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+            text(&drive.view(), "database.console").as_deref() == Some("Logs")
+        });
+        let view = run.view();
+        run.check("⌘K opens a console on each connection", console && shown, || view.to_string());
+    }
 }

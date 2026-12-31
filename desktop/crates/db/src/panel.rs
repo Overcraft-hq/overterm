@@ -1,7 +1,7 @@
 //! The page as a window has it.
 
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Row, RowKind, Stands, Workspace};
 
 use crate::hub::Databases;
 use crate::page::DatabasePage;
@@ -25,6 +25,21 @@ pub fn open_found(found: overterm_database::guess::Guess, window: &mut Window, c
         let view = workspace.update(cx, |it, cx| it.show_page(DATABASE.id, window, cx));
         if let Some(page) = view.and_then(|it| it.downcast::<DatabasePage>().ok()) {
             page.update(cx, |page, cx| page.open_found(found, window, cx));
+        }
+    });
+}
+
+/// The page shown in the window, then `then` done on it.
+fn on_page(
+    window: &mut Window,
+    cx: &mut App,
+    then: impl FnOnce(&mut DatabasePage, &mut Window, &mut Context<DatabasePage>) + 'static,
+) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.update(cx, |it, cx| it.show_page(DATABASE.id, window, cx));
+        if let Some(page) = view.and_then(|it| it.downcast::<DatabasePage>().ok()) {
+            page.update(cx, |page, cx| then(page, window, cx));
         }
     });
 }
@@ -62,6 +77,54 @@ impl Panel for DatabasePanel {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    /// A console on each connection, and each saved query — put in its
+    /// connection's console, not run —, to go to from ⌘K.
+    fn rows(&self, _: &Front, cx: &mut App) -> Option<Task<Vec<Row>>> {
+        let hub = self.0.read(cx).hub.read(cx);
+        let connections = hub.connections();
+        let saved = hub.kept.saved.clone();
+        let mut rows = Vec::new();
+        for connection in &connections {
+            let id = connection.id.clone();
+            let title = format!("New Console on {}", connection.name);
+            rows.push(
+                Row::new(
+                    RowKind::Command,
+                    format!("database.console.{id}"),
+                    title,
+                    move |window, cx| {
+                        let id = id.clone();
+                        on_page(window, cx, move |page, window, cx| {
+                            if let Some(connection) = page.connection(&id, cx) {
+                                page.console_of(&connection, None, window, cx);
+                            }
+                        });
+                    },
+                )
+                .detail(connection.kind.title()),
+            );
+        }
+        for query in saved {
+            let Some(connection) = connections.iter().find(|it| it.id == query.connection) else {
+                continue;
+            };
+            let node = crate::tree::Node::Query(connection.id.clone(), query.id.clone());
+            let row = Row::new(
+                RowKind::Command,
+                format!("database.query.{}", query.id),
+                query.name.clone(),
+                move |window, cx| {
+                    let node = node.clone();
+                    on_page(window, cx, move |page, window, cx| {
+                        page.use_query(&node, false, window, cx);
+                    });
+                },
+            );
+            rows.push(row.detail(format!("Saved query · {}", connection.name)));
+        }
+        Some(Task::ready(rows))
     }
 
     fn nodes(&self, cx: &App) -> Vec<overterm_e2e::Node> {
