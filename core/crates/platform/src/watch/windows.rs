@@ -26,8 +26,9 @@ use windows::Win32::Storage::FileSystem::{
     FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED, FILE_NOTIFY_CHANGE, FILE_NOTIFY_CHANGE_ATTRIBUTES,
     FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
     FILE_NOTIFY_CHANGE_SECURITY, FILE_NOTIFY_CHANGE_SIZE, FILE_NOTIFY_EXTENDED_INFORMATION,
-    FILE_NOTIFY_INFORMATION, GetFinalPathNameByHandleW, GetLongPathNameW, ReadDirectoryChangesExW,
-    ReadDirectoryChangesW, ReadDirectoryNotifyExtendedInformation,
+    FILE_NOTIFY_INFORMATION, FILE_STANDARD_INFO, FileStandardInfo, GetFileInformationByHandleEx,
+    GetFinalPathNameByHandleW, GetLongPathNameW, ReadDirectoryChangesExW, ReadDirectoryChangesW,
+    ReadDirectoryNotifyExtendedInformation,
 };
 use windows::Win32::System::IO::{
     CreateIoCompletionPort, GetQueuedCompletionStatus, PostQueuedCompletionStatus,
@@ -314,8 +315,24 @@ impl Root {
         Ok(Self { path: path.to_owned(), itself, above })
     }
 
-    /// Whether what is watched still has the name it was found by.
+    /// Whether what is watched still has the name it was found by, and isn't
+    /// on its way out: a folder deleted while a handle is open to it (ours)
+    /// keeps its name until the last one is closed, and the watch ends with
+    /// "Access is denied" meanwhile.
     fn is_in_place(&self) -> bool {
+        let mut standard = FILE_STANDARD_INFO::default();
+        // SAFETY: the handle is open, and the call is told how long `standard` is.
+        let is_read = unsafe {
+            GetFileInformationByHandleEx(
+                raw(&*self.itself.handle),
+                FileStandardInfo,
+                (&raw mut standard).cast(),
+                u32::try_from(size_of::<FILE_STANDARD_INFO>()).unwrap_or(u32::MAX),
+            )
+        };
+        if is_read.is_ok() && standard.DeletePending {
+            return false;
+        }
         let mut name = vec![0; 32 << 10];
         // SAFETY: the handle is open, and the call is told how long `name` is.
         let length = unsafe {
