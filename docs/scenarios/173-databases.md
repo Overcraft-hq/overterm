@@ -149,7 +149,7 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `storageScenario` (E2ERunner+Storage) | 2 | unit | a CSV previewed as rows, a log as text: `overterm-database tests/file_preview_answers.rs::previews` (checks 11, 12) |
-| `storageScenario` (E2ERunner+Storage) | 14 | kept | `databases::storage` asks its first, against `overterm-fakes`' S3: an S3 connection opens, its buckets listed, a bucket's folders and files, a folder's own files, a JSON file and a log previewed, its secret key never shown; the rest to come — New Bucket, uploads by drop with progress, downloads and Cancel, Copy… and Move…, a file in the right pane, New Folder, a folder's delete, a read-only connection uploading nothing |
+| `storageScenario` (E2ERunner+Storage) | 14 | kept | `databases::storage`, against `overterm-fakes`' S3: an S3 connection opens, its buckets listed, a bucket's folders and files, a folder's own files, a JSON file and a log previewed beside the list (the file's place, as the right-hand pane was), its secret key never shown; New Bucket, a file and a folder dropped and uploaded each a transfer done, a download done with its file and Cancel on another, the transfers dismissed, Copy… and Move…, New Folder, a folder's delete asked and taking every file in it, a read-only connection offering no upload and uploading nothing dropped |
 
 <details><summary>The checks</summary>
 

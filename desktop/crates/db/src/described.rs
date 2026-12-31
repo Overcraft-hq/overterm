@@ -103,7 +103,7 @@ impl DatabasePage {
                 node = node.child(redis_keys(keys.read(cx), cx));
             }
             if let Some(storage) = &console.storage {
-                node = node.child(storage_node(storage.read(cx)));
+                node = node.child(storage_node(storage.read(cx), storage.read(cx).writes(cx), cx));
             }
             if let Some((observed, _)) = &console.observed {
                 node = node.child(
@@ -182,6 +182,10 @@ impl DatabasePage {
             return Some(Ok(()));
         }
         let storage = || console.as_ref().and_then(|it| it.read(cx).storage.clone());
+        if id.starts_with("database.storage.") || id.starts_with("database.transfer.") {
+            let Some(storage) = storage() else { return Some(Err("No files are shown.".into())) };
+            return press_storage(&storage, id, window, cx);
+        }
         if let Some(bucket) = id.strip_prefix("database.bucket.") {
             let Some(storage) = storage() else { return Some(Err("No files are shown.".into())) };
             storage.update(cx, |it, cx| it.open(bucket.to_owned(), String::new(), cx));
@@ -201,6 +205,86 @@ impl DatabasePage {
             return Some(Ok(()));
         }
         None
+    }
+}
+
+/// A storage verb pressed: New Bucket…, New Folder…, Delete Folder…, the
+/// shown file's Download…, Copy…, Move… and Delete…, a transfer's Cancel
+/// and ×. `database.storage.drop:<path>|<path>…` is those paths dropped on
+/// the list — no press drops, so a scenario names them. Download… answers
+/// the save panel with its first offer, the Downloads folder.
+fn press_storage(
+    storage: &gpui::Entity<crate::storage::StorageView>,
+    id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<(), String>> {
+    use crate::storage::Naming;
+    if let Some(paths) = id.strip_prefix("database.storage.drop:") {
+        let paths = paths.split('|').map(std::path::PathBuf::from).collect();
+        storage.update(cx, |it, cx| it.upload_paths(paths, cx));
+        return Some(Ok(()));
+    }
+    if let Some(transfer) = id.strip_prefix("database.transfer.") {
+        let (number, verb) = transfer.split_once('.')?;
+        let number: u64 = number.parse().ok()?;
+        match verb {
+            "cancel" => storage.update(cx, |it, cx| it.cancel(number, cx)),
+            "dismiss" => storage.update(cx, |it, cx| it.dismiss(number, cx)),
+            _ => return None,
+        }
+        return Some(Ok(()));
+    }
+    let shown = storage.read(cx).file.as_ref().map(|(key, _)| key.clone());
+    let writes = storage.read(cx).writes(cx);
+    let verb = id.strip_prefix("database.storage.")?;
+    let file = |verb: &str| match &shown {
+        Some(key) => Ok(key.clone()),
+        None => Err(format!("No file is shown to {verb}.")),
+    };
+    let refused = || Some(Err("This connection only reads.".to_owned()));
+    match verb {
+        "new-bucket" | "new-folder" | "delete-folder" | "file.copy" | "file.move"
+        | "file.delete"
+            if !writes =>
+        {
+            refused()
+        }
+        "new-bucket" => {
+            storage.update(cx, |it, cx| it.begin_naming(Naming::Bucket, window, cx));
+            Some(Ok(()))
+        }
+        "new-folder" => {
+            storage.update(cx, |it, cx| it.begin_naming(Naming::Folder, window, cx));
+            Some(Ok(()))
+        }
+        "delete-folder" => {
+            let prefix = storage.read(cx).prefix.clone();
+            if prefix.is_empty() {
+                return Some(Err("No folder is open.".into()));
+            }
+            storage.update(cx, |it, cx| it.delete(prefix, cx));
+            Some(Ok(()))
+        }
+        "file.download" => Some(file("download").map(|key| {
+            storage.update(cx, |it, cx| {
+                let to = it.first_offer(&key);
+                if let Some(folder) = to.parent() {
+                    let _ = std::fs::create_dir_all(folder);
+                }
+                it.download_to(key, to, cx);
+            });
+        })),
+        "file.copy" => Some(file("copy").map(|key| {
+            storage.update(cx, |it, cx| it.begin_naming(Naming::Copy(key), window, cx));
+        })),
+        "file.move" => Some(file("move").map(|key| {
+            storage.update(cx, |it, cx| it.begin_naming(Naming::Move(key), window, cx));
+        })),
+        "file.delete" => Some(file("delete").map(|key| {
+            storage.update(cx, |it, cx| it.delete(key, cx));
+        })),
+        _ => None,
     }
 }
 
@@ -240,7 +324,7 @@ fn redis_keys(keys: &crate::redis::RedisKeys, cx: &App) -> Described {
 }
 
 /// A storage connection's buckets, the folder open, its files and the one shown.
-fn storage_node(storage: &crate::storage::StorageView) -> Described {
+fn storage_node(storage: &crate::storage::StorageView, writes: bool, cx: &App) -> Described {
     use crate::storage::Shown;
     let place = match &storage.bucket {
         Some(bucket) => format!("{bucket}/{}", storage.prefix),
@@ -253,6 +337,22 @@ fn storage_node(storage: &crate::storage::StorageView) -> Described {
     if let Some((said, failed)) = &storage.said {
         let said = Described::new("said").id("database.storage.said").text(said);
         node = node.child(if *failed { said.state("problem") } else { said });
+    }
+    if writes {
+        let button = |id: &str, words: &str| Described::new("button").id(id).text(words);
+        node = node.child(button("database.storage.new-bucket", "New Bucket…"));
+        if storage.bucket.is_some() {
+            node = node
+                .child(button("database.storage.new-folder", "New Folder…"))
+                .child(Described::new("drop").id("database.storage.drop").text("Upload…"));
+        }
+        if !storage.prefix.is_empty() {
+            node = node.child(button("database.storage.delete-folder", "Delete Folder…"));
+        }
+    }
+    if let Some((naming, field, _)) = &storage.naming {
+        let words = format!("{} · {}", naming.title(), field.read(cx).text());
+        node = node.child(Described::new("field").id("database.storage.naming").text(&words));
     }
     for bucket in &storage.buckets {
         let mut row = Described::new("row")
@@ -286,8 +386,17 @@ fn storage_node(storage: &crate::storage::StorageView) -> Described {
             Shown::Failed(why) => (why.clone(), true),
         };
         let file = Described::new("file").id("database.storage.file").text(&words);
-        let file = if failed { file.state("problem") } else { file };
-        node = node.child(file.child(Described::new("note").text(key)));
+        let mut file = if failed { file.state("problem") } else { file };
+        file = file.child(Described::new("note").text(key));
+        let mut verbs = vec![("download", "Download…")];
+        if writes {
+            verbs.extend([("copy", "Copy…"), ("move", "Move…"), ("delete", "Delete…")]);
+        }
+        for (verb, words) in verbs {
+            let id = format!("database.storage.file.{verb}");
+            file = file.child(Described::new("button").id(&id).text(words));
+        }
+        node = node.child(file);
     }
     for transfer in &storage.transfers {
         let state = if let Some(why) = &transfer.error {
@@ -299,10 +408,14 @@ fn storage_node(storage: &crate::storage::StorageView) -> Described {
         } else {
             "Running".into()
         };
+        let row = format!("database.transfer.{}", transfer.id);
+        let (verb, words) =
+            if transfer.running() { ("cancel", "Cancel") } else { ("dismiss", "×") };
         node = node.child(
             Described::new("transfer")
-                .id(&format!("database.transfer.{}", transfer.id))
-                .text(&format!("{} · {state}", transfer.name)),
+                .id(&row)
+                .text(&format!("{} · {state}", transfer.name))
+                .child(Described::new("button").id(&format!("{row}.{verb}")).text(words)),
         );
     }
     node
