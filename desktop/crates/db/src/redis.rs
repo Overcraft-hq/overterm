@@ -524,7 +524,18 @@ impl RedisKeys {
         cx.notify();
     }
 
-    fn toggle_folder(&mut self, prefix: String, cx: &mut Context<Self>) {
+    /// Whether a key may be made or changed here.
+    pub fn writes(&self) -> bool {
+        !self.read_only
+    }
+
+    /// The key's page closed, the keys in its place.
+    pub fn back(&mut self, cx: &mut Context<Self>) {
+        self.key = None;
+        cx.notify();
+    }
+
+    pub fn toggle_folder(&mut self, prefix: String, cx: &mut Context<Self>) {
         if !self.open.remove(&prefix) {
             self.open.insert(prefix);
         }
