@@ -45,6 +45,7 @@ mod hub;
 mod observe;
 mod page;
 mod panel;
+mod pubsub;
 mod redis;
 mod redis_key;
 mod row;

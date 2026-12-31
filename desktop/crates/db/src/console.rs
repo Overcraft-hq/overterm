@@ -130,6 +130,9 @@ pub struct Console {
     /// A Redis database's keys in the console's place.
     pub keys: Option<(Entity<crate::redis::RedisKeys>, Subscription)>,
     pub shows_keys: bool,
+    /// Redis's Pub/Sub in the console's place.
+    pub pubsub: Option<Entity<crate::pubsub::PubSub>>,
+    pub shows_pubsub: bool,
     /// Save Query's name, while it is asked.
     pub naming: Option<Naming>,
     /// The `:name` values, while they are asked.
@@ -234,6 +237,8 @@ impl Console {
             shows_history: false,
             keys: None,
             shows_keys: false,
+            pubsub: None,
+            shows_pubsub: false,
             tail: None,
             observed: None,
             storage: None,
@@ -367,6 +372,7 @@ impl Console {
     pub fn toggle_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shows_keys = !self.shows_keys;
         (self.shows_history, self.shows_server, self.shows_users) = (false, false, false);
+        self.shows_pubsub = false;
         if self.shows_keys && self.keys.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let connection = self.connection.clone();
@@ -394,12 +400,35 @@ impl Console {
         self.set_shown(shown, cx);
     }
 
+    /// Pub/Sub, or the console again. Left, it stops listening.
+    pub fn toggle_pubsub(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shows_pubsub = !self.shows_pubsub;
+        (self.shows_history, self.shows_server, self.shows_users) = (false, false, false);
+        self.shows_keys = false;
+        if self.shows_pubsub && self.pubsub.is_none() {
+            let (session, theme) = (self.session.clone(), self.theme);
+            let connection = self.connection.clone();
+            let asker = crate::asker::Asker { workspace: self.window.clone(), handle: self.handle };
+            self.pubsub = Some(cx.new(|cx| {
+                crate::pubsub::PubSub::new(session, &connection, (theme, asker), window, cx)
+            }));
+        }
+        if !self.shows_pubsub
+            && let Some(pubsub) = &self.pubsub
+        {
+            pubsub.update(cx, |it, cx| it.stop(cx));
+        }
+        let shown = self.is_shown;
+        self.set_shown(shown, cx);
+    }
+
     /// The history, or the console again.
     pub fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shows_history = !self.shows_history;
         self.shows_server = false;
         self.shows_users = false;
         self.shows_keys = false;
+        self.shows_pubsub = false;
         if self.shows_history && self.history.is_none() {
             let Some(hub) = self.hub.upgrade() else { return };
             let (connection, theme) = (self.connection.clone(), self.theme);
@@ -1500,6 +1529,7 @@ impl Console {
         self.shows_users = false;
         self.shows_history = false;
         self.shows_keys = false;
+        self.shows_pubsub = false;
         if self.shows_server && self.server.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let (workspace, handle) = (self.window.clone(), self.handle);
@@ -1517,6 +1547,7 @@ impl Console {
         self.shows_server = false;
         self.shows_history = false;
         self.shows_keys = false;
+        self.shows_pubsub = false;
         if self.shows_users && self.users.is_none() {
             let (session, theme) = (self.session.clone(), self.theme);
             let (workspace, handle) = (self.window.clone(), self.handle);
@@ -1563,6 +1594,9 @@ impl Console {
         }
         if let Some((keys, _)) = &self.keys {
             keys.update(cx, |it, cx| it.apply(theme, cx));
+        }
+        if let Some(pubsub) = &self.pubsub {
+            pubsub.update(cx, |it, cx| it.apply(theme, cx));
         }
         if let Some((observed, _)) = &self.observed {
             observed.update(cx, |it, cx| it.apply(theme, cx));
@@ -1670,6 +1704,12 @@ impl Render for Console {
                 push(words, false, &theme)
                     .debug_selector(|| "redis keys".into())
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_keys(window, cx)))
+            }))
+            .children(self.connection.kind.is_redis().then(|| {
+                let words = if self.shows_pubsub { "Console" } else { "Pub/Sub" };
+                push(words, false, &theme)
+                    .debug_selector(|| "redis pubsub".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_pubsub(window, cx)))
             }))
             .child({
                 let words = if self.shows_history { "Console" } else { "History" };
@@ -1886,6 +1926,15 @@ impl Render for Console {
                         .child(div().text_color(theme.text3).child("read only here")),
                 )
                 .child(div().flex_1().min_h_0().child(storage.clone()));
+        }
+        if let (true, Some(pubsub)) = (self.shows_pubsub, &self.pubsub) {
+            return div()
+                .id("console")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(pubsub.clone()));
         }
         if let (true, Some((keys, _))) = (self.shows_keys, &self.keys) {
             return div()

@@ -18,6 +18,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
+overterm-fakes = { path = "../fakes" }
 serde_json.workspace = true
 futures = { workspace = true, features = ["executor"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
