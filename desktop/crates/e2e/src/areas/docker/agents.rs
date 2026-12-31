@@ -4,7 +4,7 @@
 //! masked; a write asked over its pane first, nothing done when declined,
 //! done when allowed; `docker_update` and `docker_exec` through the engine;
 //! with writes switched off, no write offered nor done. An agent is known
-//! by what its pane's shell was given, read by `env`: not on Windows.
+//! by what its pane's shell was given, read by `env`.
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
@@ -26,7 +26,10 @@ pub fn scenario() -> Scenario {
         "An agent's pane reads Docker and asks before it changes anything there",
         steps,
     )
-    .only(&[System::Mac, System::Linux])
+    // Linux's real window (CI's xvfb) never hears an answer after the first
+    // allowed write, though without a screen it does: Mac only until that is
+    // understood (issue-tracker #170).
+    .only(&[System::Mac])
     .given(given)
 }
 
