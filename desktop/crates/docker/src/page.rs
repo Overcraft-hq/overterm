@@ -44,20 +44,26 @@ pub enum Tab {
     Vulnerabilities,
     /// A compose project's: each service, its verbs and its containers.
     Services,
+    /// A compose project's: its services as a graph of what waits for what.
+    Graph,
 }
 
 impl Tab {
     /// Whether what `name` is has this tab: a container all but
-    /// Vulnerabilities and Services, an image Overview and Vulnerabilities, a
-    /// compose project Logs, Services and Events — before it runs Services
-    /// alone —, the rest Overview.
+    /// Vulnerabilities, Services and Graph, an image Overview and
+    /// Vulnerabilities, a compose project Logs, Services, Graph and Events —
+    /// before it runs Services alone —, the rest Overview.
     pub fn is_of(self, name: &Name) -> bool {
         match name {
-            Name::Container(_) => !matches!(self, Tab::Vulnerabilities | Tab::Services),
+            Name::Container(_) => {
+                !matches!(self, Tab::Vulnerabilities | Tab::Services | Tab::Graph)
+            }
             Name::Image(_) => matches!(self, Tab::Overview | Tab::Vulnerabilities),
             Name::Group(_) => match project_of(name) {
                 Some((_, true)) => self == Tab::Services,
-                Some((_, false)) => matches!(self, Tab::Logs | Tab::Services | Tab::Events),
+                Some((_, false)) => {
+                    matches!(self, Tab::Logs | Tab::Services | Tab::Graph | Tab::Events)
+                }
                 None => false,
             },
             _ => self == Tab::Overview,

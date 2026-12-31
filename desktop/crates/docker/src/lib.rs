@@ -39,6 +39,7 @@ mod database;
 mod described;
 mod engine;
 mod files;
+mod graph;
 mod here;
 mod hub;
 mod inspect;

@@ -13,7 +13,8 @@
 //! section as its line in the side. `<row>.add` is a ⌘-click adding it,
 //! `<row>.menu` its right-click menu, `<group>.fold` its chevron. The
 //! detail's tabs are `docker.tab.<word>`; a project's services
-//! `docker.service.<name>`, each verb on its header `….<word>`; its log
+//! `docker.service.<name>`, each verb on its header `….<word>`; its graph's
+//! edges `docker.graph`, each node `docker.graph.<service>`; its log
 //! `docker.logs`, its events `docker.events`. The right slot's detail is the
 //! same under `docker.slot.`.
 
@@ -112,6 +113,28 @@ impl DockerPage {
             let said: Vec<String> = entries.iter().map(|it| it.summary.clone()).collect();
             nodes.push(Node::new("list").id(&format!("{prefix}.events")).text(&said.join("\n")));
         }
+        if let Some(project) = project.as_ref().filter(|_| self.tab == Tab::Graph) {
+            let graph = self.graph_of(project, cx);
+            let edges: Vec<String> =
+                graph.edges.iter().map(|it| format!("{} → {}", it.from, it.to)).collect();
+            nodes.push(Node::new("group").id(&format!("{prefix}.graph")).text(&edges.join("\n")));
+            for it in &graph.nodes {
+                let said = if it.ports.is_empty() {
+                    format!("{}, {}, column {}", it.name, it.word, it.layer)
+                } else {
+                    format!(
+                        "{}, {}, column {}, {}",
+                        it.name,
+                        it.word,
+                        it.layer,
+                        it.ports.join(", ")
+                    )
+                };
+                nodes.push(
+                    Node::new("button").id(&format!("{prefix}.graph.{}", it.name)).text(&said),
+                );
+            }
+        }
         if let Some(project) = project.filter(|_| self.tab == Tab::Services) {
             for service in &project.services {
                 let id = format!("{prefix}.service.{}", service.name);
@@ -190,10 +213,11 @@ impl DockerPage {
 }
 
 /// The detail's tabs, by the word a scenario names them with.
-const TABS: [(&str, Tab); 8] = [
+const TABS: [(&str, Tab); 9] = [
     ("overview", Tab::Overview),
     ("logs", Tab::Logs),
     ("services", Tab::Services),
+    ("graph", Tab::Graph),
     ("terminal", Tab::Terminal),
     ("files", Tab::Files),
     ("inspect", Tab::Inspect),
@@ -231,6 +255,15 @@ impl DockerPage {
                 return Some(Err(format!("{word} isn't a tab of what is open")));
             }
             self.set_tab(tab, cx);
+            return Some(Ok(()));
+        }
+        if let Some(service) = rest.strip_prefix("graph.") {
+            let project = self.opened_project(cx)?;
+            let found = project.services.iter().find(|it| it.name == service)?;
+            let Some(container) = found.containers.iter().find(|it| !it.is_one_off()) else {
+                return Some(Err(format!("{service} has no container")));
+            };
+            self.open_detail(Name::Container(container.id.clone()), cx);
             return Some(Ok(()));
         }
         let (service, word) = rest.strip_prefix("service.")?.rsplit_once('.')?;
