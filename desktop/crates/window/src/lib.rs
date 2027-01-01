@@ -134,6 +134,6 @@ pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use slots::{Draw, Place as SlotPlace, Say, Slot, SlotPress, set_slot};
 pub use tab_list::{TAB_LIST, TabList};
-pub use theme::{ChromeTheme, Tone, color, status};
+pub use theme::{Access, ChromeTheme, StatusDotKind, Tone, color, status, status_dot};
 pub use wanted::{Agents, Waits, every_tab, go_to_tab, show_info, waits, wanted};
 pub use workspace::{Workspace, performs};

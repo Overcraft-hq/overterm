@@ -91,6 +91,11 @@ pub struct TerminalSettings {
     /// Kept from other programs whatever runs, while the pane has the keyboard: the app's
     /// own setting, which Ghostty's files don't have.
     pub secure_input: bool,
+    /// The chrome around the terminal drawn at high contrast, and its status dots with
+    /// shapes: the app's accessibility settings, the system's answer folded in — never
+    /// Ghostty's, whose files don't have them. The terminal's own text doesn't go by them.
+    pub high_contrast: bool,
+    pub status_shapes: bool,
     /// These four are for the next shell started.
     pub command: Option<Command>,
     /// The same for an app's first pane.
@@ -167,6 +172,8 @@ impl Default for TerminalSettings {
             plain_links: true,
             auto_secure_input: true,
             secure_input: false,
+            high_contrast: false,
+            status_shapes: false,
             command: None,
             initial_command: None,
             shell_integration: ShellIntegration::default(),

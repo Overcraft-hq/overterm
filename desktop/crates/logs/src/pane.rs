@@ -16,7 +16,8 @@ use overterm_logs::errors::{self, AROUND, Entry as Error, Pin};
 use overterm_logs::feed::LogFeed;
 use overterm_logs::line::LogLine;
 use overterm_window::{
-    ChromeTheme, Entry, Icon, MenuItem, Workspace, button, color, push, status, tip,
+    ChromeTheme, Entry, Icon, MenuItem, StatusDotKind, Workspace, button, color, push, status,
+    status_dot, tip,
 };
 
 use crate::lines::{self, DRAWN, Least, Picked, Shown, Sought, Takes};
@@ -522,6 +523,11 @@ impl LogPane {
             Following::Idle => ("Stopped", theme.text3, self.stopped_help.clone()),
             Following::Stopped(why) => ("Stopped", theme.text3, why.clone().into()),
         };
+        let kind = match &self.following {
+            Following::Following => StatusDotKind::Good,
+            Following::Opening => StatusDotKind::Pending,
+            Following::Idle | Following::Stopped(_) => StatusDotKind::Idle,
+        };
         let selector = format!("{}.logs.following", self.id);
         div()
             .id("following")
@@ -532,7 +538,7 @@ impl LogPane {
             .gap(px(4.0))
             .aria_label(words)
             .tooltip(tip(help, theme))
-            .child(div().size(px(7.0)).rounded_full().bg(ink))
+            .child(status_dot(kind, ink, px(7.0), theme))
             .child(div().text_color(theme.text3).child(words))
     }
 }

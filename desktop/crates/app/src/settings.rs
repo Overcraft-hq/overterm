@@ -487,6 +487,28 @@ impl Settings {
         }
     }
 
+    /// The chrome's contrast and whether its status dots take shapes, where the system says
+    /// what `platform` reads of it: as the person set each, else as the system has it.
+    pub fn access(&self, platform: &overterm_platform::Platform) -> overterm_window::Access {
+        self.access_of(platform.increases_contrast(), platform.differentiates_without_colour())
+    }
+
+    pub fn access_of(
+        &self,
+        contrast: Option<bool>,
+        shapes: Option<bool>,
+    ) -> overterm_window::Access {
+        let high_contrast = match &*self.word("accessibility.contrast") {
+            "high" => true,
+            "standard" => false,
+            _ => contrast == Some(true),
+        };
+        let always = self.word("accessibility.statusShapes") == "always";
+        let shapes =
+            overterm_settings::status_dot::differentiate(None, always, shapes == Some(true));
+        overterm_window::Access { high_contrast, shapes }
+    }
+
     fn bell(&self) -> Bell {
         let does = self.word("terminal.bell");
         let is = |it: &str| does == it || does == "both";
