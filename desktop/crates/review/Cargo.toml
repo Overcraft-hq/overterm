@@ -14,6 +14,7 @@ overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-github = { path = "../../../core/crates/github" }
 overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]

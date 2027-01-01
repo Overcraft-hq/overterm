@@ -4,6 +4,7 @@
 //!
 //! | Module | What |
 //! |---|---|
+//! | `keys` | the sheet `?` shows: the page's keys and the lines' |
 //! | `layout` | split or unified, the dividers dragged, kept for every review |
 //! | `load` | its files read at once, a file's diff when looked at; git's or `gh pr diff`'s |
 //! | `page` | the review: which file, viewed, the filter, the changes `n` and `p` go to |
@@ -15,6 +16,7 @@
 //! Nothing is read while the page isn't on screen but what was asked for, and
 //! every run is the runner's.
 
+mod keys;
 mod layout;
 mod load;
 mod page;
@@ -134,10 +136,24 @@ impl Panel for Review {
             files = files.child(row);
         }
         let diff = Node::new("list").id("review.diff").text(&page.laid.len().to_string());
-        vec![switch, files, diff]
+        let mut nodes =
+            vec![switch, files, diff, Node::new("button").id("review.keysButton").text("Keys")];
+        if page.shows_keys {
+            let mut sheet = Node::new("dialog").id("review.keys").text("Keys in the review");
+            for (key, says) in keys::KEYS {
+                sheet = sheet.child(Node::new("row").id(&format!("review.keys.{key}")).text(says));
+            }
+            nodes.push(sheet);
+        }
+        nodes
     }
 
     fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        if id == "review.keysButton" {
+            let page = self.0.clone();
+            window.defer(cx, move |_, cx| page.update(cx, |it, cx| it.toggle_keys(cx)));
+            return Some(Ok(()));
+        }
         let layout = match id {
             "review.layout.split" => layout::Layout::Split,
             "review.layout.unified" => layout::Layout::Unified,

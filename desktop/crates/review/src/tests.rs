@@ -510,3 +510,20 @@ fn unified_and_the_dividers_are_kept_for_the_next_review(cx: &mut TestAppContext
     let kept = stage.cx.update(|_, cx| Laying::recalled(cx));
     assert_eq!(kept.layout, Layout::Split);
 }
+
+#[gpui::test]
+fn question_mark_shows_the_keys_and_any_key_puts_them_away(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    stage.keys("?");
+    assert!(stage.read(|it| it.shows_keys));
+    // The key that closes it does nothing else.
+    let before = stage.selected();
+    stage.keys("j");
+    assert!(!stage.read(|it| it.shows_keys));
+    assert_eq!(stage.selected(), before);
+    // Typed in the filter, it is a letter of the filter.
+    stage.keys("/");
+    stage.cx.simulate_input("?");
+    stage.cx.run_until_parked();
+    assert!(!stage.read(|it| it.shows_keys));
+}

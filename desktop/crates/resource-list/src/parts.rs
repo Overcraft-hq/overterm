@@ -127,7 +127,7 @@ pub struct Sheet<'a> {
     pub title: &'static str,
     /// Each group with its keys and what they do.
     pub keys: Vec<(&'static str, Vec<(&'a str, &'a str)>)>,
-    /// The filter's words and what each takes.
+    /// The filter's words and what each takes; none, and it has no column.
     pub words: Vec<(String, String)>,
     pub note: &'static str,
 }
@@ -162,8 +162,10 @@ impl Sheet<'_> {
             let all = all.iter().map(|(sign, title)| line(sign, 56.0, title));
             keys = keys.child(heading(group)).children(all);
         }
+        let has_words = !self.words.is_empty();
         let words = self.words.iter().map(|(name, says)| line(name, 72.0, says));
-        let words = column().child(heading("Words of the filter")).children(words);
+        let words =
+            has_words.then(|| column().child(heading("Words of the filter")).children(words));
         let (closes, away) = (close.clone(), close);
         let shut = button("close", Icon::CLOSE, px(22.0), "Close  Esc", theme);
         let title = div()
@@ -196,7 +198,7 @@ impl Sheet<'_> {
             .border_1()
             .border_color(theme.menu_edge)
             .child(title)
-            .child(div().flex().gap(px(24.0)).child(keys).child(words))
+            .child(div().flex().gap(px(24.0)).child(keys).children(words))
             .child(note);
         div()
             .id("behind the keys")

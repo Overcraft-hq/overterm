@@ -86,6 +86,10 @@ impl ReviewPage {
             .children(self.pull_line())
             .child(self.small().child(format!("{count}  +{added} −{removed}")))
             .child(self.layout_switch(cx))
+            .child(
+                button("the review's keys", Icon::KEYS, px(22.0), "Keys  ?", theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_keys(cx))),
+            )
             .child(reload)
     }
 
@@ -563,6 +567,16 @@ impl ReviewPage {
         if !self.focus.is_focused(window) {
             return;
         }
+        // Any key closes the sheet, and does nothing else.
+        if self.shows_keys {
+            self.shows_keys = false;
+            cx.stop_propagation();
+            return cx.notify();
+        }
+        if overterm_resource_list::typed(event) == Some("?") {
+            self.toggle_keys(cx);
+            return cx.stop_propagation();
+        }
         let modifiers = event.keystroke.modifiers;
         if modifiers.secondary(cx) && !modifiers.shift && event.keystroke.key == "c" {
             if self.copy_picked(cx) {
@@ -693,6 +707,7 @@ impl Render for ReviewPage {
             .children(self.section.as_ref().map(|it| it.view()))
             .child(div().flex().flex_1().min_h_0().child(list).child(diff))
             .children(self.follow_drag(cx))
+            .children(self.shows_keys.then(|| self.sheet(cx)))
     }
 }
 

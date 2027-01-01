@@ -115,6 +115,8 @@ pub(crate) struct ChangesPane {
     pub grouping: Option<Task<()>>,
     /// The message Draft or Commit Alone wrote, while nobody changed it.
     pub prefilled: Option<String>,
+    /// `?`'s sheet of the pane's keys: any key closes it.
+    pub shows_keys: bool,
     _message: Subscription,
     /// How often the checkout was read.
     #[cfg(test)]
@@ -197,6 +199,7 @@ impl ChangesPane {
             grouped: None,
             grouping: None,
             prefilled: None,
+            shows_keys: false,
             _message: listening,
             #[cfg(test)]
             reads: 0,
