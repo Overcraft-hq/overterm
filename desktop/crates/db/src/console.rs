@@ -304,6 +304,47 @@ impl Console {
         statements::to_run(self.connection.kind, &text, selected).join(";\n")
     }
 
+    /// Explain: the plan of the statement at the caret in the result, the
+    /// statement itself not run (Analyze runs a read to time it); not kept
+    /// in the history.
+    pub fn explain(&mut self, analyze: bool, cx: &mut Context<Self>) {
+        if self.is_running(cx) || !self.pending.is_empty() {
+            return;
+        }
+        let statement = self.statement(cx);
+        let plan = match overterm_database::explain::plan(self.connection.kind, &statement, analyze)
+        {
+            Ok(plan) => plan,
+            Err(why) => {
+                self.status = Some((why, true));
+                return cx.notify();
+            }
+        };
+        let (console, limit) = (cx.weak_entity(), self.wishes.row_limit);
+        let (sent_statement, note) = (plan.statement.clone(), plan.note);
+        self.status = Some(("Explaining…".into(), false));
+        let sent = self.session.update(cx, |it, cx| {
+            it.run(plan.statement, limit, cx, move |ran, cx| {
+                let _ = console.update(cx, |it, cx| {
+                    it.answered(sent_statement, ran, None, (limit, TimeRange::H1, 0.0), false, cx);
+                    if matches!(it.status, Some((_, false))) {
+                        let what = if analyze { "Plan, timed" } else { "Plan · nothing ran" };
+                        let words = match &note {
+                            Some(note) => format!("{what} · {note}"),
+                            None => what.to_owned(),
+                        };
+                        it.status = Some((words, false));
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        if !sent {
+            self.status = Some(("The connection isn't open.".into(), true));
+        }
+        cx.notify();
+    }
+
     /// Save Query: its name asked in the console's place, the subject of
     /// the statement offered.
     pub fn begin_save(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -1724,6 +1765,24 @@ impl Render for Console {
                     .debug_selector(|| "history".into())
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_history(window, cx)))
             })
+            .children(
+                overterm_database::explain::plan(self.connection.kind, "SELECT 1", false)
+                    .is_ok()
+                    .then(|| {
+                        push("Explain", false, &theme)
+                            .debug_selector(|| "explain".into())
+                            .on_click(cx.listener(|this, _, _, cx| this.explain(false, cx)))
+                    }),
+            )
+            .children(
+                overterm_database::explain::plan(self.connection.kind, "SELECT 1", true)
+                    .is_ok()
+                    .then(|| {
+                        push("Explain Analyze", false, &theme)
+                            .debug_selector(|| "explain analyze".into())
+                            .on_click(cx.listener(|this, _, _, cx| this.explain(true, cx)))
+                    }),
+            )
             .child(
                 push("Save Query…", false, &theme).debug_selector(|| "save query".into()).on_click(
                     cx.listener(|this, _, window, cx| {

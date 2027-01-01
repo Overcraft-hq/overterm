@@ -109,6 +109,16 @@ impl DatabasePage {
                 )
                 .child(Described::new("button").id("database.console.run").text("Run"))
                 .child(Described::new("button").id("database.console.close").text("Close Console"));
+            if overterm_database::explain::plan(console.connection.kind, "SELECT 1", false).is_ok()
+            {
+                node = node
+                    .child(Described::new("button").id("database.console.explain").text("Explain"))
+                    .child(
+                        Described::new("button")
+                            .id("database.console.analyze")
+                            .text("Explain Analyze"),
+                    );
+            }
             if console.transaction.open {
                 node = node.state("transaction");
             }
@@ -307,6 +317,12 @@ impl DatabasePage {
             let Some(at) = self.console else { return Some(Err("No console is shown.".into())) };
             // What it asks is the window's, which is busy with this press.
             cx.defer_in(window, move |it, window, cx| it.close_console(at, window, cx));
+            return Some(Ok(()));
+        }
+        if id == "database.console.explain" || id == "database.console.analyze" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            let analyze = id == "database.console.analyze";
+            console.update(cx, |it, cx| it.explain(analyze, cx));
             return Some(Ok(()));
         }
         if id == "database.filter" {
