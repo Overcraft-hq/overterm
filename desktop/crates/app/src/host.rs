@@ -18,6 +18,7 @@ use gpui::{
 };
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
+use overterm_agents::brief::Brief;
 use overterm_agents::start::Conversation;
 use overterm_agents_view::{AGENTS, Agents, SESSION, SESSIONS, Shows};
 use overterm_api_page::{API, ApiPanel};
@@ -980,6 +981,17 @@ fn listen(
         }
         EditorEvent::Follow(to) => document.update(cx, |it, cx| it.follow(to, window, cx)),
         EditorEvent::Link(address) => cx.open_url(address),
+        EditorEvent::FixProblems(fix) => {
+            let brief = Brief {
+                subject: fix.subject.clone(),
+                text: fix.text.clone(),
+                question: fix.question.clone(),
+                is_made: true,
+                folder: document.read(cx).file().parent().map(Path::to_owned),
+                ..Brief::default()
+            };
+            workspace.ask_agent(brief, window, cx);
+        }
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {
             Some(Pressed::Goes(target)) => {
                 let here = window.window_handle().downcast();

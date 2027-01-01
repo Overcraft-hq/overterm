@@ -199,6 +199,9 @@ pub enum EditorEvent {
     /// want of the merge. Git hears of it from the owner, if it was offered
     /// ([`EditorPane::offer_mark_resolved`]).
     Resolved,
+    /// The problems of the open files, for an agent to fix: the app's Ask an
+    /// Agent sheet shows it, and sends nothing the person doesn't.
+    FixProblems(crate::FixBrief),
     /// Return in a field of one line.
     Entered {
         shift: bool,
@@ -1051,6 +1054,7 @@ impl Render for EditorPane {
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
+            .on_action(cx.listener(|pane, _: &keys::FixProblems, _, cx| pane.fix_problems(cx)))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
             .when(self.has_commit(cx), |it| {
                 it.on_action(cx.listener(|pane, _: &keys::ShowCommit, window, cx| {

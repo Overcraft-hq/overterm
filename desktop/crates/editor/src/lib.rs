@@ -33,6 +33,7 @@ mod editing;
 mod elsewhere;
 mod files;
 mod filling;
+mod fixing;
 mod folding;
 mod folds;
 mod foot;
@@ -74,6 +75,7 @@ mod vim;
 
 pub use elsewhere::{Opener, Others};
 pub use files::Files;
+pub use fixing::FixBrief;
 pub use helping::{Found, Helper, Helps, Stands, Wants};
 pub use history::History;
 pub use keys::{
