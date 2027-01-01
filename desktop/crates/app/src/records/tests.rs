@@ -19,10 +19,23 @@ struct Rig {
 }
 
 #[track_caller]
-fn until(cx: &mut TestAppContext, what: &str, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
+fn until(cx: &mut TestAppContext, what: &str, is_so: impl FnMut(&mut TestAppContext) -> bool) {
+    until_told(cx, what, is_so, |_| String::new());
+}
+
+/// As `until`, with what is there when it gives up.
+#[track_caller]
+fn until_told(
+    cx: &mut TestAppContext,
+    what: &str,
+    mut is_so: impl FnMut(&mut TestAppContext) -> bool,
+    tell: impl Fn(&mut TestAppContext) -> String,
+) {
     let begun = Instant::now();
     while !is_so(cx) {
-        assert!(begun.elapsed() < Duration::from_secs(60), "never: {what}");
+        if begun.elapsed() >= Duration::from_secs(60) {
+            panic!("never: {what}{}", tell(cx));
+        }
         std::thread::sleep(Duration::from_millis(5));
         cx.executor().advance_clock(Duration::from_millis(20));
         cx.run_until_parked();
@@ -223,7 +236,10 @@ fn the_way_back_is_asked_about_and_can_be_undone(cx: &mut TestAppContext) {
     rig.restores(cx);
     rig.asked(cx);
     cx.simulate_prompt_answer("Restore");
-    until(cx, "all is there again", |_| rig.says("more.txt") == "later\n");
+    let tell = |cx: &mut TestAppContext| {
+        format!("; the corner says {:?}, asked {:?}", rig.corner(cx), cx.pending_prompt())
+    };
+    until_told(cx, "all is there again", |_| rig.says("more.txt") == "later\n", tell);
     assert_eq!((rig.says("cart.txt"), rig.says("new.txt")), ("two\n".into(), "made\n".into()));
 }
 
