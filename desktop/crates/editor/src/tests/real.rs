@@ -41,7 +41,12 @@ struct Case {
     renamed: &'static str,
     /// What isn't expected of this server.
     lacks: &'static [&'static str],
+    /// What the line of the call begins with, and what ends it before the call:
+    /// `/* ` and `*/ ` where the language has such comments.
+    marks: [&'static str; 2],
 }
+
+const COMMENT: [&str; 2] = ["/* ", "*/ "];
 
 type Pane = Entity<EditorPane>;
 
@@ -124,10 +129,17 @@ impl Case {
 
     fn says_what_it_is(&self, pane: &Pane, cx: &mut VisualTestContext) -> bool {
         self.at_call(pane, cx);
+        let mut asked = Instant::now();
         let is_said = comes(cx, |cx| {
-            // A server that has just begun may know nothing of it yet.
-            if hovered(pane, cx).is_empty() {
+            // A server that has just begun may know nothing of it yet, or say
+            // that it is still reading the project (tsserver's `(loading...)`).
+            let said = hovered(pane, cx);
+            if said.is_empty()
+                || !said.contains(self.about) && asked.elapsed() > Duration::from_millis(500)
+            {
+                cx.simulate_keystrokes("escape");
                 press("editor.showHover", cx);
+                asked = Instant::now();
             }
             hovered(pane, cx).contains(self.about)
         });
@@ -138,7 +150,7 @@ impl Case {
 
     /// Puts in the function's name by some of its letters.
     fn completes(&self, pane: &Pane, cx: &mut VisualTestContext) -> bool {
-        go(pane, "*/ ", cx);
+        go(pane, self.marks[1], cx);
         cx.simulate_keystrokes("right right right");
         cx.simulate_input(" ");
         cx.simulate_keystrokes("left");
@@ -158,7 +170,7 @@ impl Case {
         let is_offered = comes(cx, offered);
         eprintln!("    {:?}", listed(cx).first());
         cx.simulate_keystrokes("enter");
-        let put = format!("*/ {}", self.function);
+        let put = format!("{}{}", self.marks[1], self.function);
         is_offered && comes(cx, |cx| text(pane, cx).contains(&put))
     }
 
@@ -168,7 +180,7 @@ impl Case {
         all_back(pane, cx);
         // On a line of its own: right before another call it is that one's to
         // gopls.
-        go(pane, "/* ", cx);
+        go(pane, self.marks[0], cx);
         cx.simulate_keystrokes("enter up");
         cx.simulate_input(&self.call());
         cx.simulate_input(self.first);
@@ -272,7 +284,7 @@ impl Case {
 
     fn formats(&self, pane: &Pane, cx: &mut VisualTestContext) -> bool {
         let before = text(pane, cx);
-        go(pane, "/* ", cx);
+        go(pane, self.marks[0], cx);
         cx.simulate_input("     ");
         press("editor.format", cx);
         let is_done = comes(cx, |cx| text(pane, cx) == before);
@@ -350,7 +362,62 @@ impl Case {
 
 fn bench() -> Option<Bench> {
     std::env::var_os("OVERTERM_LSP_TESTS")?;
-    Some(Bench::with_installed())
+    let bench = Bench::with_installed();
+    zeds_downloads(&bench);
+    Some(bench)
+}
+
+/// The servers Zed downloaded for itself, in the person's own home, for the
+/// languages that have none on the `PATH`: the bench's home is an empty one,
+/// where the app would look for them. Only what is already there is run.
+fn zeds_downloads(bench: &Bench) {
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return };
+    let zed = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/Zed")
+    } else {
+        home.join(".local/share/zed")
+    };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let on_path = |names: &[&str]| {
+        std::env::split_paths(&path)
+            .any(|folder| names.iter().any(|name| folder.join(name).is_file()))
+    };
+    let languages = zed.join("languages");
+    if !on_path(&["gopls"]) {
+        let newest = fs::read_dir(languages.join("gopls"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path());
+        let newest = newest.filter(|path| path.is_file()).max();
+        if let Some(gopls) = newest {
+            bench.servers.set_program("go", Some((gopls, Vec::new())));
+        }
+    }
+    let Some(node) =
+        std::env::split_paths(&path).map(|folder| folder.join("node")).find(|node| node.is_file())
+    else {
+        return;
+    };
+    let scripts = [
+        (
+            "typescript",
+            &["typescript-language-server", "vtsls"][..],
+            "vtsls/node_modules/@vtsls/language-server/bin/vtsls.js",
+        ),
+        (
+            "python",
+            &["basedpyright-langserver", "pyright-langserver"][..],
+            "basedpyright/node_modules/basedpyright/langserver.index.js",
+        ),
+    ];
+    for (language, names, script) in scripts {
+        let script = languages.join(script);
+        if !on_path(names) && script.is_file() {
+            let arguments = vec![script.to_string_lossy().into_owned(), "--stdio".to_owned()];
+            bench.servers.set_program(language, Some((node.clone(), arguments)));
+        }
+    }
 }
 
 #[gpui::test]
@@ -380,6 +447,7 @@ fn clangd(cx: &mut TestAppContext) {
         references: 3,
         renamed: "3 places in 3 files",
         lacks: &[],
+        marks: COMMENT,
     };
     case.walk(&bench, cx);
 }
@@ -409,6 +477,7 @@ fn gopls(cx: &mut TestAppContext) {
         // With the word in the comment.
         renamed: "3 places in 2 files",
         lacks: &[],
+        marks: COMMENT,
     };
     case.walk(&bench, cx);
 }
@@ -442,6 +511,76 @@ fn sourcekit_lsp(cx: &mut TestAppContext) {
         references: 2,
         renamed: "2 places in 2 files",
         lacks: &[],
+        marks: COMMENT,
+    };
+    case.walk(&bench, cx);
+}
+
+/// vtsls, Zed's or one that is installed. The files are scripts, not modules:
+/// renamed at a call, an imported function gets an alias in that file alone
+/// (`greeting as welcome`), as `typescript.preferences.useAliasesForRenames`
+/// has it by default; a script's is one name for all of them.
+#[gpui::test]
+#[ignore = "a real server"]
+fn typescript(cx: &mut TestAppContext) {
+    let Some(bench) = bench() else { return };
+    let case = Case {
+        project: &[("tsconfig.json", "{\"compilerOptions\": {\"strict\": true}}\n")],
+        other: (
+            "greeting.ts",
+            "/** Says hello. */\nfunction greeting(name: string, times: number): string {\n    \
+             return \"hello \" + name;\n}\n",
+        ),
+        open: (
+            "main.ts",
+            "function begin() {\n    void \"🎉 é\"; console.log(greeting(\"é\", 2));\n}\n\nbegin();\n",
+        ),
+        function: "greeting",
+        about: "Says hello",
+        second: "<times: number>",
+        first: "\"é\", ",
+        symbol: "begin",
+        defined: "greeting.ts",
+        references: 2,
+        renamed: "2 places in 2 files",
+        // What an item is, it says only when the item is resolved, which
+        // neither this app nor the Swift one asks.
+        lacks: &["completion"],
+        marks: ["void ", "\"; "],
+    };
+    case.walk(&bench, cx);
+}
+
+/// basedpyright, Zed's or one that is installed; or pyright. The function is
+/// used twice, so that its import is still used while the call is wrong.
+#[gpui::test]
+#[ignore = "a real server"]
+fn python(cx: &mut TestAppContext) {
+    let Some(bench) = bench() else { return };
+    let case = Case {
+        project: &[("pyproject.toml", "[tool.basedpyright]\ntypeCheckingMode = \"standard\"\n")],
+        other: (
+            "greeting.py",
+            "def greeting(name: str, times: int) -> str:\n    \"\"\"Says hello.\"\"\"\n    return \
+             \"hello \" + name\n",
+        ),
+        open: (
+            "main.py",
+            "from greeting import greeting\n\n\ndef begin() -> None:\n    _ = \"🎉 é\"; \
+             print(greeting(\"é\", 2))\n\n\nbegin()\nprint(greeting)\n",
+        ),
+        function: "greeting",
+        about: "Says hello",
+        second: "<times: int>",
+        first: "\"é\", ",
+        symbol: "begin",
+        defined: "greeting.py",
+        references: 4,
+        renamed: "4 places in 2 files",
+        // What an item is, it says only when the item is resolved, which
+        // neither this app nor the Swift one asks; and it has no formatter.
+        lacks: &["completion", "format"],
+        marks: ["_ = ", "\"; "],
     };
     case.walk(&bench, cx);
 }
