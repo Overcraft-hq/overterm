@@ -86,6 +86,7 @@ fn steps(run: &mut Run<'_>) {
     console(run);
     history(run);
     saved_query(run);
+    local_drop(run);
     read_only(run);
     production(run);
     form(run);
@@ -187,6 +188,28 @@ fn saved_query(run: &mut Run<'_>) {
     run.check("with the keyboard in the editor", typed, || view.to_string());
 }
 
+/// A DROP on a connection not marked production: asked as before, with no
+/// name to type.
+fn local_drop(run: &mut Run<'_>) {
+    cleared(run);
+    let _ = ran(run, "CREATE TABLE scratch (a INTEGER);");
+    cleared(run);
+    run.drive().type_text("DROP TABLE scratch;");
+    let _ = run.drive().press("database.console.run");
+    let asked = soon(run, |view| view.find("confirmation").is_some());
+    let view = run.view();
+    let plain = view.find("confirmation.yes").is_some_and(|it| !it.is("disabled"));
+    run.check("a local DROP is asked as before, no name to type", asked && plain, || view.to_string());
+    let _ = run.drive().press("confirmation.yes");
+    let dropped = soon(run, |view| {
+        view.find("confirmation").is_none()
+            && view.find("database.console.status").is_some_and(|it| !it.is("problem"))
+            && text(view, "database.console.status").is_some_and(|it| !it.contains("Running"))
+    });
+    let view = run.view();
+    run.check("…and, yes, dropped", dropped, || view.to_string());
+}
+
 fn read_only(run: &mut Run<'_>) {
     if !opened(run, ARCHIVE, "Archive") {
         return;
@@ -227,6 +250,11 @@ fn production(run: &mut Run<'_>) {
     run.check("a DROP on production asks for the connection's name typed", asked && held, || {
         view.to_string()
     });
+    run.drive().type_text("Nope\r");
+    run.drive().settle(Duration::from_millis(300));
+    let view = run.view();
+    let held = view.find("confirmation").is_some();
+    run.check("a wrong name typed drops nothing, the question stays", held, || view.to_string());
     let _ = run.drive().press("confirmation.no");
     let _ = soon(run, |view| view.find("confirmation").is_none());
     cleared(run);
