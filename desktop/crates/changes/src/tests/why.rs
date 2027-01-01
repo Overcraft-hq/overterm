@@ -183,3 +183,20 @@ fn an_untracked_file_goes_whole_to_its_newest_reason() {
     let (patch, untracked) = overterm_git::reasons::patch(&grouped.groups[0], &grouped.files);
     assert_eq!((patch.as_str(), untracked), ("", vec!["a.txt".to_owned()]));
 }
+
+#[gpui::test]
+fn question_mark_shows_the_keys_and_any_key_puts_them_away(cx: &mut TestAppContext) {
+    let mut stage = open(cx, home());
+    stage.until("read", |it| it.read.is_some());
+    let focus = stage.pane.read_with(stage.cx, |it, _| it.focus.clone());
+    stage.cx.update(|window, cx| window.focus(&focus, cx));
+    stage.cx.simulate_keystrokes("?");
+    stage.cx.run_until_parked();
+    assert!(stage.pane.read_with(stage.cx, |it, _| it.shows_keys));
+    let marked = stage.pane.read_with(stage.cx, |it, _| it.marked.clone());
+    stage.cx.simulate_keystrokes("j");
+    stage.cx.run_until_parked();
+    let (shows, now) = stage.pane.read_with(stage.cx, |it, _| (it.shows_keys, it.marked.clone()));
+    assert!(!shows);
+    assert_eq!(now, marked, "the key that closed it did nothing else");
+}

@@ -5424,6 +5424,7 @@ dependencies = [
  "overterm-git",
  "overterm-layout",
  "overterm-platform",
+ "overterm-resource-list",
  "overterm-terminal",
  "overterm-usage",
  "overterm-window",
@@ -6739,6 +6740,7 @@ dependencies = [
  "overterm-git",
  "overterm-github",
  "overterm-platform",
+ "overterm-resource-list",
  "overterm-window",
  "tempfile",
 ]

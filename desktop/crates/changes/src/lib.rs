@@ -7,6 +7,7 @@
 //! | `scope` | Uncommitted or Branch, what Branch compares with, the button's counts, without git |
 //! | `card` | one file's diff, its hunks' patches and the lines picked in them |
 //! | `read` | git, run on the runner's threads: what is read of a checkout and what is done to it |
+//! | `keys` | the sheet `?` shows: the list's keys and the lines' |
 //! | `marks` | git's marks on the files' rows, from what was read for the changes |
 //! | `rows` | the list as rows of one height |
 //! | `pane` | the pane while it is on screen: what it reads, follows, and does |
@@ -18,6 +19,7 @@
 //! executor's: each run is the git runner's.
 
 mod card;
+mod keys;
 mod marks;
 mod pane;
 mod read;
@@ -221,7 +223,17 @@ impl Panel for Changes {
 fn reason_nodes(pane: &ChangesPane, cx: &App) -> Vec<Node> {
     let button = |id: &str, words: &str| Node::new("button").id(id).text(words);
     let on = if pane.by_reason { "on" } else { "off" };
-    let mut nodes = vec![button("changes.byReason", "By Reason").state(on)];
+    let mut nodes = vec![
+        button("changes.byReason", "By Reason").state(on),
+        button("changes.keysButton", "Keys"),
+    ];
+    if pane.shows_keys {
+        let mut sheet = Node::new("dialog").id("changes.keys").text("Keys in the changes");
+        for (key, says) in keys::KEYS {
+            sheet = sheet.child(Node::new("row").id(&format!("changes.keys.{key}")).text(says));
+        }
+        nodes.push(sheet);
+    }
     if !pane.composing {
         nodes.push(button("changes.commit", "Commit…"));
     } else {
@@ -259,7 +271,8 @@ fn press_reasons(
 ) -> Option<Result<(), String>> {
     let pane = pane.clone();
     let id = id.to_owned();
-    let known = ["changes.byReason", "changes.commit", "changes.draft"].contains(&id.as_str());
+    let known = ["changes.byReason", "changes.commit", "changes.draft", "changes.keysButton"]
+        .contains(&id.as_str());
     let (at, verb) = match id.strip_prefix("changes.reason.").and_then(|it| it.split_once('.')) {
         Some((at, verb)) => (at.parse::<usize>().ok()?, verb.to_owned()),
         None if known => (0, String::new()),
@@ -277,6 +290,7 @@ fn press_reasons(
             ("changes.byReason", _) => it.set_by_reason(!it.by_reason, cx),
             ("changes.commit", _) => it.compose(window, cx),
             ("changes.draft", _) => it.draft(cx),
+            ("changes.keysButton", _) => it.toggle_keys(cx),
             (_, "stage") => it.stage_reason(&group.unwrap_or_default(), cx),
             _ => it.commit_alone(&group.unwrap_or_default(), window, cx),
         });

@@ -15,6 +15,7 @@ overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-git = { path = "../../../core/crates/git" }
 overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
 overterm-usage = { path = "../../../core/crates/usage" }
 overterm-window = { path = "../window" }
 

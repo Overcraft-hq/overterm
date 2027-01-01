@@ -2924,7 +2924,12 @@ into files, its rows side by side, its file list and filter are `overterm-git`'s
   `layout`, `listWidth`, `split`) for every review after, as Swift keeps them in its
   defaults.
 
-Still to come: `?`'s sheet, agents' `ui_open_review`.
+- **`?`** (or the Keys button in the head) puts the page's keys over it, the sheet every
+  page's `?` draws (`overterm_resource_list::Sheet`): Swift's `ReviewKey`, then what the
+  picked lines take, and the filter's words; any key puts it away and does nothing else.
+  The changes pane has the same sheet of its own keys (`overterm-changes`' `keys`).
+
+Still to come: agents' `ui_open_review`.
 
 ### What it costs
 

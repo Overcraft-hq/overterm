@@ -69,8 +69,11 @@ impl ChangesPane {
         let says_review = "Review the branch over the tabs, side by side";
         let review = button("review the branch", Icon::LIST, px(20.0), says_review, theme)
             .on_click(cx.listener(|this, _, window, cx| this.review(window, cx)));
+        let keys = button("the changes' keys", Icon::KEYS, px(20.0), "Keys  ?", theme)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_keys(cx)));
         panel_header(CHANGES.name, says, theme)
             .children(fold)
+            .child(keys)
             .child(review)
             .child(again)
             .child(close)
@@ -763,6 +766,16 @@ impl ChangesPane {
         if !self.focus.is_focused(window) {
             return;
         }
+        // Any key closes the sheet, and does nothing else.
+        if self.shows_keys {
+            self.shows_keys = false;
+            cx.stop_propagation();
+            return cx.notify();
+        }
+        if overterm_resource_list::typed(event) == Some("?") {
+            self.toggle_keys(cx);
+            return cx.stop_propagation();
+        }
         let modifiers = event.keystroke.modifiers;
         if modifiers.secondary(cx) && !modifiers.shift && event.keystroke.key == "c" {
             if let Some(text) = self.picked_text() {
@@ -844,6 +857,7 @@ impl Render for ChangesPane {
                     window.prevent_default();
                 }),
             )
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -861,5 +875,6 @@ impl Render for ChangesPane {
             .children(failed)
             .children(empty)
             .child(list)
+            .children(self.shows_keys.then(|| self.sheet(cx)))
     }
 }

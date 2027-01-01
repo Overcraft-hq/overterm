@@ -148,6 +148,8 @@ pub(crate) struct ReviewPage {
     pub section: Option<Rc<dyn Section>>,
     /// Split or unified, and where the dividers are: kept for every review.
     pub laying: Laying,
+    /// `?`'s sheet of the page's keys: any key closes it.
+    pub shows_keys: bool,
     _filter: Subscription,
     _note: Subscription,
     _reply: Subscription,
@@ -248,6 +250,7 @@ impl ReviewPage {
             posting: None,
             section: None,
             laying: Laying::recalled(cx),
+            shows_keys: false,
             _filter: listening,
             _note: noting,
             _reply: replying,
