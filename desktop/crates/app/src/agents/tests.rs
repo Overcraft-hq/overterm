@@ -408,7 +408,7 @@ const OFF: &str = r#"{
     "browser.agentControl": false, "docker.agentAccess": false,
     "activity.agentAccess": false, "disk.agentAccess": false, "kubernetes.agentAccess": false,
     "notes.agentAccess": false, "database.agentAccess": false, "api.agentControl": false,
-    "agents.gitAccess": false
+    "agents.gitAccess": false, "agents.openInFront": false
 }"#;
 
 /// Off is no failure: the pane has none of it, and nothing in its bar.

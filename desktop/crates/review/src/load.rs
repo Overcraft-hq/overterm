@@ -109,6 +109,22 @@ impl Loader {
         answer(arguments, ended).map(|it| it.text).map_err(|error| first_line(&error.to_string()))
     }
 
+    /// The branch the checkout is on; none when detached.
+    pub async fn branch(&self, root: &Path) -> Option<String> {
+        let said = self.run(root, &["branch", "--show-current"]).await.ok()?;
+        Some(said.trim().to_owned()).filter(|it| !it.is_empty())
+    }
+
+    /// Whether `name` is a commit here — taken only as a ref, never as an option.
+    pub async fn is_commit(&self, root: &Path, name: &str) -> bool {
+        if !crate::agents::is_ref(name) {
+            return false;
+        }
+        let commit = format!("{name}^{{commit}}");
+        let arguments = ["rev-parse", "--verify", "--quiet", "--end-of-options", &commit];
+        self.run(root, &arguments).await.is_ok_and(|it| !it.trim().is_empty())
+    }
+
     /// The review of a checkout's branch since it left its base, with what
     /// isn't committed; where there is no base, what isn't committed alone.
     pub async fn branch_source(&self, root: &Path) -> Source {

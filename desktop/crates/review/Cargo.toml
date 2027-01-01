@@ -7,8 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+futures.workspace = true
 gpui.workspace = true
 overterm-agents = { path = "../../../core/crates/agents" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-changes = { path = "../changes" }
 overterm-field = { path = "../field" }
 overterm-git = { path = "../../../core/crates/git" }
@@ -16,9 +18,9 @@ overterm-github = { path = "../../../core/crates/github" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-resource-list = { path = "../resource-list" }
 overterm-window = { path = "../window" }
+serde_json.workspace = true
 
 [dev-dependencies]
-futures.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 
