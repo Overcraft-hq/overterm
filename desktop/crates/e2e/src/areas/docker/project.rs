@@ -2,13 +2,14 @@
 //! (docs/scenarios/169-docker.md): a compose project's detail — its services'
 //! logs merged while its Logs tab shows, its Services with their verbs, Show
 //! Its Logs narrowing the log to one service, its Graph's nodes and edges, the
-//! project's events.
+//! project's events — a death, a Kill's signal —; Down naming its volumes
+//! staying, Down and Remove Volumes naming them going and typing `down -v`.
 
 use std::time::Duration;
 
 use overterm_fakes::docker::{FakeContainer, FakeEngine};
 
-use super::engine::{emitted, engine, shop, shown, text};
+use super::engine::{emitted, emitted_with, engine, shop, shown, text};
 use crate::{Drive, Given, Run, Scenario};
 
 pub fn scenario() -> Scenario {
@@ -107,4 +108,63 @@ fn steps(run: &mut Run<'_>) {
     });
     let view = run.view();
     run.check("its Events tab keeps what the engine said of it", died, || view.to_string());
+    let signal = [("signal", "9")];
+    let killed = emitted_with(run, engine, ("kill", "w1", &signal), Duration::from_secs(10), |view| {
+        text(view, "docker.events").is_some_and(|it| it.contains("Sent a signal — 9"))
+    });
+    let view = run.view();
+    run.check("and a Kill's signal, of any of its containers", killed, || view.to_string());
+
+    down(run, engine);
+}
+
+/// Down names the project's volumes staying, with their sizes; Down and
+/// Remove Volumes names them going and types `down -v` into a new tab,
+/// not run — each asked first.
+fn down(run: &mut Run<'_>, engine: &FakeEngine) {
+    let soon = Duration::from_secs(10);
+    engine.add_compose_volume("shop_pgdata", "shop", 12_000_000);
+    let _ = run.drive().key("escape");
+    // Volumes read once, as the Volumes section reads them.
+    run.drive().type_text("3");
+    let read = run.eventually(soon, |drive: &mut dyn Drive| {
+        drive.view().all("row").iter().any(|it| it.text.starts_with("shop_pgdata"))
+    });
+    let view = run.view();
+    run.check("the project's volume is listed with the others", read, || view.to_string());
+    run.drive().type_text("1");
+
+    let asked = |run: &mut Run<'_>, item: &str, words: &str| {
+        let _ = run.drive().press("docker.group.project:shop.menu");
+        let _ = run.drive().press(&format!("menu.{item}"));
+        run.eventually(soon, |drive: &mut dyn Drive| {
+            text(&drive.view(), "confirmation").is_some_and(|it| it.contains(words))
+        })
+    };
+    let staying = asked(run, "Down…", "Its volumes stay: shop_pgdata (12 MB)");
+    let view = run.view();
+    run.check("Down names the volumes that stay, with their size", staying, || view.to_string());
+    let _ = run.drive().press("confirmation.no");
+    let tabs = |view: &crate::View| view.all("tab").len();
+    let before = tabs(&run.view());
+
+    let going = asked(run, "Down and Remove Volumes…", "remove its volumes");
+    let view = run.view();
+    let words = text(&view, "confirmation").unwrap_or_default();
+    let named = words.contains("shop_pgdata (12 MB)") && words.contains("their data");
+    run.check("Down and Remove Volumes asks first, naming them going", going && named, || {
+        view.to_string()
+    });
+    let _ = run.drive().press("confirmation.yes");
+    let typed = run.eventually(soon, |drive: &mut dyn Drive| {
+        tabs(&drive.view()) > before
+            && drive.screen().is_some_and(|it| last_line(&it).ends_with("down -v"))
+    });
+    let screen = run.drive().screen().unwrap_or_default();
+    run.check("then types down -v into a new tab, not run", typed, || screen.clone());
+}
+
+/// The screen's last line with something on it.
+fn last_line(screen: &str) -> String {
+    screen.lines().rev().map(str::trim_end).find(|it| !it.is_empty()).unwrap_or("").to_owned()
 }

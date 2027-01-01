@@ -19,6 +19,7 @@ pub mod cli;
 pub mod commands;
 pub mod commit;
 pub mod compose;
+pub mod compose_down;
 pub mod compose_ports;
 pub mod copy_in;
 pub mod database;
