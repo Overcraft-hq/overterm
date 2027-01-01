@@ -133,6 +133,14 @@ impl ForAgents {
                     }
                     Ask::Record { sql, connection, rows, error, by, refused } => {
                         let _ = cx.update(|cx| {
+                            // What it made or dropped is seen without a refresh.
+                            let ran = error.is_none() && !refused;
+                            let session = hub
+                                .upgrade()
+                                .and_then(|it| it.read(cx).session_of(&connection).cloned());
+                            if let Some(session) = session.filter(|_| ran) {
+                                session.update(cx, |it, cx| it.ran_elsewhere(&sql, cx));
+                            }
                             let recorded = Recorded {
                                 sql: &sql,
                                 connection: &connection,

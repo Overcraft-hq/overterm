@@ -63,8 +63,30 @@ fn steps(run: &mut Run<'_>) {
     values(run);
     load_more(run);
     stop(run);
+    explain(run);
     transaction(run);
     keys(run);
+}
+
+fn explain(run: &mut Run<'_>) {
+    cleared(run);
+    run.drive().type_text("DELETE FROM orders WHERE id = 7;");
+    let _ = run.drive().press("database.console.explain");
+    let plan = soon(run, |view| {
+        status(view).starts_with("Plan · nothing ran")
+            && text(view, "database.console.result").is_some_and(|it| it.contains("detail"))
+    });
+    let view = run.view();
+    run.check("Explain shows the plan", plan, || view.to_string());
+    cleared(run);
+    let kept = ran(run, "SELECT count(*) AS n FROM orders;")
+        && soon(run, |view| text(view, "database.console.result").as_deref() == Some("n\n2"));
+    let view = run.view();
+    run.check("…not run: nothing deleted", kept, || view.to_string());
+    let _ = run.drive().press("database.console.analyze");
+    let said = soon(run, |view| status(view).contains("SQLite has no Analyze"));
+    let view = run.view();
+    run.check("SQLite's missing Analyze is said", said, || view.to_string());
 }
 
 fn transaction(run: &mut Run<'_>) {

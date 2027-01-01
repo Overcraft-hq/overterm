@@ -336,6 +336,14 @@ impl Session {
         )
     }
 
+    /// A statement run elsewhere on this connection — an agent's —: what it
+    /// changed of the catalog read again, as for one run here.
+    pub fn ran_elsewhere(&mut self, sql: &str, cx: &mut Context<Self>) {
+        if let Some(engine) = sql_schema_change::engine(self.connection.kind) {
+            self.forget(&sql_schema_change::of(sql, engine), cx);
+        }
+    }
+
     /// What a statement changed of the catalog read is dropped, and read again
     /// where it had been: the tree and completion see a table just made.
     fn forget(&mut self, change: &SchemaChange, cx: &mut Context<Self>) {

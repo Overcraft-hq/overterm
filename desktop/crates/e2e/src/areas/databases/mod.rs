@@ -14,5 +14,6 @@ crate::scenarios![
     observability,
     database,
     database_agents,
-    database_console
+    database_console,
+    database_schema
 ];
