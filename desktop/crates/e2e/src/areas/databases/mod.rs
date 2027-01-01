@@ -5,4 +5,14 @@
 mod agent;
 mod saved;
 
-crate::scenarios![page, sqlite, found, redis, storage, observability, database, database_agents];
+crate::scenarios![
+    page,
+    sqlite,
+    found,
+    redis,
+    storage,
+    observability,
+    database,
+    database_agents,
+    database_console
+];

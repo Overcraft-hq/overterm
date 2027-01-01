@@ -55,7 +55,10 @@ pub fn row_id(node: &Node) -> Option<String> {
 impl DatabasePage {
     /// What it shows now, as text. Never a password: none is shown.
     pub fn nodes(&self, cx: &App) -> Vec<Described> {
-        let mut nodes = vec![Described::new("button").id("database.new").text("New Connection…")];
+        let mut nodes = vec![
+            Described::new("button").id("database.new").text("New Connection…"),
+            Described::new("field").id("database.filter").text(self.filter.read(cx).text()),
+        ];
         for line in &self.lines {
             let words = if line.detail.is_empty() {
                 line.words.clone()
@@ -104,7 +107,11 @@ impl DatabasePage {
                 .child(
                     Described::new("editor").id("database.console.editor").text(&console.text(cx)),
                 )
-                .child(Described::new("button").id("database.console.run").text("Run"));
+                .child(Described::new("button").id("database.console.run").text("Run"))
+                .child(Described::new("button").id("database.console.close").text("Close Console"));
+            if console.transaction.open {
+                node = node.state("transaction");
+            }
             let offered = console.editor.read(cx).shown_completions();
             if !offered.is_empty() {
                 let list = Described::new("list").id("database.console.completions");
@@ -114,6 +121,20 @@ impl DatabasePage {
             node = node.child(Described::new("button").id("database.console.history").text(words));
             if let (true, Some((history, _))) = (console.shows_history, &console.history) {
                 node = node.child(history_node(history.read(cx), cx));
+            }
+            if console.is_running(cx) {
+                node =
+                    node.child(Described::new("button").id("database.console.stop").text("Stop"));
+            }
+            if let Some(asking) = &console.asking {
+                for (name, field) in &asking.fields {
+                    let id = format!("database.console.value.{name}");
+                    node = node.child(Described::new("field").id(&id).text(field.read(cx).text()));
+                }
+            }
+            if console.grid.as_ref().is_some_and(|it| it.read(cx).result.truncated) {
+                node = node
+                    .child(Described::new("button").id("database.console.more").text("Load More"));
             }
             if let Some((words, failed)) = &console.status {
                 let status = Described::new("status").id("database.console.status").text(words);
@@ -282,6 +303,33 @@ impl DatabasePage {
         cx: &mut Context<Self>,
     ) -> Option<Result<(), String>> {
         let console = self.console.and_then(|at| self.consoles.get(at)).cloned();
+        if id == "database.console.close" {
+            let Some(at) = self.console else { return Some(Err("No console is shown.".into())) };
+            // What it asks is the window's, which is busy with this press.
+            cx.defer_in(window, move |it, window, cx| it.close_console(at, window, cx));
+            return Some(Ok(()));
+        }
+        if id == "database.filter" {
+            window.focus(&self.filter.focus_handle(cx), cx);
+            return Some(Ok(()));
+        }
+        if id == "database.console.stop" || id == "database.console.more" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            let stop = id == "database.console.stop";
+            console.update(cx, |it, cx| if stop { it.stop(cx) } else { it.load_more(cx) });
+            return Some(Ok(()));
+        }
+        if let Some(name) = id.strip_prefix("database.console.value.") {
+            let field = console.as_ref().and_then(|it| {
+                let asking = it.read(cx).asking.as_ref()?;
+                asking.fields.iter().find(|(it, _)| it == name).map(|(_, it)| it.clone())
+            });
+            let Some(field) = field else {
+                return Some(Err(format!("No value :{name} is asked.")));
+            };
+            window.focus(&field.focus_handle(cx), cx);
+            return Some(Ok(()));
+        }
         if id == "database.console.history" {
             let Some(console) = console else { return Some(Err("No console is shown.".into())) };
             console.update(cx, |it, cx| it.toggle_history(window, cx));
