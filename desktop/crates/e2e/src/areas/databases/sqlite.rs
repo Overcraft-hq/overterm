@@ -2,8 +2,9 @@
 //! can make without a server (docs/scenarios/173-databases.md): a SQLite
 //! connection saved in Overterm's folder before the app opens, listed on
 //! the page, connected, its console opened with the keyboard in it, a
-//! statement typed and run, its schema's tables read once it opens, and a
-//! table's rows read in its console.
+//! statement typed and run, its schema's tables read once it opens, a
+//! table's rows read in its console, and the console completing a table after
+//! FROM and its columns after an alias's dot (#174).
 
 use std::time::Duration;
 
@@ -89,4 +90,29 @@ fn steps(run: &mut Run<'_>) {
     });
     let view = run.view();
     run.check("the table's rows are read in its console", rows, || view.to_string());
+
+    completes(run);
+}
+
+/// What the console's list shows, once it shows `wanted`.
+fn offers(run: &mut Run<'_>, wanted: &'static [&'static str]) -> bool {
+    run.eventually(Duration::from_secs(10), move |drive: &mut dyn Drive| {
+        text(&drive.view(), "database.console.completions")
+            .is_some_and(|it| it.lines().collect::<Vec<_>>() == wanted)
+    })
+}
+
+fn completes(run: &mut Run<'_>) {
+    let _ = run.drive().press("database.console.editor");
+    let _ = run.drive().key("secondary-a");
+    run.drive().type_text("SELECT * FROM or");
+    let tables = offers(run, &["orders"]);
+    let view = run.view();
+    run.check("after FROM the console offers the catalog's table", tables, || view.to_string());
+
+    run.drive().type_text("ders o WHERE o.");
+    let columns = offers(run, &["id", "total"]);
+    let view = run.view();
+    run.check("after an alias's dot, its table's columns", columns, || view.to_string());
+    let _ = run.drive().key("escape");
 }

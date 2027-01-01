@@ -482,6 +482,15 @@ impl EditorPane {
         completing.shown.iter().map(|it| completing.item(it).label.clone()).collect()
     }
 
+    /// What the list shows, by name, as it was last drawn: for who describes the pane
+    /// without changing it.
+    pub fn shown_completions(&self) -> Vec<String> {
+        let Some(completing) = self.completing.as_ref().filter(|it| it.is_ranked) else {
+            return Vec::new();
+        };
+        completing.shown.iter().map(|it| completing.item(it).label.clone()).collect()
+    }
+
     /// The text or the caret is another under the vault's list, which goes once the
     /// caret has left what it was for.
     fn relist(&mut self, cx: &mut Context<Self>) {

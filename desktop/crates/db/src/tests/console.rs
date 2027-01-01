@@ -57,6 +57,28 @@ impl Stage {
             .unwrap_or_default()
         })
     }
+
+    /// What its editor offers once `typed` is typed into `text` at its `|`.
+    pub fn offered(&mut self, console: &Entity<Console>, text: &str, typed: &str) -> Vec<String> {
+        let editor = self.cx.update(|_, cx| console.read(cx).editor.clone());
+        let caret = text.find('|').unwrap();
+        let text = text.replacen('|', "", 1);
+        self.cx.update(|window, cx| {
+            editor.update(cx, |it, cx| {
+                it.set_text(text, window, cx);
+                it.select(std::slice::from_ref(&(caret..caret)), cx);
+            });
+            let focus = console.read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+        });
+        self.cx.simulate_input(typed);
+        let mut found = Vec::new();
+        self.until("offered", |it| {
+            found = it.cx.update(|_, cx| editor.update(cx, |it, cx| it.offered(cx)));
+            !found.is_empty()
+        });
+        found
+    }
 }
 
 #[gpui::test]
@@ -245,4 +267,18 @@ fn only_kafkas_driver_follows_a_topic(cx: &mut TestAppContext) {
     });
     assert!(!followed, "SQLite has no topics");
     assert!(stage.cx.update(|_, cx| console.read(cx).tail.is_none()));
+}
+
+/// The console's editor offers the catalog's tables after FROM, a table's
+/// columns after its alias's dot, and keywords — the schema read when asked.
+#[gpui::test]
+fn the_console_completes_from_the_catalog(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(vec![sqlite("1", "Shop", "shop.db")], cx);
+    let console = stage.console("1");
+    stage.run(&console, "CREATE TABLE orders (id INTEGER, total REAL);");
+    assert!(!stage.ran(&console).1);
+    assert_eq!(stage.offered(&console, "SELECT * FROM |", "or"), ["orders"]);
+    assert_eq!(stage.offered(&console, "SELECT o| FROM orders o", "."), ["id", "total"]);
+    // Keywords in the case being typed.
+    assert_eq!(stage.offered(&console, "SELECT * FROM orders |", "wh"), ["when", "where"]);
 }

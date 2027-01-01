@@ -8,6 +8,7 @@
 //! | `session` | one connection opened: its driver, the catalog read a part at a time |
 //! | `form` | what the connection form asks for a kind, and what it reads and writes (pure) |
 //! | `console` | a connection's console: its text, a run, a stop, what it asks first |
+//! | `completing` | what the console's editor offers: the catalog's tables, columns, keywords, metrics |
 //! | `grid` | a result's rows: sorted here, copied in the export's formats |
 //! | `history` | a connection's history: searched, into the console, kept as a query |
 //! | `edit` | a result's rows edited: whether, the Save's statements, its question |
@@ -34,6 +35,7 @@ mod agents;
 #[cfg(test)]
 mod answers;
 mod asker;
+mod completing;
 mod console;
 mod copying;
 mod described;
