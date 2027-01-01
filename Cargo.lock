@@ -7174,6 +7174,7 @@ dependencies = [
 name = "overterm-vim"
 version = "0.0.0"
 dependencies = [
+ "overterm-answers",
  "overterm-text",
  "proptest",
  "serde_json",

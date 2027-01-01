@@ -1,0 +1,1532 @@
+{"answer":{"after":"ab|Xcd","copied":"  "},"input":{"clipboard":"X","keys":"cwX<esc>","text":"ab|  cd"}}
+{"answer":{"after":"ab|X","copied":"  cd"},"input":{"clipboard":"X","keys":"c2wX<esc>","text":"ab|  cd"}}
+{"answer":{"after":"|X ef","copied":"ab cd"},"input":{"clipboard":"X","keys":"c2wX<esc>","text":"|ab cd ef"}}
+{"answer":{"after":"a|X ef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"c2wX<esc>","text":"a|b\ncd ef"}}
+{"answer":{"after":"a|X","copied":"bc\ndef\nghi"},"input":{"clipboard":"X","keys":"c}X<esc>","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"a|X\nef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"2CX<esc>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"| c d","copied":"b"},"input":{"clipboard":"X","keys":"xxx9u9<c-r>","text":"|a b c d"}}
+{"answer":{"after":"|zxzya b c","copied":"X"},"input":{"clipboard":"X","keys":"ixy<left>z<esc>0.","text":"|a b c"}}
+{"answer":{"after":"|zza b c","copied":"X"},"input":{"clipboard":"X","keys":"ixy<bs><bs>z<esc>.","text":"|a b c"}}
+{"answer":{"after":"|zzb c","copied":"X"},"input":{"clipboard":"X","keys":"i<bs>z<esc>.","text":"a |b c"}}
+{"answer":{"after":"azb cd|ze","copied":"X"},"input":{"clipboard":"X","keys":"i<bs>z<esc>$.","text":"a |b cd e"}}
+{"answer":{"after":"x\nyx\nyx\n|yabc","copied":"X"},"input":{"clipboard":"X","keys":"3ix<cr>y<esc>","text":"|abc"}}
+{"answer":{"after":"abc\nx\ny\nx\ny\nx\n|y","copied":"X"},"input":{"clipboard":"X","keys":"3ox<cr>y<esc>","text":"|abc"}}
+{"answer":{"after":"x\nx\n|x\nabc","copied":"X"},"input":{"clipboard":"X","keys":"3Ox<esc>","text":"|abc"}}
+{"answer":{"after":"x\ny\nx\ny\nx\n|y\nabc","copied":"X"},"input":{"clipboard":"X","keys":"3Ox<cr>y<esc>","text":"|abc"}}
+{"answer":{"after":"axxxxx|xbc","copied":"X"},"input":{"clipboard":"X","keys":"3ax<esc>.","text":"|abc"}}
+{"answer":{"after":"axxxx|xbc","copied":"X"},"input":{"clipboard":"X","keys":"3ax<esc>2.","text":"|abc"}}
+{"answer":{"after":"abc x x |x","copied":"X"},"input":{"clipboard":"X","keys":"3A x<esc>","text":"|abc"}}
+{"answer":{"after":"x\n|yc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"Rx<cr>y<esc>","text":"|abc\ndef"}}
+{"answer":{"after":"|xbc","copied":"X"},"input":{"clipboard":"X","keys":"R<bs><bs>x<esc>","text":"a|bc"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"R<esc>","text":"a|bc"}}
+{"answer":{"after":"x|wcdef","copied":"X"},"input":{"clipboard":"X","keys":"Rxyz<bs><bs>w<esc>","text":"|abcdef"}}
+{"answer":{"after":"aX |X ef gh","copied":"cd"},"input":{"clipboard":"X","keys":"cwX<esc>w.","text":"a|b cd ef gh"}}
+{"answer":{"after":"|","copied":"abc"},"input":{"clipboard":"X","keys":"dfc.","text":"|abcabc"}}
+{"answer":{"after":"|abcabcabc","copied":"X"},"input":{"clipboard":"X","keys":"df2c.","text":"|abcabcabc"}}
+{"answer":{"after":"|x","copied":"x"},"input":{"clipboard":"X","keys":"Cx<esc>.","text":"|abc abc"}}
+{"answer":{"after":"x\n|x","copied":"abc\n"},"input":{"clipboard":"X","keys":"Sx<esc>j.","text":"|abc\nabc"}}
+{"answer":{"after":"x|y\nxy\nabc\nabc","copied":"X"},"input":{"clipboard":"X","keys":"Oxy<esc>.","text":"|abc\nabc"}}
+{"answer":{"after":"xybc\nax|yc","copied":"b"},"input":{"clipboard":"X","keys":"sxy<esc>j.","text":"|abc\nabc"}}
+{"answer":{"after":"xycd\nax|yd","copied":"bc"},"input":{"clipboard":"X","keys":"2sxy<esc>j.","text":"|abcd\nabcd"}}
+{"answer":{"after":"a|X,c,d","copied":",b"},"input":{"clipboard":"X","keys":"f,ct,X<esc>","text":"|a,b,c,d"}}
+{"answer":{"after":"ab|c","copied":"X"},"input":{"clipboard":"X","keys":"fc<esc>;","text":"|abc"}}
+{"answer":{"after":"abc\n|c","copied":"X"},"input":{"clipboard":"X","keys":"fcj;","text":"|abc\nc"}}
+{"answer":{"after":"a|bc","copied":"X"},"input":{"clipboard":"X","keys":"f<esc>l","text":"|abc"}}
+{"answer":{"after":"|abcabc","copied":"X"},"input":{"clipboard":"X","keys":"3fc","text":"|abcabc"}}
+{"answer":{"after":"|abcabc","copied":"X"},"input":{"clipboard":"X","keys":"d3fc","text":"|abcabc"}}
+{"answer":{"after":"abjc\nab|cdef","copied":"X"},"input":{"clipboard":"X","keys":"$ij<esc>j","text":"|abc\nabcdef"}}
+{"answer":{"after":"  |x","copied":"  abc\n"},"input":{"clipboard":"X","keys":"ccx<esc>","text":"  a|bc"}}
+{"answer":{"after":"|","copied":"  abc\n"},"input":{"clipboard":"X","keys":"cc<esc>","text":"  a|bc"}}
+{"answer":{"after":"|","copied":"  abc\n"},"input":{"clipboard":"X","keys":"S<esc>","text":"  a|bc"}}
+{"answer":{"after":"  |x\n  abc","copied":"X"},"input":{"clipboard":"X","keys":"Ox<esc>","text":"  a|bc"}}
+{"answer":{"after":"|\n  abc","copied":"X"},"input":{"clipboard":"X","keys":"O<esc>","text":"  a|bc"}}
+{"answer":{"after":"  |x","copied":"  abc\n    def\n"},"input":{"clipboard":"X","keys":"cjx<esc>","text":"  a|bc\n    def"}}
+{"answer":{"after":"  a|c\n    def\ng","copied":"b"},"input":{"clipboard":"X","keys":"ckx<esc>","text":"  a|bc\n    def\ng"}}
+{"answer":{"after":"  |x","copied":"  abc\n    def\n"},"input":{"clipboard":"X","keys":"jckx<esc>","text":"  a|bc\n    def"}}
+{"answer":{"after":"|","copied":"\n"},"input":{"clipboard":"X","keys":"S<esc>","text":"|"}}
+{"answer":{"after":"|x","copied":"X"},"input":{"clipboard":"X","keys":"Cx<esc>","text":"|"}}
+{"answer":{"after":"|x\nabc","copied":"X"},"input":{"clipboard":"X","keys":"Cx<esc>","text":"|\nabc"}}
+{"answer":{"after":"|x\nabc","copied":"X"},"input":{"clipboard":"X","keys":"clx<esc>","text":"|\nabc"}}
+{"answer":{"after":"|x\ndef","copied":"abc"},"input":{"clipboard":"X","keys":"3sx<esc>","text":"|abc\ndef"}}
+{"answer":{"after":"|x\ndef","copied":"abc"},"input":{"clipboard":"X","keys":"9sx<esc>","text":"|abc\ndef"}}
+{"answer":{"after":"ab|x","copied":"c"},"input":{"clipboard":"X","keys":"sx<esc>","text":"ab|c"}}
+{"answer":{"after":"ab|x","copied":"c"},"input":{"clipboard":"X","keys":"clx<esc>","text":"ab|c"}}
+{"answer":{"after":"a|xc","copied":"b"},"input":{"clipboard":"X","keys":"chx<esc>","text":"ab|c"}}
+{"answer":{"after":"|bc","copied":"a"},"input":{"clipboard":"X","keys":"cbx<esc>","text":"|abc"}}
+{"answer":{"after":"|bc","copied":"a"},"input":{"clipboard":"X","keys":"cfzx<esc>","text":"|abc"}}
+{"answer":{"after":"|x","copied":"abc"},"input":{"clipboard":"X","keys":"cfcx<esc>","text":"|abc"}}
+{"answer":{"after":"| b","copied":"a"},"input":{"clipboard":"X","keys":"c<esc>x","text":"|a b"}}
+{"answer":{"after":"|x","copied":"a b"},"input":{"clipboard":"X","keys":"2c3wx<esc>","text":"|a b"}}
+{"answer":{"after":"|x g","copied":"a b c d e f"},"input":{"clipboard":"X","keys":"2c3wx<esc>","text":"|a b c d e f g"}}
+{"answer":{"after":"x|xabcd\ndef","copied":"X"},"input":{"clipboard":"X","keys":"maIxx<esc>`a","text":"a|bcd\ndef"}}
+{"answer":{"after":"  ab|cd","copied":"X"},"input":{"clipboard":"X","keys":"3r<cr>","text":"  ab|cd"}}
+{"answer":{"after":"ab|d","copied":"c"},"input":{"clipboard":"X","keys":"r<esc>x","text":"ab|cd"}}
+{"answer":{"after":"   |x","copied":"X"},"input":{"clipboard":"X","keys":"Ix<esc>","text":"  | "}}
+{"answer":{"after":"   |x","copied":"X"},"input":{"clipboard":"X","keys":"Ix<esc>","text":"   |"}}
+{"answer":{"after":"|x  ab","copied":"X"},"input":{"clipboard":"X","keys":"gIx<esc>","text":"  a|b"}}
+{"answer":{"after":"|a\nef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"2C<esc>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"a|x\nef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"2Cx<esc>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"a|x","copied":"b\ncd\nef"},"input":{"clipboard":"X","keys":"9Cx<esc>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|","copied":"ab\ncd\nef\n"},"input":{"clipboard":"X","keys":"9S<esc>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|x","copied":"ab\ncd\nef\n"},"input":{"clipboard":"X","keys":"9ccx<esc>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"ab|x gh","copied":"c def"},"input":{"clipboard":"X","keys":"cgex<esc>","text":"abc de|f gh"}}
+{"answer":{"after":"abc\n  |x","copied":"d\n  e"},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"abc\n  |d\n  e"}}
+{"answer":{"after":"abc\n  |x\n  e","copied":"d"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"abc\n  |d\n  e"}}
+{"answer":{"after":"abc\n  |x","copied":"d  \n  e"},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"abc\n  |d  \n  e"}}
+{"answer":{"after":"a |xb","copied":"  "},"input":{"clipboard":"X","keys":"cwx<esc>","text":"a |  b"}}
+{"answer":{"after":"a |x","copied":"  b"},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"a |  b"}}
+{"answer":{"after":"a|xb","copied":"  "},"input":{"clipboard":"X","keys":"cwx<esc>","text":"a|  b"}}
+{"answer":{"after":"a |x  c","copied":"b"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"a |b  c"}}
+{"answer":{"after":"a |x","copied":"  "},"input":{"clipboard":"X","keys":"cwx<esc>","text":"a |  "}}
+{"answer":{"after":"a |x\nb","copied":"  "},"input":{"clipboard":"X","keys":"cwx<esc>","text":"a |  \nb"}}
+{"answer":{"after":"a |x","copied":"  \nb"},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"a |  \nb"}}
+{"answer":{"after":"|x.b","copied":"a"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"|a.b"}}
+{"answer":{"after":"|xb","copied":"a."},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"|a.b"}}
+{"answer":{"after":"|xb","copied":"ab."},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"|ab.b"}}
+{"answer":{"after":"|x","copied":"ab"},"input":{"clipboard":"X","keys":"cWx<esc>","text":"|ab"}}
+{"answer":{"after":"|x b","copied":"a"},"input":{"clipboard":"X","keys":"cWx<esc>","text":"|a b"}}
+{"answer":{"after":"|x","copied":"a\nb"},"input":{"clipboard":"X","keys":"c2wx<esc>","text":"|a\nb"}}
+{"answer":{"after":"|x","copied":"a\nb"},"input":{"clipboard":"X","keys":"c3wx<esc>","text":"|a\nb"}}
+{"answer":{"after":"  |x  \nef","copied":"(ab\ncd)"},"input":{"clipboard":"X","keys":"c%x<esc>","text":"  |(ab\ncd)  \nef"}}
+{"answer":{"after":"|\nb\nc\nd\ne\nf","copied":"a"},"input":{"clipboard":"X","keys":"d<c-e>x","text":"|a\nb\nc\nd\ne\nf"}}
+{"answer":{"after":"x|xd","copied":"X"},"input":{"clipboard":"X","keys":"ea<bs><bs>x<esc>w.","text":"|ab cd"}}
+{"answer":{"after":"ax |xd ef","copied":"X"},"input":{"clipboard":"X","keys":"eas<bs><bs>x<esc>w.","text":"|ab cd ef"}}
+{"answer":{"after":"|xb cd ef","copied":"X"},"input":{"clipboard":"X","keys":"ea<left><bs>x<esc>","text":"|ab cd ef"}}
+{"answer":{"after":"a\n|","copied":"X"},"input":{"clipboard":"X","keys":"r<cr>","text":"a|b"}}
+{"answer":{"after":"ax\n|yb  cd","copied":"X"},"input":{"clipboard":"X","keys":"ix<cr>y<esc>","text":"a|b  cd"}}
+{"answer":{"after":"|xc","copied":"ab"},"input":{"clipboard":"X","keys":"2chx<esc>","text":"ab|c"}}
+{"answer":{"after":"|ab cd","copied":"X"},"input":{"clipboard":"X","keys":"2R<esc>","text":"|ab cd"}}
+{"answer":{"after":"   | ab cd","copied":"X"},"input":{"clipboard":"X","keys":"2R<esc>","text":"    |ab cd"}}
+{"answer":{"after":"   | ab cd","copied":"X"},"input":{"clipboard":"X","keys":"3R<esc>","text":"    |ab cd"}}
+{"answer":{"after":"bar x1| a","copied":"X"},"input":{"clipboard":"X","keys":"30 R<esc>","text":"|bar x1 a"}}
+{"answer":{"after":"ab [1z\nwz\n|w] }","copied":"X"},"input":{"clipboard":"X","keys":"2iz<cr>w<esc>","text":"ab [1|] }"}}
+{"answer":{"after":"x\n|\nabc","copied":"X"},"input":{"clipboard":"X","keys":"cl<esc>","text":"x\n|\nabc"}}
+{"answer":{"after":"abc\n|def","copied":"X"},"input":{"clipboard":"X","keys":"d/zz<cr>","text":"abc\n|def"}}
+{"answer":{"after":"x |x","copied":"abc"},"input":{"clipboard":"X","keys":"cwx<esc>wn.","text":"|abc abc"}}
+{"answer":{"after":"|c d","copied":"b "},"input":{"clipboard":"X","keys":"dw:s/x/y/<cr>.","text":"|a b c d"}}
+{"answer":{"after":"foo bar ba|r","copied":"foo"},"input":{"clipboard":"X","keys":"/foo<cr>cwbar<esc>n.","text":"|foo foo foo"}}
+{"answer":{"after":"foo bar foo baz |foo","copied":"X"},"input":{"clipboard":"X","keys":"2/foo<cr>","text":"|foo bar foo baz foo"}}
+{"answer":{"after":"|foo bar foo baz foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo<cr>2n","text":"|foo bar foo baz foo"}}
+{"answer":{"after":"foo bar foo baz |foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo<cr>4n","text":"|foo bar foo baz foo"}}
+{"answer":{"after":"foo bar foo baz |foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo<cr>5N","text":"|foo bar foo baz foo"}}
+{"answer":{"after":"|oo bar foo","copied":"f"},"input":{"clipboard":"X","keys":"d/<esc>x","text":"|foo bar foo"}}
+{"answer":{"after":"|oo bar foo","copied":"f"},"input":{"clipboard":"X","keys":"d/zz<cr>x","text":"|foo bar foo"}}
+{"answer":{"after":"foo bar foo |bar","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"foo |bar foo bar"}}
+{"answer":{"after":"foo |foo","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"fo|o foo"}}
+{"answer":{"after":"foo |foo","copied":"X"},"input":{"clipboard":"X","keys":"#","text":"fo|o foo"}}
+{"answer":{"after":"foo foo |foo","copied":"X"},"input":{"clipboard":"X","keys":"2*","text":"fo|o foo foo"}}
+{"answer":{"after":"|foo foo foo","copied":"X"},"input":{"clipboard":"X","keys":"2#","text":"foo foo fo|o"}}
+{"answer":{"after":"|foo foo foo","copied":"X"},"input":{"clipboard":"X","keys":"#n","text":"foo foo fo|o"}}
+{"answer":{"after":"foo foo |foo","copied":"X"},"input":{"clipboard":"X","keys":"#N","text":"foo foo fo|o"}}
+{"answer":{"after":"foo foo |foo","copied":"X"},"input":{"clipboard":"X","keys":"#N","text":"foo foo |foo"}}
+{"answer":{"after":"a == |b == c","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a |== b == c"}}
+{"answer":{"after":"a  == |b == c","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a | == b == c"}}
+{"answer":{"after":"|a","copied":"a == b == c "},"input":{"clipboard":"X","keys":"d*","text":"|a == b == c a"}}
+{"answer":{"after":"a. . |b. c a","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a. |. b. c a"}}
+{"answer":{"after":"a -x b -|x a","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a |-x b -x a"}}
+{"answer":{"after":"a|  ","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a|  "}}
+{"answer":{"after":"|Foo foo Foo","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"Foo foo |Foo"}}
+{"answer":{"after":"foo |Foo foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo<cr>","text":"|foo Foo foo"}}
+{"answer":{"after":"foo |Foo foo","copied":"X"},"input":{"clipboard":"X","keys":"/Foo<cr>","text":"|foo Foo foo"}}
+{"answer":{"after":"|foo Foo foo","copied":"X"},"input":{"clipboard":"X","keys":"/\\\\cFoo<cr>","text":"|foo Foo foo"}}
+{"answer":{"after":"foo foobar |foo","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"|foo foobar foo"}}
+{"answer":{"after":"|foo foobar foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo\\\\><cr>n","text":"|foo foobar foo"}}
+{"answer":{"after":"|foo barfoo foo","copied":"X"},"input":{"clipboard":"X","keys":"/\\\\<foo<cr>","text":"|foo barfoo foo"}}
+{"answer":{"after":"foo |bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/bar<cr>ggn","text":"|foo bar foo"}}
+{"answer":{"after":"foo |bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/bar<cr>/<cr>","text":"|foo bar foo"}}
+{"answer":{"after":"foo |bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/bar<cr>?<cr>","text":"|foo bar foo"}}
+{"answer":{"after":"foo |bar foo bar","copied":"X"},"input":{"clipboard":"X","keys":"?bar<cr>n","text":"|foo bar foo bar"}}
+{"answer":{"after":"foo |bar foo bar","copied":"X"},"input":{"clipboard":"X","keys":"?bar<cr>/<cr>","text":"|foo bar foo bar"}}
+{"answer":{"after":"|foo bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/<cr>","text":"|foo bar foo"}}
+{"answer":{"after":"foo |bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/x<bs><bs>w","text":"|foo bar foo"}}
+{"answer":{"after":"foo bar |foo","copied":"X"},"input":{"clipboard":"X","keys":"/x<c-u>foo<cr>","text":"|foo bar foo"}}
+{"answer":{"after":"|foo bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/x y<c-w>foo<cr>","text":"|foo bar foo"}}
+{"answer":{"after":"foo |bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo<c-c>w","text":"|foo bar foo"}}
+{"answer":{"after":"fo|o(bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/o(b<cr>","text":"|foo(bar foo"}}
+{"answer":{"after":"foo |[bar foo","copied":"X"},"input":{"clipboard":"X","keys":"/[b<cr>","text":"|foo [bar foo"}}
+{"answer":{"after":"foo\n|foo","copied":"X"},"input":{"clipboard":"X","keys":"/^foo<cr>","text":"|foo\nfoo"}}
+{"answer":{"after":"foo\n|foo","copied":"X"},"input":{"clipboard":"X","keys":"/foo$<cr>","text":"|foo\nfoo"}}
+{"answer":{"after":"fo|o\nfoo","copied":"X"},"input":{"clipboard":"X","keys":"/$<cr>","text":"|foo\nfoo"}}
+{"answer":{"after":"foo\n|\nfoo","copied":"X"},"input":{"clipboard":"X","keys":"/^$<cr>","text":"|foo\n\nfoo"}}
+{"answer":{"after":"a|b\nab","copied":"X"},"input":{"clipboard":"X","keys":"/b<cr>N","text":"a|b\nab"}}
+{"answer":{"after":"a|bab","copied":"X"},"input":{"clipboard":"X","keys":"/b<cr>;","text":"|abab"}}
+{"answer":{"after":"a|.b.c","copied":"X"},"input":{"clipboard":"X","keys":"/.<cr>","text":"|a.b.c"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":2<cr>``","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":0<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":.<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"ax\nbx\n|cx","copied":"X"},"input":{"clipboard":"X","keys":":.,$s/$/x/<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"ax\n|bx\nc","copied":"X"},"input":{"clipboard":"X","keys":":1,.s/$/x/<cr>","text":"a\n|b\nc"}}
+{"answer":{"after":"|baa","copied":"X"},"input":{"clipboard":"X","keys":":s/a/b/2<cr>","text":"|aaa"}}
+{"answer":{"after":"|aa","copied":"X"},"input":{"clipboard":"X","keys":":s/a//<cr>","text":"|aaa"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":":s/a//g<cr>","text":"|aaa"}}
+{"answer":{"after":"|aa","copied":"X"},"input":{"clipboard":"X","keys":":s/a<cr>","text":"|aaa"}}
+{"answer":{"after":"|baa","copied":"X"},"input":{"clipboard":"X","keys":":s/a/b<cr>","text":"|aaa"}}
+{"answer":{"after":"|aaaa","copied":"X"},"input":{"clipboard":"X","keys":":s/a/&&/<cr>","text":"|aaa"}}
+{"answer":{"after":"|\\aaa","copied":"X"},"input":{"clipboard":"X","keys":":s/a/\\\\&/<cr>","text":"|aaa"}}
+{"answer":{"after":"|a-a","copied":"X"},"input":{"clipboard":"X","keys":":s#/#-#<cr>","text":"|a/a"}}
+{"answer":{"after":"|a\\ra","copied":"X"},"input":{"clipboard":"X","keys":":s/b/\\\\r/<cr>","text":"|aba"}}
+{"answer":{"after":"|ax\\txa","copied":"X"},"input":{"clipboard":"X","keys":":s/b/x\\\\tx/<cr>","text":"|aba"}}
+{"answer":{"after":"|axab","copied":"X"},"input":{"clipboard":"X","keys":"/b<cr>:s//x/<cr>","text":"|abab"}}
+{"answer":{"after":"|ayab","copied":"X"},"input":{"clipboard":"X","keys":":s/b/x/<cr>u:s//y/<cr>","text":"|abab"}}
+{"answer":{"after":"  x\n  |x\nc\nd","copied":"X"},"input":{"clipboard":"X","keys":":%s/[ab]/x/<cr>","text":"|  a\n  b\nc\nd"}}
+{"answer":{"after":"  a\n  |x\\ry\nc\nd","copied":"X"},"input":{"clipboard":"X","keys":":2s/b/x\\\\ry/<cr>","text":"|  a\n  b\nc\nd"}}
+{"answer":{"after":"|abcx","copied":"X"},"input":{"clipboard":"X","keys":":s/$/x/g<cr>","text":"|abc"}}
+{"answer":{"after":"|x x","copied":"X"},"input":{"clipboard":"X","keys":":s/foo/x/g<cr>","text":"|foo Foo"}}
+{"answer":{"after":"|foo x","copied":"X"},"input":{"clipboard":"X","keys":":s/Foo/x/g<cr>","text":"|foo Foo"}}
+{"answer":{"after":"|x Foo","copied":"X"},"input":{"clipboard":"X","keys":":s/foo/x/gI<cr>","text":"|foo Foo"}}
+{"answer":{"after":"|a\\ubc","copied":"X"},"input":{"clipboard":"X","keys":":s/b/\\\\u&/<cr>","text":"|abc"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":":s/\\\\w\\\\+/\\\\U&/<cr>","text":"|abc"}}
+{"answer":{"after":"a\nb\nc\n|d","copied":"X"},"input":{"clipboard":"X","keys":":9<cr>","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"|\nb\nc\nd","copied":"a"},"input":{"clipboard":"X","keys":":'a<cr>x","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"a\n|b\nc\nd","copied":"X"},"input":{"clipboard":"X","keys":"jmajj:'a<cr>","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"a\nbx\n|cx\nd","copied":"X"},"input":{"clipboard":"X","keys":"jmajmb:'a,'bs/$/x/<cr>","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"a\nb\n|c\nd","copied":"X"},"input":{"clipboard":"X","keys":":  3<cr>","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"|a\nb","copied":"X"},"input":{"clipboard":"X","keys":":%s/a\\\\n/x/<cr>","text":"|a\nb"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":%s/\\\\n//<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\n\nb","copied":"X"},"input":{"clipboard":"X","keys":"/b<cr>``","text":"|a\n\nb"}}
+{"answer":{"after":"a == == |b","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a |== == b"}}
+{"answer":{"after":"|a.b a.b","copied":"X"},"input":{"clipboard":"X","keys":"W*","text":"|a.b a.b"}}
+{"answer":{"after":"a+b\n|a-b","copied":"X"},"input":{"clipboard":"X","keys":":s/-/+/<cr>j.","text":"|a-b\na-b"}}
+{"answer":{"after":"|foo fooS","copied":"X"},"input":{"clipboard":"X","keys":"/\\\\S\\\\S\\\\S\\\\S<cr>","text":"|foo fooS"}}
+{"answer":{"after":"|x\\ry\nb","copied":"X"},"input":{"clipboard":"X","keys":":%s/a/x\\\\ry/<cr>","text":"|a\nb"}}
+{"answer":{"after":"  x\\r  y\nb\n  |x\\r  y","copied":"X"},"input":{"clipboard":"X","keys":":%s/a/  x\\\\r  y/<cr>","text":"|a\nb\na"}}
+{"answer":{"after":"aab ab| b cd","copied":"X"},"input":{"clipboard":"X","keys":"\"ayw\"Ayw\"ap","text":"|ab cd"}}
+{"answer":{"after":"ab cd\n|ab cd\nab \nx","copied":"X"},"input":{"clipboard":"X","keys":"\"ayy\"Ayw\"ap","text":"|ab cd\nx"}}
+{"answer":{"after":"ab cd\n|ab cd\nx","copied":"X"},"input":{"clipboard":"X","keys":"\"ayy\"ap","text":"|ab cd\nx"}}
+{"answer":{"after":"aa|abc abc","copied":"X"},"input":{"clipboard":"X","keys":"\"ayl\"ap.","text":"|abc abc"}}
+{"answer":{"after":"b|c\ndef","copied":"a"},"input":{"clipboard":"X","keys":"mahhx`a","text":"a|bc\ndef"}}
+{"answer":{"after":"b|cd\ndef","copied":"a"},"input":{"clipboard":"X","keys":"ma0x`a","text":"a|bcd\ndef"}}
+{"answer":{"after":"abc\n|d\nghi","copied":"ef"},"input":{"clipboard":"X","keys":"maD`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"def\n"},"input":{"clipboard":"X","keys":"maddu`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc d|ef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"makJ`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef ghi","copied":"X"},"input":{"clipboard":"X","keys":"maJ`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"d`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"`z","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc","copied":"def\nghi\n"},"input":{"clipboard":"X","keys":"maGd'a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\n|def\nghi","copied":"def\nghi\n"},"input":{"clipboard":"X","keys":"maGy'a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"ef\n"},"input":{"clipboard":"X","keys":"maGy`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"magg``","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\n|def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"G''","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\ndef\n|ghi","copied":"X"},"input":{"clipboard":"X","keys":"G````","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|","copied":"abc\ndef\nghi\n"},"input":{"clipboard":"X","keys":"ggdG``","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|a (b) c","copied":"X"},"input":{"clipboard":"X","keys":"%``","text":"|a (b) c"}}
+{"answer":{"after":"|a\n\nb","copied":"X"},"input":{"clipboard":"X","keys":"}``","text":"|a\n\nb"}}
+{"answer":{"after":"|a\n\nb","copied":"a\n\nb\n"},"input":{"clipboard":"X","keys":"yG``","text":"|a\n\nb"}}
+{"answer":{"after":"a |b\nc d","copied":"X"},"input":{"clipboard":"X","keys":"\"adw\"bdw\"ap\"bp","text":"|a b\nc d"}}
+{"answer":{"after":"a b\n|a b\nc\nc d","copied":"X"},"input":{"clipboard":"X","keys":"\"ayyj\"Aylk\"ap","text":"|a b\nc d"}}
+{"answer":{"after":"b|X\nc d","copied":"X"},"input":{"clipboard":"X","keys":"\"_dwp","text":"|a b\nc d"}}
+{"answer":{"after":"a| c d","copied":"a "},"input":{"clipboard":"X","keys":"yw\"_ddP","text":"|a b\nc d"}}
+{"answer":{"after":"|a b\nc d","copied":"X"},"input":{"clipboard":"X","keys":"\"qp","text":"|a b\nc d"}}
+{"answer":{"after":"|","copied":"if . ) --\n    foo\n"},"input":{"clipboard":"X","keys":"2dd``","text":"\nif| . ) --\n    foo"}}
+{"answer":{"after":"one two\n|","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"one tw|o\n"}}
+{"answer":{"after":"one two | ","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"one tw|o  "}}
+{"answer":{"after":"a | ","copied":"X"},"input":{"clipboard":"X","keys":"e","text":"|a  "}}
+{"answer":{"after":"a b\n\n|\nc","copied":"X"},"input":{"clipboard":"X","keys":"3w","text":"|a b\n\n\nc"}}
+{"answer":{"after":"a\n\n\n|c","copied":"X"},"input":{"clipboard":"X","keys":"4e","text":"|a\n\n\nc"}}
+{"answer":{"after":"a\n\n|\nc","copied":"X"},"input":{"clipboard":"X","keys":"b","text":"a\n\n\n|c"}}
+{"answer":{"after":"a\n|\n\nc","copied":"X"},"input":{"clipboard":"X","keys":"2b","text":"a\n\n\n|c"}}
+{"answer":{"after":"a\n\n|\nc","copied":"X"},"input":{"clipboard":"X","keys":"ge","text":"a\n\n\n|c"}}
+{"answer":{"after":"a|b cd","copied":"X"},"input":{"clipboard":"X","keys":"ge","text":"ab c|d"}}
+{"answer":{"after":"foo|-bar_baz qux","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|foo-bar_baz qux"}}
+{"answer":{"after":"foo.. |.bar","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"foo.|. .bar"}}
+{"answer":{"after":"foo.. |.bar","copied":"X"},"input":{"clipboard":"X","keys":"e","text":"foo.|. .bar"}}
+{"answer":{"after":"ab|😀cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab😀cd x"}}
+{"answer":{"after":"ab!|😀cd x","copied":"X"},"input":{"clipboard":"X","keys":"ww","text":"|ab!😀cd x"}}
+{"answer":{"after":"ab|…cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab…cd x"}}
+{"answer":{"after":"ab|→cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab→cd x"}}
+{"answer":{"after":"ab|£cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab£cd x"}}
+{"answer":{"after":"ab|«cd» x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab«cd» x"}}
+{"answer":{"after":"ab|。cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab。cd x"}}
+{"answer":{"after":"ab　|cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab　cd x"}}
+{"answer":{"after":"ab |cd x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab cd x"}}
+{"answer":{"after":"ab\ncd\ne|f","copied":"X"},"input":{"clipboard":"X","keys":"5$","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|ab\nc","copied":"X"},"input":{"clipboard":"X","keys":"=j","text":"a|b\nc"}}
+{"answer":{"after":"(\"|)\" \"x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|(\")\" \"x)"}}
+{"answer":{"after":"\\\\(a\\\\|)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|\\\\(a\\\\)"}}
+{"answer":{"after":"\\\\(a\\\\|)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"\\\\|(a\\\\)"}}
+{"answer":{"after":"\\\\(a\\\\|))","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"\\\\|(a\\\\))"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":".","text":"|abc"}}
+{"answer":{"after":"a,b,c|,d","copied":"X"},"input":{"clipboard":"X","keys":"f,;;","text":"|a,b,c,d"}}
+{"answer":{"after":"a|,b,c,d","copied":"X"},"input":{"clipboard":"X","keys":"2f,,","text":"|a,b,c,d"}}
+{"answer":{"after":"a,b,|c,d","copied":"X"},"input":{"clipboard":"X","keys":"t,;;","text":"|a,b,c,d"}}
+{"answer":{"after":"a,b,|c,d","copied":"X"},"input":{"clipboard":"X","keys":"2t,;","text":"|a,b,c,d"}}
+{"answer":{"after":"a,|b,c,d","copied":"X"},"input":{"clipboard":"X","keys":"T,;;","text":"a,b,c,|d"}}
+{"answer":{"after":"a,b,c,|d","copied":"X"},"input":{"clipboard":"X","keys":"T,,","text":"a,b,c,|d"}}
+{"answer":{"after":"|a,b,c,d","copied":"X"},"input":{"clipboard":"X","keys":"t,,","text":"|a,b,c,d"}}
+{"answer":{"after":"a|éb","copied":"X"},"input":{"clipboard":"X","keys":"fé","text":"|aéb"}}
+{"answer":{"after":"a (b|) c","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|a (b) c"}}
+{"answer":{"after":"a (|b\n) c","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"a (b|\n) c"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":"101%","text":"|a\nb\nc"}}
+{"answer":{"after":"|<a>","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|<a>"}}
+{"answer":{"after":"a ( |b ( c","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"a ( |b ( c"}}
+{"answer":{"after":"{ [ ) |} ]","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|{ [ ) } ]"}}
+{"answer":{"after":"|a\n  bc\nd","copied":"X"},"input":{"clipboard":"X","keys":"-","text":"a\n  b|c\nd"}}
+{"answer":{"after":"a\n  bc\n  |d","copied":"X"},"input":{"clipboard":"X","keys":"+","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"a\n  |bc\n  d","copied":"X"},"input":{"clipboard":"X","keys":"_","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"a\n  bc\n  |d","copied":"X"},"input":{"clipboard":"X","keys":"2_","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"a\n  bc\n  |d","copied":"X"},"input":{"clipboard":"X","keys":"9j","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"a\n  bc\n  |d","copied":"X"},"input":{"clipboard":"X","keys":"9+","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"|a\n  bc\n  d","copied":"X"},"input":{"clipboard":"X","keys":"9-","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"a\n  bc\n  |d","copied":"X"},"input":{"clipboard":"X","keys":"9_","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"  abc  \n|x  ","copied":"X"},"input":{"clipboard":"X","keys":"2g_","text":"  ab|c  \nx  "}}
+{"answer":{"after":"  abc  \n|    \nx  ","copied":"X"},"input":{"clipboard":"X","keys":"2g_","text":"  ab|c  \n    \nx  "}}
+{"answer":{"after":"\tabc\n\tde|fg","copied":"X"},"input":{"clipboard":"X","keys":"j","text":"\tab|c\n\tdefg"}}
+{"answer":{"after":"        xyz\n\tab|c","copied":"X"},"input":{"clipboard":"X","keys":"j","text":"        x|yz\n\tabc"}}
+{"answer":{"after":"        xyz\n\tab|c","copied":"X"},"input":{"clipboard":"X","keys":"jj","text":"        x|yz\n\tabc"}}
+{"answer":{"after":"abc\n\n\tx\nab|cd","copied":"X"},"input":{"clipboard":"X","keys":"jjj","text":"ab|c\n\n\tx\nabcd"}}
+{"answer":{"after":"abcde\n日本|語\nabcd","copied":"X"},"input":{"clipboard":"X","keys":"j","text":"abcd|e\n日本語\nabcd"}}
+{"answer":{"after":"abcde\n日本語\nabcd|efg","copied":"X"},"input":{"clipboard":"X","keys":"jj","text":"abcd|e\n日本語\nabcdefg"}}
+{"answer":{"after":"abcdef\ngh\nabcde|fg","copied":"X"},"input":{"clipboard":"X","keys":"jlj","text":"abcde|f\ngh\nabcdefg"}}
+{"answer":{"after":"abc\nab\nabc|d","copied":"X"},"input":{"clipboard":"X","keys":"$jj","text":"|abc\nab\nabcd"}}
+{"answer":{"after":"abc\nab\n|abcd","copied":"X"},"input":{"clipboard":"X","keys":"$jhj","text":"|abc\nab\nabcd"}}
+{"answer":{"after":"abc\nab\n|abcd","copied":"X"},"input":{"clipboard":"X","keys":"$j0j","text":"|abc\nab\nabcd"}}
+{"answer":{"after":"abc\nab\nabc|d","copied":"X"},"input":{"clipboard":"X","keys":"2$jj","text":"|abc\nab\nabcd"}}
+{"answer":{"after":"a\n|\nb\nc\n\n\nd","copied":"X"},"input":{"clipboard":"X","keys":"{{","text":"a\n\nb\nc\n\n\nd|"}}
+{"answer":{"after":"a\n  \nb\n|\nc","copied":"X"},"input":{"clipboard":"X","keys":"}","text":"|a\n  \nb\n\nc"}}
+{"answer":{"after":"a\nb\n\n\nc\nd\n|\ne","copied":"X"},"input":{"clipboard":"X","keys":"2}","text":"|a\nb\n\n\nc\nd\n\ne"}}
+{"answer":{"after":"a\n|b","copied":"X"},"input":{"clipboard":"X","keys":"}}","text":"|a\nb"}}
+{"answer":{"after":"a\nb|c","copied":"X"},"input":{"clipboard":"X","keys":"}","text":"a\nb|c"}}
+{"answer":{"after":"a\nbc\n|","copied":"X"},"input":{"clipboard":"X","keys":"}","text":"a\nb|c\n"}}
+{"answer":{"after":"a\nb\n|","copied":"X"},"input":{"clipboard":"X","keys":"}","text":"|a\nb\n"}}
+{"answer":{"after":"|ab\nc","copied":"X"},"input":{"clipboard":"X","keys":"{","text":"a|b\nc"}}
+{"answer":{"after":"f|(\"a(b)\", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f(\"a(b)|\", x)"}}
+{"answer":{"after":"f(\"a|(b)\", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f(\"a(b|)\", x)"}}
+{"answer":{"after":"f(\"a(b|)\", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f(\"a|(b)\", x)"}}
+{"answer":{"after":"f|(' ( ', x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f|(' ( ', x)"}}
+{"answer":{"after":"f|(\\\"(\\\", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f|(\\\"(\\\", x)"}}
+{"answer":{"after":"f(\"a\n|)\", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f|(\"a\n)\", x)"}}
+{"answer":{"after":"f|(\"a\\\\\"(\", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f|(\"a\\\\\"(\", x)"}}
+{"answer":{"after":"a\"(b|)\"","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"a|\"(b)\""}}
+{"answer":{"after":"  | ","copied":"X"},"input":{"clipboard":"X","keys":"^","text":" |  "}}
+{"answer":{"after":"|   ","copied":"X"},"input":{"clipboard":"X","keys":"g_","text":" |  "}}
+{"answer":{"after":"a|b\ncd\nef","copied":"ab\ncd\nef\n"},"input":{"clipboard":"X","keys":"9Y","text":"a|b\ncd\nef"}}
+{"answer":{"after":"abc def g|h","copied":"X"},"input":{"clipboard":"X","keys":"9w","text":"abc |def gh"}}
+{"answer":{"after":"|abc def gh","copied":"X"},"input":{"clipboard":"X","keys":"9b","text":"abc |def gh"}}
+{"answer":{"after":"abc def g|h","copied":"X"},"input":{"clipboard":"X","keys":"9e","text":"abc |def gh"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"b","text":"|abc"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"ge","text":"|abc"}}
+{"answer":{"after":"|  abc","copied":"X"},"input":{"clipboard":"X","keys":"b","text":"  |abc"}}
+{"answer":{"after":"|  abc","copied":"X"},"input":{"clipboard":"X","keys":"2b","text":"  |abc"}}
+{"answer":{"after":"|  abc","copied":"X"},"input":{"clipboard":"X","keys":"ge","text":"  |abc"}}
+{"answer":{"after":"ab|c","copied":"X"},"input":{"clipboard":"X","keys":"e","text":"ab|c"}}
+{"answer":{"after":"ab|c","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"ab|c"}}
+{"answer":{"after":"abc    \n|d","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"abc |   \nd"}}
+{"answer":{"after":"ab\nc|d","copied":"X"},"input":{"clipboard":"X","keys":"2g_","text":"ab\nc|d"}}
+{"answer":{"after":"ab\nc|d","copied":"X"},"input":{"clipboard":"X","keys":"+","text":"ab\nc|d"}}
+{"answer":{"after":"|a\n\nb\nbc","copied":"X"},"input":{"clipboard":"X","keys":"2{","text":"a\n\nb\nb|c"}}
+{"answer":{"after":"|( \\\\( )","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|( \\\\( )"}}
+{"answer":{"after":"|\\\\( ( \\\\)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|\\\\( ( \\\\)"}}
+{"answer":{"after":"( \\\\( |)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"( |\\\\( )"}}
+{"answer":{"after":"( \\\\|( )","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"( \\\\( |)"}}
+{"answer":{"after":"( \\\\( |)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"( \\\\|( )"}}
+{"answer":{"after":"|abc def ghi","copied":"X"},"input":{"clipboard":"X","keys":"9b","text":"abc def |ghi"}}
+{"answer":{"after":"|abc def ghi","copied":"X"},"input":{"clipboard":"X","keys":"9ge","text":"abc def |ghi"}}
+{"answer":{"after":"bar --\n  baz|, }","copied":"X"},"input":{"clipboard":"X","keys":"30|gE","text":"bar --\n  baz,| }"}}
+{"answer":{"after":"foo\n|bar","copied":"\n"},"input":{"clipboard":"X","keys":"dw","text":"foo\n|\nbar"}}
+{"answer":{"after":"foo |qux","copied":"bar\n  baz "},"input":{"clipboard":"X","keys":"d2w","text":"foo |bar\n  baz qux"}}
+{"answer":{"after":"foo| ","copied":"bar\n\nbaz"},"input":{"clipboard":"X","keys":"d3w","text":"foo |bar\n\nbaz"}}
+{"answer":{"after":"foo| ","copied":"bar"},"input":{"clipboard":"X","keys":"dw","text":"foo |bar"}}
+{"answer":{"after":"foo| \nx","copied":"bar  "},"input":{"clipboard":"X","keys":"dw","text":"foo |bar  \nx"}}
+{"answer":{"after":"foo b|a\n  x","copied":"r"},"input":{"clipboard":"X","keys":"dw","text":"foo ba|r\n  x"}}
+{"answer":{"after":"foo |bar\n  x","copied":"bar"},"input":{"clipboard":"X","keys":"yw","text":"foo |bar\n  x"}}
+{"answer":{"after":"|foo bar","copied":"  "},"input":{"clipboard":"X","keys":"dw","text":"|  foo bar"}}
+{"answer":{"after":"f|o\n","copied":"o"},"input":{"clipboard":"X","keys":"dw","text":"foo|\n"}}
+{"answer":{"after":"|a","copied":"b cd"},"input":{"clipboard":"X","keys":"dge","text":"ab c|d"}}
+{"answer":{"after":"ab |d","copied":"c"},"input":{"clipboard":"X","keys":"db","text":"ab c|d"}}
+{"answer":{"after":"|bc","copied":"a\n"},"input":{"clipboard":"X","keys":"db","text":"a\n|bc"}}
+{"answer":{"after":"|bc","copied":"a\nb "},"input":{"clipboard":"X","keys":"d2b","text":"a\nb |bc"}}
+{"answer":{"after":"|bc","copied":"a\n  "},"input":{"clipboard":"X","keys":"db","text":"a\n  |bc"}}
+{"answer":{"after":"|bc","copied":"a\n  "},"input":{"clipboard":"X","keys":"dB","text":"a\n  |bc"}}
+{"answer":{"after":"|bc","copied":"a b\n"},"input":{"clipboard":"X","keys":"d2b","text":"a b\n|bc"}}
+{"answer":{"after":"a\n|c","copied":"\nb\n"},"input":{"clipboard":"X","keys":"d{","text":"a\n\nb\n|c"}}
+{"answer":{"after":"a\n|d","copied":"\nb\nc"},"input":{"clipboard":"X","keys":"d{","text":"a\n\nb\nc|d"}}
+{"answer":{"after":"a\n|b","copied":"\n"},"input":{"clipboard":"X","keys":"d{","text":"a\n\n|b"}}
+{"answer":{"after":"|abc\ndef\n\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"y}","text":"|abc\ndef\n\nghi"}}
+{"answer":{"after":"|a\ncd","copied":"b\n"},"input":{"clipboard":"X","keys":"d2$","text":"a|b\n\ncd"}}
+{"answer":{"after":"|a\nef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"d2$","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|a\nef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"2D","text":"a|b\ncd\nef"}}
+{"answer":{"after":"a|b\ncdb\ncd\nef","copied":"b\ncd"},"input":{"clipboard":"X","keys":"y2$P","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|\nab","copied":"X"},"input":{"clipboard":"X","keys":"d$","text":"|\nab"}}
+{"answer":{"after":"ab\nc|d\nef","copied":"cd\nef\n"},"input":{"clipboard":"X","keys":"yj","text":"ab\nc|d\nef"}}
+{"answer":{"after":"a|b\ncd\nef","copied":"ab\ncd\n"},"input":{"clipboard":"X","keys":"yk","text":"ab\nc|d\nef"}}
+{"answer":{"after":"a|bc\nab\nabc","copied":"abc\nab\nabc\n"},"input":{"clipboard":"X","keys":"y2k","text":"abc\nab\na|bc"}}
+{"answer":{"after":"a|bc","copied":"abc\n"},"input":{"clipboard":"X","keys":"yy","text":"a|bc"}}
+{"answer":{"after":"ab |cde","copied":"cd"},"input":{"clipboard":"X","keys":"yb","text":"ab cd|e"}}
+{"answer":{"after":"a|bc\ndef","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"yG","text":"a|bc\ndef"}}
+{"answer":{"after":"ab\nC|D\nEF","copied":"X"},"input":{"clipboard":"X","keys":"gUj","text":"ab\nc|d\nef"}}
+{"answer":{"after":"a|BC def","copied":"X"},"input":{"clipboard":"X","keys":"gUw","text":"a|bc def"}}
+{"answer":{"after":"      |abc","copied":"X"},"input":{"clipboard":"X","keys":">>","text":"  ab|c"}}
+{"answer":{"after":"    |ab\n    cd","copied":"X"},"input":{"clipboard":"X","keys":">k","text":"ab\nc|d"}}
+{"answer":{"after":"      |abc\n        x","copied":"X"},"input":{"clipboard":"X","keys":">j","text":"  ab|c\n    x"}}
+{"answer":{"after":"|ab","copied":"X"},"input":{"clipboard":"X","keys":"<<","text":"    a|b"}}
+{"answer":{"after":"  |ab","copied":"X"},"input":{"clipboard":"X","keys":"<<","text":"      a|b"}}
+{"answer":{"after":"ab| cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\ncd"}}
+{"answer":{"after":"ab| cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\n  cd"}}
+{"answer":{"after":"ab  |cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b  \n  cd"}}
+{"answer":{"after":"ab\tx\t|cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"ab\t|x\t\ncd"}}
+{"answer":{"after":"|cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"|\ncd"}}
+{"answer":{"after":"|cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"|\n  cd"}}
+{"answer":{"after":"a|b","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\n"}}
+{"answer":{"after":"a|b\ncd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\n\ncd"}}
+{"answer":{"after":"ab| cd","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"a|b\n\ncd"}}
+{"answer":{"after":"a|b\ncd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\n   \ncd"}}
+{"answer":{"after":"ab|)cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\n)cd"}}
+{"answer":{"after":"ab|)cd","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"a|b\n  )cd"}}
+{"answer":{"after":"a.| b","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"|a.\nb"}}
+{"answer":{"after":"a| b","copied":"X"},"input":{"clipboard":"X","keys":"5J","text":"|a\nb"}}
+{"answer":{"after":"a\n|b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"a\n|b"}}
+{"answer":{"after":"a|b\nc","copied":"X"},"input":{"clipboard":"X","keys":"gJ","text":"|a\nb\nc"}}
+{"answer":{"after":"a  b|c","copied":"X"},"input":{"clipboard":"X","keys":"3gJ","text":"|a\n  b\nc"}}
+{"answer":{"after":"a |  b","copied":"X"},"input":{"clipboard":"X","keys":"gJ","text":"|a \n  b"}}
+{"answer":{"after":"ab\nab\n|ab\nc","copied":"ab\n"},"input":{"clipboard":"X","keys":"yypp","text":"a|b\nc"}}
+{"answer":{"after":"ab\nc\n|ab","copied":"ab\n"},"input":{"clipboard":"X","keys":"yyjp","text":"a|b\nc"}}
+{"answer":{"after":"ab|b c","copied":"b"},"input":{"clipboard":"X","keys":"ylp","text":"a|b c"}}
+{"answer":{"after":"abbb|b c","copied":"b"},"input":{"clipboard":"X","keys":"yl3p","text":"a|b c"}}
+{"answer":{"after":"abb|bb c","copied":"b"},"input":{"clipboard":"X","keys":"yl3P","text":"a|b c"}}
+{"answer":{"after":"|ab\nab\nab\nc","copied":"ab\n"},"input":{"clipboard":"X","keys":"yy2P","text":"a|b\nc"}}
+{"answer":{"after":"ab\n|ab\nab\nc","copied":"ab\n"},"input":{"clipboard":"X","keys":"yy2p","text":"a|b\nc"}}
+{"answer":{"after":"|X\nx","copied":"X"},"input":{"clipboard":"X","keys":"p","text":"|\nx"}}
+{"answer":{"after":"a\n|X\nb","copied":"X"},"input":{"clipboard":"X","keys":"p","text":"a\n|\nb"}}
+{"answer":{"after":"abc\n|abc\n","copied":"abc\n"},"input":{"clipboard":"X","keys":"yyp","text":"a|bc\n"}}
+{"answer":{"after":"abc\n  |def\n  def","copied":"  def\n"},"input":{"clipboard":"X","keys":"yyP","text":"abc\n  de|f"}}
+{"answer":{"after":"<a <|> c>","copied":"b"},"input":{"clipboard":"X","keys":"di<","text":"<a <b|> c>"}}
+{"answer":{"after":"<|>","copied":"a <b> c"},"input":{"clipboard":"X","keys":"2di<","text":"<a <b|> c>"}}
+{"answer":{"after":"a -> b <|> d","copied":" c "},"input":{"clipboard":"X","keys":"di<","text":"a -> |b < c > d"}}
+{"answer":{"after":"|def ghi","copied":"abc "},"input":{"clipboard":"X","keys":"dwu.","text":"|abc def ghi"}}
+{"answer":{"after":"|e f","copied":"c d "},"input":{"clipboard":"X","keys":"d2w.","text":"|a b c d e f"}}
+{"answer":{"after":"|f","copied":"c d e "},"input":{"clipboard":"X","keys":"d2w3.","text":"|a b c d e f"}}
+{"answer":{"after":"|e f","copied":"c d "},"input":{"clipboard":"X","keys":"2dw.","text":"|a b c d e f"}}
+{"answer":{"after":"|abc","copied":"abc\nabc\n"},"input":{"clipboard":"X","keys":"2ddu.","text":"|abc\nabc\nabc"}}
+{"answer":{"after":"aaa|abc abc","copied":"a"},"input":{"clipboard":"X","keys":"ylp..","text":"|abc abc"}}
+{"answer":{"after":"aaaaaa|abc abc","copied":"a"},"input":{"clipboard":"X","keys":"yl3p.","text":"|abc abc"}}
+{"answer":{"after":"aaaaa|abc abc","copied":"a"},"input":{"clipboard":"X","keys":"yl3p2.","text":"|abc abc"}}
+{"answer":{"after":"ABC| abc","copied":"X"},"input":{"clipboard":"X","keys":"~..","text":"|abc abc"}}
+{"answer":{"after":"ABC AB|c","copied":"X"},"input":{"clipboard":"X","keys":"3~.","text":"|abc abc"}}
+{"answer":{"after":"xbc |xbc","copied":"X"},"input":{"clipboard":"X","keys":"rxw.","text":"|abc abc"}}
+{"answer":{"after":"xxc x|xc","copied":"X"},"input":{"clipboard":"X","keys":"2rxw.","text":"|abc abc"}}
+{"answer":{"after":"ba|ac abc","copied":"a"},"input":{"clipboard":"X","keys":"xp.","text":"|abc abc"}}
+{"answer":{"after":"a b c| d","copied":"X"},"input":{"clipboard":"X","keys":"J..","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"a b c d| e","copied":"X"},"input":{"clipboard":"X","keys":"3J.","text":"|a\nb\nc\nd\ne"}}
+{"answer":{"after":"a b c| d\ne","copied":"X"},"input":{"clipboard":"X","keys":"3J2.","text":"|a\nb\nc\nd\ne"}}
+{"answer":{"after":"b|b","copied":"a"},"input":{"clipboard":"X","keys":"dtb;.","text":"|abab"}}
+{"answer":{"after":"|c","copied":"b "},"input":{"clipboard":"X","keys":"dwjk.u.","text":"|a b c"}}
+{"answer":{"after":"|c d","copied":"b "},"input":{"clipboard":"X","keys":"dwyl.","text":"|a b c d"}}
+{"answer":{"after":"    |c d","copied":"b "},"input":{"clipboard":"X","keys":">>dw.","text":"|a b c d"}}
+{"answer":{"after":"|c,d","copied":"a,b,"},"input":{"clipboard":"X","keys":"d2f,","text":"|a,b,c,d"}}
+{"answer":{"after":"a|c,d","copied":",b,"},"input":{"clipboard":"X","keys":"f,d;","text":"|a,b,c,d"}}
+{"answer":{"after":"a|,b,c,d","copied":"X"},"input":{"clipboard":"X","keys":"f,d,","text":"|a,b,c,d"}}
+{"answer":{"after":"|,c,d","copied":"a,b"},"input":{"clipboard":"X","keys":"t,d;","text":"|a,b,c,d"}}
+{"answer":{"after":"a |b c","copied":"X"},"input":{"clipboard":"X","keys":"dT ","text":"a |b c"}}
+{"answer":{"after":"a|\tb","copied":"X"},"input":{"clipboard":"X","keys":"f<tab>","text":"|a\tb"}}
+{"answer":{"after":"| c","copied":"a (b)"},"input":{"clipboard":"X","keys":"d%","text":"|a (b) c"}}
+{"answer":{"after":"| c","copied":"a (b\n)"},"input":{"clipboard":"X","keys":"d%","text":"|a (b\n) c"}}
+{"answer":{"after":"|ab\ncd","copied":"X"},"input":{"clipboard":"X","keys":"<bs>","text":"|ab\ncd"}}
+{"answer":{"after":"|a\ncd","copied":"b"},"input":{"clipboard":"X","keys":"d2 ","text":"a|b\ncd"}}
+{"answer":{"after":"|a\ncd","copied":"b"},"input":{"clipboard":"X","keys":"d ","text":"a|b\ncd"}}
+{"answer":{"after":"a\n  |d","copied":"  bc\n"},"input":{"clipboard":"X","keys":"d_","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"|a","copied":"  bc\n  d\n"},"input":{"clipboard":"X","keys":"d9j","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"|a","copied":"  bc\n  d\n"},"input":{"clipboard":"X","keys":"d9_","text":"a\n  b|c\n  d"}}
+{"answer":{"after":"  |c","copied":"ab"},"input":{"clipboard":"X","keys":"d^","text":"  ab|c"}}
+{"answer":{"after":"|c","copied":"  ab"},"input":{"clipboard":"X","keys":"d0","text":"  ab|c"}}
+{"answer":{"after":"  ab|  ","copied":"c"},"input":{"clipboard":"X","keys":"dg_","text":"  ab|c  "}}
+{"answer":{"after":"|e","copied":"a\nb\ncd\n"},"input":{"clipboard":"X","keys":"0dgg","text":"a\nb\nc|d\ne"}}
+{"answer":{"after":"a\n|e","copied":"b\ncd\n"},"input":{"clipboard":"X","keys":"d2G","text":"a\nb\nc|d\ne"}}
+{"answer":{"after":"a\nb\nd\n|e","copied":"c"},"input":{"clipboard":"X","keys":"d0G","text":"a\nb\nc|d\ne"}}
+{"answer":{"after":"a\n|b","copied":"c"},"input":{"clipboard":"X","keys":"d}","text":"a\nb|c"}}
+{"answer":{"after":"|","copied":"a\nb"},"input":{"clipboard":"X","keys":"d}","text":"|a\nb"}}
+{"answer":{"after":"a\n|","copied":"bc"},"input":{"clipboard":"X","keys":"d}","text":"a\n|bc"}}
+{"answer":{"after":"|b\nc","copied":"a"},"input":{"clipboard":"X","keys":"d{","text":"a|b\nc"}}
+{"answer":{"after":"|d","copied":"a\nbc"},"input":{"clipboard":"X","keys":"d{","text":"a\nbc|d"}}
+{"answer":{"after":"a\n|d","copied":"\nbc"},"input":{"clipboard":"X","keys":"d{","text":"a\n\nbc|d"}}
+{"answer":{"after":"|a\nbcd","copied":"a\nbc"},"input":{"clipboard":"X","keys":"y{","text":"a\nbc|d"}}
+{"answer":{"after":"|\nabc","copied":"X"},"input":{"clipboard":"X","keys":"xx","text":"|\nabc"}}
+{"answer":{"after":"|g","copied":"a b c d e f "},"input":{"clipboard":"X","keys":"2d3w","text":"|a b c d e f g"}}
+{"answer":{"after":"|Abc","copied":"X"},"input":{"clipboard":"X","keys":"gUl","text":"|abc"}}
+{"answer":{"after":"|ABC","copied":"X"},"input":{"clipboard":"X","keys":"gUUgUU","text":"|abc"}}
+{"answer":{"after":"|ab cd","copied":"X"},"input":{"clipboard":"X","keys":"g~~g~~","text":"|ab cd"}}
+{"answer":{"after":"|AB CD\nef","copied":"X"},"input":{"clipboard":"X","keys":"gUgU","text":"|ab cd\nef"}}
+{"answer":{"after":"|ab cd\nef","copied":"X"},"input":{"clipboard":"X","keys":"gugu","text":"|ab cd\nef"}}
+{"answer":{"after":"|AB CD\nef","copied":"X"},"input":{"clipboard":"X","keys":"g~g~","text":"|ab cd\nef"}}
+{"answer":{"after":"|AB CD\nEF","copied":"X"},"input":{"clipboard":"X","keys":"2gUU","text":"|ab cd\nef"}}
+{"answer":{"after":"|İI","copied":"X"},"input":{"clipboard":"X","keys":"gUU","text":"|İı"}}
+{"answer":{"after":"|ŊǄ","copied":"X"},"input":{"clipboard":"X","keys":"gUU","text":"|ŋǆ"}}
+{"answer":{"after":"A😀|B","copied":"X"},"input":{"clipboard":"X","keys":"~~~","text":"|a😀b"}}
+{"answer":{"after":"|a\nb\ncd\ne","copied":"a\nb\ncd\n"},"input":{"clipboard":"X","keys":"dggu","text":"a\nb\nc|d\ne"}}
+{"answer":{"after":"ab|c","copied":"abc"},"input":{"clipboard":"X","keys":"Dp","text":"|abc"}}
+{"answer":{"after":"ab|cd","copied":"X"},"input":{"clipboard":"X","keys":"5rx","text":"ab|cd"}}
+{"answer":{"after":"ab|xd","copied":"X"},"input":{"clipboard":"X","keys":"rx.","text":"ab|cd"}}
+{"answer":{"after":" | ","copied":" "},"input":{"clipboard":"X","keys":"x","text":" |  "}}
+{"answer":{"after":"|a","copied":"b\ncd\nef"},"input":{"clipboard":"X","keys":"9D","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|ab\ncd\nef\n","copied":"ab\ncd\nef\n"},"input":{"clipboard":"X","keys":"9ddP","text":"a|b\ncd\nef"}}
+{"answer":{"after":"ab cd| ef","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"a|b\ncd\nef"}}
+{"answer":{"after":"ab cd| ef","copied":"X"},"input":{"clipboard":"X","keys":"9J","text":"a|b\ncd\nef"}}
+{"answer":{"after":"|ab\ncd\nef\nab\ncd\nef","copied":"ab\ncd\nef\n"},"input":{"clipboard":"X","keys":"9yyP","text":"a|b\ncd\nef"}}
+{"answer":{"after":"    |ab\n    cd\n    ef","copied":"X"},"input":{"clipboard":"X","keys":"9>>","text":"a|b\ncd\nef"}}
+{"answer":{"after":"ab\ncd\n    |ef","copied":"X"},"input":{"clipboard":"X","keys":">>","text":"ab\ncd\ne|f"}}
+{"answer":{"after":"ab\ncd\ne|f","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"ab\ncd\ne|f"}}
+{"answer":{"after":"ab\ncd\ne|f","copied":"X"},"input":{"clipboard":"X","keys":"2J","text":"ab\ncd\ne|f"}}
+{"answer":{"after":"abc |def gh","copied":"de"},"input":{"clipboard":"X","keys":"yb","text":"abc de|f gh"}}
+{"answer":{"after":"ab|c def gh","copied":"c def"},"input":{"clipboard":"X","keys":"yge","text":"abc de|f gh"}}
+{"answer":{"after":"|abc def gh","copied":"abc de"},"input":{"clipboard":"X","keys":"y^","text":"abc de|f gh"}}
+{"answer":{"after":"a|bc def gh","copied":"bc de"},"input":{"clipboard":"X","keys":"yFb","text":"abc de|f gh"}}
+{"answer":{"after":"abc |def gh","copied":"def"},"input":{"clipboard":"X","keys":"ye","text":"abc |def gh"}}
+{"answer":{"after":"abc |def gh","copied":"def gh"},"input":{"clipboard":"X","keys":"y2w","text":"abc |def gh"}}
+{"answer":{"after":"abc\nde|f\ngh","copied":"def\ngh\n"},"input":{"clipboard":"X","keys":"yG","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"abc\nde|f\ngh","copied":"def\ngh\n"},"input":{"clipboard":"X","keys":"y+","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"|abc\ndef\ngh","copied":"abc\nde"},"input":{"clipboard":"X","keys":"y{","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"abc\nde|f\ngh","copied":"def\ngh\n"},"input":{"clipboard":"X","keys":"2yy","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"  |abc\ndef\ngh","copied":"  abc\ndef\n"},"input":{"clipboard":"X","keys":"ygg","text":"  abc\nde|f\ngh"}}
+{"answer":{"after":"|gh","copied":"  abc\ndef\n"},"input":{"clipboard":"X","keys":"dgg","text":"  abc\nde|f\ngh"}}
+{"answer":{"after":"abc\n  |gh","copied":"def\n"},"input":{"clipboard":"X","keys":"dd","text":"abc\nde|f\n  gh"}}
+{"answer":{"after":"|abc\ndef\nabc\ndef\ngh","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"ykP","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"abc |(de) gh","copied":"(de"},"input":{"clipboard":"X","keys":"y%","text":"abc (d|e) gh"}}
+{"answer":{"after":"abc |(de) gh","copied":"(de)"},"input":{"clipboard":"X","keys":"y%","text":"abc (de|) gh"}}
+{"answer":{"after":"ab| gh","copied":"c def"},"input":{"clipboard":"X","keys":"dge","text":"abc de|f gh"}}
+{"answer":{"after":"a|b","copied":"c def gh"},"input":{"clipboard":"X","keys":"d2ge","text":"abc def g|h"}}
+{"answer":{"after":"abc d|e","copied":"f gh"},"input":{"clipboard":"X","keys":"dgE","text":"abc def g|h"}}
+{"answer":{"after":"abc de|h","copied":"f g"},"input":{"clipboard":"X","keys":"dge","text":"abc def |gh"}}
+{"answer":{"after":"abc | gh","copied":"def"},"input":{"clipboard":"X","keys":"dE","text":"abc |def gh"}}
+{"answer":{"after":"abc| ","copied":"def gh"},"input":{"clipboard":"X","keys":"d2E","text":"abc |def gh"}}
+{"answer":{"after":"abc| ","copied":"def gh"},"input":{"clipboard":"X","keys":"d9e","text":"abc |def gh"}}
+{"answer":{"after":"abc| ","copied":"def gh"},"input":{"clipboard":"X","keys":"d9w","text":"abc |def gh"}}
+{"answer":{"after":"|def gh","copied":"abc "},"input":{"clipboard":"X","keys":"d9b","text":"abc |def gh"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"db","text":"|abc"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"dge","text":"|abc"}}
+{"answer":{"after":"a|b","copied":"c"},"input":{"clipboard":"X","keys":"dw","text":"ab|c"}}
+{"answer":{"after":"abc | ","copied":" "},"input":{"clipboard":"X","keys":"dw","text":"abc  | "}}
+{"answer":{"after":"abc| \nd","copied":"   "},"input":{"clipboard":"X","keys":"dw","text":"abc |   \nd"}}
+{"answer":{"after":"abc| ","copied":"   \n  d"},"input":{"clipboard":"X","keys":"d2w","text":"abc |   \n  d"}}
+{"answer":{"after":"abc\n|\n  d","copied":"  "},"input":{"clipboard":"X","keys":"dw","text":"abc\n|  \n  d"}}
+{"answer":{"after":"foo\n|\n  bar","copied":"\n  "},"input":{"clipboard":"X","keys":"yw","text":"foo\n|\n  bar"}}
+{"answer":{"after":"foo\n|\n  bar","copied":"\n"},"input":{"clipboard":"X","keys":"dw","text":"foo\n|\n\n  bar"}}
+{"answer":{"after":"foo| ","copied":"bar\n\n  baz"},"input":{"clipboard":"X","keys":"d3w","text":"foo |bar\n\n  baz"}}
+{"answer":{"after":"|ab\ncd\nef","copied":"ab\ncd"},"input":{"clipboard":"X","keys":"y2$","text":"|ab\ncd\nef"}}
+{"answer":{"after":"  | x\nef","copied":"(ab\ncd)"},"input":{"clipboard":"X","keys":"d%","text":"  |(ab\ncd) x\nef"}}
+{"answer":{"after":"ab\nc|d","copied":"X"},"input":{"clipboard":"X","keys":"d+","text":"ab\nc|d"}}
+{"answer":{"after":"ab\nc|d","copied":"X"},"input":{"clipboard":"X","keys":"dj","text":"ab\nc|d"}}
+{"answer":{"after":"|b\nc","copied":"a\n"},"input":{"clipboard":"X","keys":"dH","text":"|a\nb\nc"}}
+{"answer":{"after":"ab\n|ab\nab\ncd","copied":"ab\n"},"input":{"clipboard":"X","keys":"yyj2P","text":"|ab\ncd"}}
+{"answer":{"after":"aa|aab","copied":"a"},"input":{"clipboard":"X","keys":"yl3P","text":"|ab"}}
+{"answer":{"after":"a\n\n|a","copied":"a\n"},"input":{"clipboard":"X","keys":"yyjp","text":"|a\n"}}
+{"answer":{"after":"a\n|a\n","copied":"a\n"},"input":{"clipboard":"X","keys":"yyjP","text":"|a\n"}}
+{"answer":{"after":"\n|","copied":"\n"},"input":{"clipboard":"X","keys":"yyp","text":"|"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"ypx","text":"|"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"J","text":"|"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"D","text":"|"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"~","text":"|"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"rx","text":"|"}}
+{"answer":{"after":"\n|a","copied":"a\n"},"input":{"clipboard":"X","keys":"ddp","text":"|a"}}
+{"answer":{"after":"a \nc|b d","copied":"b"},"input":{"clipboard":"X","keys":"wD+p","text":"|a b\nc d"}}
+{"answer":{"after":"a\n|","copied":"X"},"input":{"clipboard":"X","keys":"dw","text":"a\n|"}}
+{"answer":{"after":"a\n|","copied":"X"},"input":{"clipboard":"X","keys":"yw","text":"a\n|"}}
+{"answer":{"after":"  ab c|d ef\nx","copied":"  ab cd ef\n"},"input":{"clipboard":"X","keys":"y_","text":"  ab c|d ef\nx"}}
+{"answer":{"after":"  ab c|d ef\nx y","copied":"  ab cd ef\nx y\n"},"input":{"clipboard":"X","keys":"y2_","text":"  ab c|d ef\nx y"}}
+{"answer":{"after":"  ab c|d ef\nx y","copied":"  ab cd ef\nx y\n"},"input":{"clipboard":"X","keys":"y+","text":"  ab c|d ef\nx y"}}
+{"answer":{"after":"  a|b\n  cd","copied":"  ab\n  cd\n"},"input":{"clipboard":"X","keys":"yk","text":"  ab\n  c|d"}}
+{"answer":{"after":"  ab\n      |cd","copied":"X"},"input":{"clipboard":"X","keys":">_","text":"  ab\n  c|d"}}
+{"answer":{"after":"|ghi","copied":"abc def "},"input":{"clipboard":"X","keys":"d9b","text":"abc def |ghi"}}
+{"answer":{"after":"|ghi","copied":"abc def "},"input":{"clipboard":"X","keys":"d3b","text":"abc def |ghi"}}
+{"answer":{"after":"|ghi","copied":"abc def "},"input":{"clipboard":"X","keys":"d2b","text":"abc def |ghi"}}
+{"answer":{"after":"|hi","copied":"abc def g"},"input":{"clipboard":"X","keys":"d9ge","text":"abc def |ghi"}}
+{"answer":{"after":"ab|hi","copied":"c def g"},"input":{"clipboard":"X","keys":"d2ge","text":"abc def |ghi"}}
+{"answer":{"after":"|hi","copied":"abc def g"},"input":{"clipboard":"X","keys":"d3ge","text":"abc def |ghi"}}
+{"answer":{"after":"|abc def ghi","copied":"abc def "},"input":{"clipboard":"X","keys":"y9b","text":"abc def |ghi"}}
+{"answer":{"after":"|c","copied":"ab"},"input":{"clipboard":"X","keys":"d2b","text":"ab|c"}}
+{"answer":{"after":"abc |def","copied":"X"},"input":{"clipboard":"X","keys":"9gUj","text":"abc |def"}}
+{"answer":{"after":"ABC |DEF\nGHI","copied":"X"},"input":{"clipboard":"X","keys":"9gUj","text":"abc |def\nghi"}}
+{"answer":{"after":"ABC |DEF\nGHI\nJKL","copied":"X"},"input":{"clipboard":"X","keys":"9g~j","text":"abc |def\nghi\njkl"}}
+{"answer":{"after":"  ABC |DEF\nGHI\n  JKL","copied":"X"},"input":{"clipboard":"X","keys":"gUG","text":"  abc |def\nghi\n  jkl"}}
+{"answer":{"after":"  ABC |DEF\nGHI\n  JKL","copied":"X"},"input":{"clipboard":"X","keys":"9g~~","text":"  abc |def\nghi\n  jkl"}}
+{"answer":{"after":"  abc |def\nghi\n  jkl","copied":"X"},"input":{"clipboard":"X","keys":"9guj","text":"  abc |def\nghi\n  jkl"}}
+{"answer":{"after":"  abc |def\nghi\n  jkl mno","copied":"X"},"input":{"clipboard":"X","keys":"9guj","text":"  Abc |def\nGhi\n  Jkl Mno"}}
+{"answer":{"after":") x1 x1 |oo foo","copied":"f"},"input":{"clipboard":"X","keys":"3Tbx","text":") x1 x1 |foo foo"}}
+{"answer":{"after":") |1 x1 foo foo","copied":"x"},"input":{"clipboard":"X","keys":"3T x","text":") x1 x1 |foo foo"}}
+{"answer":{"after":"  b\"q\" ) [1] i|f\nb\"q\"","copied":"X"},"input":{"clipboard":"X","keys":"gU|$","text":"|  b\"q\" ) [1] if\nb\"q\""}}
+{"answer":{"after":"|  B\"Q\" ) [1] IF\nb\"q\"","copied":"X"},"input":{"clipboard":"X","keys":"gU$","text":"|  b\"q\" ) [1] if\nb\"q\""}}
+{"answer":{"after":"|foo\nbaz,aif","copied":"X"},"input":{"clipboard":"X","keys":"ra20b","text":"foo\nbaz,| if"}}
+{"answer":{"after":"|  abc","copied":"X"},"input":{"clipboard":"X","keys":"dge","text":"|  abc"}}
+{"answer":{"after":"|bc","copied":"  a"},"input":{"clipboard":"X","keys":"dge","text":"  |abc"}}
+{"answer":{"after":"|","copied":"  abc d"},"input":{"clipboard":"X","keys":"d3ge","text":"  abc |d"}}
+{"answer":{"after":"|bc","copied":"\na"},"input":{"clipboard":"X","keys":"dge","text":"\n|abc"}}
+{"answer":{"after":"\n|bc","copied":"\na"},"input":{"clipboard":"X","keys":"dge","text":"\n\n|abc"}}
+{"answer":{"after":"| \nx","copied":"X"},"input":{"clipboard":"X","keys":"d3|","text":"| \nx"}}
+{"answer":{"after":"a|bc\nx","copied":"X"},"input":{"clipboard":"X","keys":"y9|","text":"a|bc\nx"}}
+{"answer":{"after":"    |abc","copied":"X"},"input":{"clipboard":"X","keys":">0","text":"|abc"}}
+{"answer":{"after":"    |abc","copied":"X"},"input":{"clipboard":"X","keys":">^","text":"|abc"}}
+{"answer":{"after":"      |abc","copied":"X"},"input":{"clipboard":"X","keys":">h","text":"  |abc"}}
+{"answer":{"after":"x\n|abc","copied":"X"},"input":{"clipboard":"X","keys":"yh","text":"x\n|abc"}}
+{"answer":{"after":"x\n|abc","copied":"X"},"input":{"clipboard":"X","keys":"dh","text":"x\n|abc"}}
+{"answer":{"after":"x\n|\nabc","copied":"X"},"input":{"clipboard":"X","keys":"dl","text":"x\n|\nabc"}}
+{"answer":{"after":"x\n|\nabc","copied":"X"},"input":{"clipboard":"X","keys":"x","text":"x\n|\nabc"}}
+{"answer":{"after":"x\n|\nabc","copied":"X"},"input":{"clipboard":"X","keys":">l","text":"x\n|\nabc"}}
+{"answer":{"after":"ab\nc|d","copied":"X"},"input":{"clipboard":"X","keys":"2J","text":"ab\nc|d"}}
+{"answer":{"after":"ab\ncd| ef","copied":"X"},"input":{"clipboard":"X","keys":"9J","text":"ab\nc|d\nef"}}
+{"answer":{"after":"a| b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"|a\n\nb"}}
+{"answer":{"after":"|b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"|\n\nb"}}
+{"answer":{"after":"|b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"|\n \nb"}}
+{"answer":{"after":"a| b","copied":"X"},"input":{"clipboard":"X","keys":"4J","text":"|a\n  \n\nb"}}
+{"answer":{"after":"a|)b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"|a\n\n)b"}}
+{"answer":{"after":"|abc def","copied":"abc"},"input":{"clipboard":"X","keys":"yiw","text":"a|bc def"}}
+{"answer":{"after":"ab |cde","copied":"cde"},"input":{"clipboard":"X","keys":"yiw","text":"ab cd|e"}}
+{"answer":{"after":"|a\nbb\n\nc","copied":"a\nbb\n"},"input":{"clipboard":"X","keys":"yip","text":"a\nb|b\n\nc"}}
+{"answer":{"after":"abc |DEF","copied":"X"},"input":{"clipboard":"X","keys":"gUiw","text":"abc d|ef"}}
+{"answer":{"after":"a \"|\" c \"d\"","copied":"b"},"input":{"clipboard":"X","keys":"di\"","text":"|a \"b\" c \"d\""}}
+{"answer":{"after":"a \"b\" c| ","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"a \"b\" c| "}}
+{"answer":{"after":"a \"|\" c \"d\"","copied":"b"},"input":{"clipboard":"X","keys":"di\"","text":"a \"b|\" c \"d\""}}
+{"answer":{"after":"a \"|\" c \"d\"","copied":"b"},"input":{"clipboard":"X","keys":"di\"","text":"a |\"b\" c \"d\""}}
+{"answer":{"after":"a \"b\" c \"|\"","copied":"d"},"input":{"clipboard":"X","keys":"di\"","text":"a \"b\" c |\"d\""}}
+{"answer":{"after":"a \"b\\\\\"c|\" d","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"a \"b\\\\\"c|\" d"}}
+{"answer":{"after":"a \"|\" b","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"a \"|\" b"}}
+{"answer":{"after":"a |d","copied":"\"bc\" "},"input":{"clipboard":"X","keys":"da\"","text":"a \"b|c\" d"}}
+{"answer":{"after":"|a","copied":" \"bc\""},"input":{"clipboard":"X","keys":"da\"","text":"a \"b|c\""}}
+{"answer":{"after":"|","copied":"\"bc\""},"input":{"clipboard":"X","keys":"da\"","text":"\"b|c\""}}
+{"answer":{"after":"a \"b|cbc\" d","copied":"bc"},"input":{"clipboard":"X","keys":"yi\"P","text":"a \"b|c\" d"}}
+{"answer":{"after":"\"a\" \"|\"","copied":"b"},"input":{"clipboard":"X","keys":"di\"","text":"\"a\" \"b|\""}}
+{"answer":{"after":"\"|a","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"\"a|"}}
+{"answer":{"after":"|","copied":"{\n    foo\n}"},"input":{"clipboard":"X","keys":"da{","text":"{\n    fo|o\n}"}}
+{"answer":{"after":"x | y","copied":"{\n    foo\n}"},"input":{"clipboard":"X","keys":"da{","text":"x {\n    fo|o\n} y"}}
+{"answer":{"after":"x {\n|} y","copied":"    foo "},"input":{"clipboard":"X","keys":"di{","text":"x {\n    fo|o } y"}}
+{"answer":{"after":"x {|} y","copied":" a\n    foo "},"input":{"clipboard":"X","keys":"di{","text":"x { a\n    fo|o } y"}}
+{"answer":{"after":"x {\n|} y","copied":"\n"},"input":{"clipboard":"X","keys":"di{","text":"x {\n|\n} y"}}
+{"answer":{"after":"x {\n|z\n} y","copied":"X"},"input":{"clipboard":"X","keys":"ci{z<esc>","text":"x {\n|\n} y"}}
+{"answer":{"after":"x {\n        |a\n        foo\n} y","copied":"X"},"input":{"clipboard":"X","keys":">i{","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"x {\n|    A\n    FOO\n} y","copied":"X"},"input":{"clipboard":"X","keys":"gUi{","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"{ a {|} }","copied":" b "},"input":{"clipboard":"X","keys":"di{","text":"{ a { b| } }"}}
+{"answer":{"after":"{|}","copied":" a { b } "},"input":{"clipboard":"X","keys":"2di{","text":"{ a { b| } }"}}
+{"answer":{"after":"{ a {|} }","copied":" b "},"input":{"clipboard":"X","keys":"di{","text":"{ a |{ b } }"}}
+{"answer":{"after":"{ a {|} }","copied":" b "},"input":{"clipboard":"X","keys":"di{","text":"{ a { b |} }"}}
+{"answer":{"after":"{|}","copied":" a { b } "},"input":{"clipboard":"X","keys":"di{","text":"{ a { b }| }"}}
+{"answer":{"after":"{|}","copied":" a { b } x "},"input":{"clipboard":"X","keys":"di{","text":"{ a { b } |x }"}}
+{"answer":{"after":"a (|) (c)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"|a (b) (c)"}}
+{"answer":{"after":"a (b) c (|)","copied":"d"},"input":{"clipboard":"X","keys":"di(","text":"a (b) |c (d)"}}
+{"answer":{"after":"(\")\" |x)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"(\")\" |x)"}}
+{"answer":{"after":"f(|)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"f(|)"}}
+{"answer":{"after":"f(|x)","copied":"X"},"input":{"clipboard":"X","keys":"ci(x<esc>","text":"f(|)"}}
+{"answer":{"after":"f(|x)","copied":"X"},"input":{"clipboard":"X","keys":"ci(x<esc>","text":"f|()"}}
+{"answer":{"after":"f(|)","copied":""},"input":{"clipboard":"X","keys":"yi(P","text":"f|()"}}
+{"answer":{"after":"|f","copied":"()"},"input":{"clipboard":"X","keys":"da(","text":"f(|)"}}
+{"answer":{"after":"foo |baz","copied":"bar "},"input":{"clipboard":"X","keys":"d2iw","text":"foo b|ar baz"}}
+{"answer":{"after":"foo| ","copied":"bar baz"},"input":{"clipboard":"X","keys":"d3iw","text":"foo b|ar baz"}}
+{"answer":{"after":"foo|bar baz","copied":" "},"input":{"clipboard":"X","keys":"diw","text":"foo| bar baz"}}
+{"answer":{"after":"foo| baz","copied":" bar"},"input":{"clipboard":"X","keys":"daw","text":"foo| bar baz"}}
+{"answer":{"after":"foo| baz","copied":"  bar"},"input":{"clipboard":"X","keys":"daw","text":"foo | bar baz"}}
+{"answer":{"after":"fo|o","copied":"  bar baz"},"input":{"clipboard":"X","keys":"d2aw","text":"foo | bar baz"}}
+{"answer":{"after":" | ","copied":"foo"},"input":{"clipboard":"X","keys":"daw","text":"  |foo"}}
+{"answer":{"after":"  |bar","copied":"foo "},"input":{"clipboard":"X","keys":"daw","text":"  |foo bar"}}
+{"answer":{"after":"foo.|baz","copied":"bar "},"input":{"clipboard":"X","keys":"daw","text":"foo.b|ar baz"}}
+{"answer":{"after":"foo|, baz","copied":" bar"},"input":{"clipboard":"X","keys":"daw","text":"foo b|ar, baz"}}
+{"answer":{"after":"foo |baz","copied":"bar, "},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar, baz"}}
+{"answer":{"after":"a\n|\nb","copied":"X"},"input":{"clipboard":"X","keys":"diw","text":"a\n|\nb"}}
+{"answer":{"after":"a\n|X\nb","copied":"X"},"input":{"clipboard":"X","keys":"ciwX<esc>","text":"a\n|\nb"}}
+{"answer":{"after":"a\n|\nb","copied":""},"input":{"clipboard":"X","keys":"yiwP","text":"a\n|\nb"}}
+{"answer":{"after":"a (x) (|x)","copied":"c"},"input":{"clipboard":"X","keys":"ci(x<esc>f(.","text":"|a (b) (c)"}}
+{"answer":{"after":"ABC |ABC","copied":"X"},"input":{"clipboard":"X","keys":"gUiww.","text":"|abc abc"}}
+{"answer":{"after":"ABC AB|c abc","copied":"X"},"input":{"clipboard":"X","keys":"gUiww~.","text":"|abc abc abc"}}
+{"answer":{"after":"a\n|b\nc","copied":"\n\n"},"input":{"clipboard":"X","keys":"dip","text":"a\n|\n\nb\nc"}}
+{"answer":{"after":"|a","copied":"\n\nb\nc\n"},"input":{"clipboard":"X","keys":"dap","text":"a\n|\n\nb\nc"}}
+{"answer":{"after":"a\n|\nd","copied":"\n\nb\nc\n"},"input":{"clipboard":"X","keys":"dap","text":"a\n|\n\nb\nc\n\nd"}}
+{"answer":{"after":"|c","copied":"a\nb\n\n\n"},"input":{"clipboard":"X","keys":"d2ip","text":"a\n|b\n\n\nc"}}
+{"answer":{"after":"|","copied":"a\nb\n\n\nc\n"},"input":{"clipboard":"X","keys":"d2ap","text":"a\n|b\n\n\nc"}}
+{"answer":{"after":"|","copied":"a\nb\n\n\nc\n"},"input":{"clipboard":"X","keys":"d3ip","text":"a\n|b\n\n\nc"}}
+{"answer":{"after":"|","copied":"a\nb\n"},"input":{"clipboard":"X","keys":"dap","text":"|a\nb"}}
+{"answer":{"after":"|","copied":"\n\na\nb\n"},"input":{"clipboard":"X","keys":"dap","text":"\n\n|a\nb"}}
+{"answer":{"after":"|x","copied":"  \na\nb\n"},"input":{"clipboard":"X","keys":"dap","text":"x\n  \n|a\nb"}}
+{"answer":{"after":"|x","copied":"\n\n"},"input":{"clipboard":"X","keys":"dip","text":"x\n|\n"}}
+{"answer":{"after":"|x","copied":"  \n\n"},"input":{"clipboard":"X","keys":"dip","text":"x\n|  \n"}}
+{"answer":{"after":"|a\n\na\n\nb","copied":"a\n\n"},"input":{"clipboard":"X","keys":"yapP","text":"|a\n\nb"}}
+{"answer":{"after":"|X\n\nb","copied":"a\n"},"input":{"clipboard":"X","keys":"cipX<esc>","text":"|a\n\nb"}}
+{"answer":{"after":"  |X\n\nb","copied":"  a\n  b\n"},"input":{"clipboard":"X","keys":"cipX<esc>","text":"  |a\n  b\n\nb"}}
+{"answer":{"after":"    |a\n\nb","copied":"X"},"input":{"clipboard":"X","keys":">ip","text":"|a\n\nb"}}
+{"answer":{"after":"|A\n\nb","copied":"X"},"input":{"clipboard":"X","keys":"gUap","text":"|a\n\nb"}}
+{"answer":{"after":"|AB cd","copied":"X"},"input":{"clipboard":"X","keys":"g~iw","text":"|ab cd"}}
+{"answer":{"after":"foo| \n  x y","copied":"bar  "},"input":{"clipboard":"X","keys":"d2iw","text":"foo b|ar  \n  x y"}}
+{"answer":{"after":"foo| \n  x y","copied":"bar  "},"input":{"clipboard":"X","keys":"daw","text":"foo b|ar  \n  x y"}}
+{"answer":{"after":"fo|o\n  x y","copied":" bar"},"input":{"clipboard":"X","keys":"daw","text":"foo b|ar\n  x y"}}
+{"answer":{"after":"fo|o","copied":"   bar"},"input":{"clipboard":"X","keys":"d2iw","text":"foo |  bar"}}
+{"answer":{"after":"fo|o","copied":"   "},"input":{"clipboard":"X","keys":"diw","text":"foo |  "}}
+{"answer":{"after":"\"a\" b \"c\" |d","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"\"a\" b \"c\" |d"}}
+{"answer":{"after":"\"a\" b \"|\" d","copied":"c"},"input":{"clipboard":"X","keys":"di\"","text":"\"a\" b |\"c\" d"}}
+{"answer":{"after":"\"|\" b \"c\" d","copied":"a"},"input":{"clipboard":"X","keys":"di\"","text":"\"a|\" b \"c\" d"}}
+{"answer":{"after":"|b \"c\" d","copied":"\"a\" "},"input":{"clipboard":"X","keys":"da\"","text":"\"a|\" b \"c\" d"}}
+{"answer":{"after":"x |y","copied":"\"a b\" "},"input":{"clipboard":"X","keys":"da\"","text":"|x \"a b\" y"}}
+{"answer":{"after":"x \"|\"b\" y","copied":"a \\\\"},"input":{"clipboard":"X","keys":"di\"","text":"x \"a |\\\\\"b\" y"}}
+{"answer":{"after":"x \"|\"b\" y","copied":"a \\\\"},"input":{"clipboard":"X","keys":"di\"","text":"x \"a \\\\|\"b\" y"}}
+{"answer":{"after":"x \"|\"b\" y","copied":"a \\\\\\\\"},"input":{"clipboard":"X","keys":"di\"","text":"x \"a \\\\\\\\|\"b\" y"}}
+{"answer":{"after":"x \"|z\" y","copied":"X"},"input":{"clipboard":"X","keys":"ci\"z<esc>","text":"x \"|\" y"}}
+{"answer":{"after":"x \"|z\" y","copied":"X"},"input":{"clipboard":"X","keys":"ci\"z<esc>","text":"x |\"\" y"}}
+{"answer":{"after":"x \"a\nb|\" y","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"x \"a\nb|\" y"}}
+{"answer":{"after":"f(\n|)","copied":"  a,\n  b\n"},"input":{"clipboard":"X","keys":"di(","text":"f(\n  a,\n  |b\n)"}}
+{"answer":{"after":"|f","copied":"(\n  a,\n  b\n)"},"input":{"clipboard":"X","keys":"da(","text":"f(\n  a,\n  |b\n)"}}
+{"answer":{"after":"f(|)","copied":"a,\n  b"},"input":{"clipboard":"X","keys":"di(","text":"f(a,\n  |b)"}}
+{"answer":{"after":"f(|x)","copied":"a,\n  b"},"input":{"clipboard":"X","keys":"ci(x<esc>","text":"f(a,\n  |b)"}}
+{"answer":{"after":"f(\n|)","copied":"  b"},"input":{"clipboard":"X","keys":"di(","text":"f(\n  |b)"}}
+{"answer":{"after":"f(\n|x)","copied":"  b"},"input":{"clipboard":"X","keys":"ci(x<esc>","text":"f(\n  |b)"}}
+{"answer":{"after":"  if x {\n        |b\n  }","copied":"X"},"input":{"clipboard":"X","keys":">i{","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"  if x {\n|    b\n  }","copied":"    b\n"},"input":{"clipboard":"X","keys":"yi{","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"  if x| ","copied":"{\n    b\n  }"},"input":{"clipboard":"X","keys":"da{","text":"  if |x {\n    b\n  }"}}
+{"answer":{"after":"{|}","copied":" a b "},"input":{"clipboard":"X","keys":"di{.","text":"{ a |b }"}}
+{"answer":{"after":"{} {|}","copied":" c "},"input":{"clipboard":"X","keys":"di{f{.","text":"{ a |b } { c }"}}
+{"answer":{"after":"(|)(b)","copied":"a"},"input":{"clipboard":"X","keys":"di(.","text":"(a|)(b)"}}
+{"answer":{"after":"{|}","copied":" "},"input":{"clipboard":"X","keys":"di{","text":"{ |}"}}
+{"answer":{"after":"{|x}","copied":" "},"input":{"clipboard":"X","keys":"ci{x<esc>","text":"{| }"}}
+{"answer":{"after":"{|x}","copied":"X"},"input":{"clipboard":"X","keys":"ci{x<esc>","text":"{|}"}}
+{"answer":{"after":"[|] ]","copied":" a "},"input":{"clipboard":"X","keys":"di[","text":"[ a |] ]"}}
+{"answer":{"after":"[|]","copied":" a [b] c "},"input":{"clipboard":"X","keys":"di[","text":"[ a [b] |c ]"}}
+{"answer":{"after":"a (b |c","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"a (b |c"}}
+{"answer":{"after":"a (b| ","copied":"c"},"input":{"clipboard":"X","keys":"ci(x<esc>","text":"a (b |c"}}
+{"answer":{"after":"a b |c)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"a b |c)"}}
+{"answer":{"after":"abc |def gh","copied":"def"},"input":{"clipboard":"X","keys":"yiw","text":"abc de|f gh"}}
+{"answer":{"after":"abc |(de) gh","copied":"(de)"},"input":{"clipboard":"X","keys":"ya(","text":"abc (d|e) gh"}}
+{"answer":{"after":"abc (|de) gh","copied":"de"},"input":{"clipboard":"X","keys":"yi(","text":"abc (d|e) gh"}}
+{"answer":{"after":"|","copied":"abc"},"input":{"clipboard":"X","keys":"diw","text":"|abc"}}
+{"answer":{"after":"|\nabc","copied":"X"},"input":{"clipboard":"X","keys":"diw","text":"|\nabc"}}
+{"answer":{"after":"|x\nabc","copied":"X"},"input":{"clipboard":"X","keys":"ciwx<esc>","text":"|\nabc"}}
+{"answer":{"after":"|\nabc","copied":""},"input":{"clipboard":"X","keys":"yiwP","text":"|\nabc"}}
+{"answer":{"after":"|","copied":"a\nbb\n\nc\nd\n"},"input":{"clipboard":"X","keys":"d3ip","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"( \")\" |x )","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"( \")\" |x )"}}
+{"answer":{"after":"(|)","copied":" \"a\" x "},"input":{"clipboard":"X","keys":"di(","text":"( \"a\" |x )"}}
+{"answer":{"after":"( \")\" |x )","copied":"X"},"input":{"clipboard":"X","keys":"da(","text":"( \")\" |x )"}}
+{"answer":{"after":"(\"(|)\")","copied":"a"},"input":{"clipboard":"X","keys":"di(","text":"(\"(|a)\")"}}
+{"answer":{"after":"{ '{|}","copied":"' x "},"input":{"clipboard":"X","keys":"di{","text":"{ '{' |x }"}}
+{"answer":{"after":"{ '}' |x }","copied":"X"},"input":{"clipboard":"X","keys":"di{","text":"{ '}' |x }"}}
+{"answer":{"after":"{ '}' |x }","copied":"X"},"input":{"clipboard":"X","keys":"da{","text":"{ '}' |x }"}}
+{"answer":{"after":"|","copied":"a\nb\n\nc\n"},"input":{"clipboard":"X","keys":"d2ap","text":"|a\nb\n\nc"}}
+{"answer":{"after":"|","copied":"a\n\nc\n"},"input":{"clipboard":"X","keys":"d2ap","text":"\n|a\n\nc"}}
+{"answer":{"after":") x (|)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":") |x (b)"}}
+{"answer":{"after":"a x (|)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"a |x (b)"}}
+{"answer":{"after":"( (a) |x (b)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"( (a) |x (b)"}}
+{"answer":{"after":") ) x (|B)","copied":"X"},"input":{"clipboard":"X","keys":"g~i(","text":") ) |x (b)"}}
+{"answer":{"after":"a |x (b","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"a |x (b"}}
+{"answer":{"after":"|x\n) (b)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"|x\n) (b)"}}
+{"answer":{"after":"x } (|)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"|x } (b)"}}
+{"answer":{"after":"|x (b","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"|x (b"}}
+{"answer":{"after":"x (|) ) (c)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"|x (b) ) (c)"}}
+{"answer":{"after":"|x ( y ( a )","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"|x ( y ( a )"}}
+{"answer":{"after":"|x\n{\nbar { a }\n","copied":"X"},"input":{"clipboard":"X","keys":"di{","text":"|x\n{\nbar { a }\n"}}
+{"answer":{"after":"  foo| x1\n","copied":" x1"},"input":{"clipboard":"X","keys":"yaw","text":"  foo |x1\n"}}
+{"answer":{"after":"\n\n        |-- [1] { \né","copied":"X"},"input":{"clipboard":"X","keys":">3aw","text":"\n\n    --| [1] { \né"}}
+{"answer":{"after":"x\n\n|\n","copied":"    "},"input":{"clipboard":"X","keys":"diw","text":"x\n\n   | \n"}}
+{"answer":{"after":"x\n\nab| \n","copied":"cd"},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\nab |cd\n"}}
+{"answer":{"after":") (|)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"|) (b)"}}
+{"answer":{"after":"x) (|)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"x|) (b)"}}
+{"answer":{"after":") |f","copied":"(x, y)"},"input":{"clipboard":"X","keys":"da(","text":"|) f(x, y)"}}
+{"answer":{"after":"} {|}","copied":"a"},"input":{"clipboard":"X","keys":"di{","text":"|} {a}"}}
+{"answer":{"after":"|a\nb","copied":"X"},"input":{"clipboard":"X","keys":"gJu","text":"|a\nb"}}
+{"answer":{"after":"a|b\nc","copied":"X"},"input":{"clipboard":"X","keys":"Ju","text":"a|b\nc"}}
+{"answer":{"after":"abc d|ef ghi","copied":"e"},"input":{"clipboard":"X","keys":"xu","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc d|ef ghi","copied":"ef "},"input":{"clipboard":"X","keys":"dwu","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc |def ghi","copied":"def"},"input":{"clipboard":"X","keys":"diwu","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc d|ef ghi","copied":"ef ghi"},"input":{"clipboard":"X","keys":"Du","text":"abc d|ef ghi"}}
+{"answer":{"after":"|abc def ghi","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ddu","text":"abc d|ef ghi"}}
+{"answer":{"after":"|","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ddu<c-r>","text":"abc d|ef ghi"}}
+{"answer":{"after":"x\n|abc def ghi\ny","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ddu","text":"x\nabc d|ef ghi\ny"}}
+{"answer":{"after":"x\n|y","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ddu<c-r>","text":"x\nabc d|ef ghi\ny"}}
+{"answer":{"after":"|x","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ddu<c-r>","text":"x\nabc d|ef ghi"}}
+{"answer":{"after":"abc de|f","copied":"X"},"input":{"clipboard":"X","keys":"Axyz<esc>u","text":"a|bc def"}}
+{"answer":{"after":"abc def|xyz","copied":"X"},"input":{"clipboard":"X","keys":"Axyz<esc>u<c-r>","text":"a|bc def"}}
+{"answer":{"after":"  |abc def","copied":"X"},"input":{"clipboard":"X","keys":"Ixyz<esc>u","text":"  a|bc def"}}
+{"answer":{"after":"  |xyzabc def","copied":"X"},"input":{"clipboard":"X","keys":"Ixyz<esc>u<c-r>","text":"  a|bc def"}}
+{"answer":{"after":"a|bc def","copied":"X"},"input":{"clipboard":"X","keys":"ixyz<esc>u","text":"a|bc def"}}
+{"answer":{"after":"a|xyzbc def","copied":"X"},"input":{"clipboard":"X","keys":"ixyz<esc>u<c-r>","text":"a|bc def"}}
+{"answer":{"after":"ab|c def","copied":"X"},"input":{"clipboard":"X","keys":"axyz<esc>u","text":"a|bc def"}}
+{"answer":{"after":"|x\nabc def","copied":"X"},"input":{"clipboard":"X","keys":"Ox<esc>u<c-r>","text":"a|bc def"}}
+{"answer":{"after":"z\n|x\nabc def","copied":"X"},"input":{"clipboard":"X","keys":"Ox<esc>u<c-r>","text":"z\na|bc def"}}
+{"answer":{"after":"|abc\ndef","copied":"X"},"input":{"clipboard":"X","keys":">>u","text":"a|bc\ndef"}}
+{"answer":{"after":"|    abc\ndef","copied":"X"},"input":{"clipboard":"X","keys":">>u<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"|abc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"gUUu","text":"a|bc\ndef"}}
+{"answer":{"after":"|ABC\ndef","copied":"X"},"input":{"clipboard":"X","keys":"gUUu<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"a|bc def","copied":"X"},"input":{"clipboard":"X","keys":"3~u","text":"a|bc def"}}
+{"answer":{"after":"a|BC def","copied":"X"},"input":{"clipboard":"X","keys":"3~u<c-r>","text":"a|bc def"}}
+{"answer":{"after":"a|bc def","copied":"X"},"input":{"clipboard":"X","keys":"rxu","text":"a|bc def"}}
+{"answer":{"after":"a|bc def","copied":"X"},"input":{"clipboard":"X","keys":"Rxyz<esc>u","text":"a|bc def"}}
+{"answer":{"after":"a|xyzdef","copied":"X"},"input":{"clipboard":"X","keys":"Rxyz<esc>u<c-r>","text":"a|bc def"}}
+{"answer":{"after":"abc def |ghi","copied":"g"},"input":{"clipboard":"X","keys":"dbu","text":"abc def g|hi"}}
+{"answer":{"after":"abc def |hi","copied":"g"},"input":{"clipboard":"X","keys":"dbu<c-r>","text":"abc def g|hi"}}
+{"answer":{"after":"abc def |ghi","copied":"g"},"input":{"clipboard":"X","keys":"Xu","text":"abc def g|hi"}}
+{"answer":{"after":"abc d|ef ghi","copied":"ef"},"input":{"clipboard":"X","keys":"cwxyz<esc>u","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc |def ghi","copied":"def"},"input":{"clipboard":"X","keys":"ciwxyz<esc>u","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc |xyz ghi","copied":"def"},"input":{"clipboard":"X","keys":"ciwxyz<esc>u<c-r>","text":"abc d|ef ghi"}}
+{"answer":{"after":"|abc def ghi","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ccxyz<esc>u","text":"abc d|ef ghi"}}
+{"answer":{"after":"|xyz","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ccxyz<esc>u<c-r>","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc |def ghi","copied":"de"},"input":{"clipboard":"X","keys":"vbdu","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc |f ghi","copied":"de"},"input":{"clipboard":"X","keys":"vbdu<c-r>","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc d|ef ghi","copied":"ef"},"input":{"clipboard":"X","keys":"vldu","text":"abc d|ef ghi"}}
+{"answer":{"after":"abc\n|def\nghi","copied":"def\n"},"input":{"clipboard":"X","keys":"Vjkdu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"g"},"input":{"clipboard":"X","keys":"ggxGxuu","text":"abc\ndef\ng|hi"}}
+{"answer":{"after":"|a b c d","copied":"b"},"input":{"clipboard":"X","keys":"xxxuuu","text":"|a b c d"}}
+{"answer":{"after":"| b c d","copied":"b"},"input":{"clipboard":"X","keys":"xxx2u","text":"|a b c d"}}
+{"answer":{"after":"|a b c d","copied":"b"},"input":{"clipboard":"X","keys":"xxx9u","text":"|a b c d"}}
+{"answer":{"after":"|a b c","copied":"X"},"input":{"clipboard":"X","keys":"ixy<left>z<esc>uu","text":"|a b c"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"ix<cr>y<esc>u","text":"|abc"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"3Ox<esc>u","text":"|abc"}}
+{"answer":{"after":"a|bc","copied":"X"},"input":{"clipboard":"X","keys":"Rx<esc>u","text":"a|bc"}}
+{"answer":{"after":"  |abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":">>u","text":"  a|bc\ndef\nghi"}}
+{"answer":{"after":"  |abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"gUUu","text":"  a|bc\ndef\nghi"}}
+{"answer":{"after":"  |abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"g~~u","text":"  a|bc\ndef\nghi"}}
+{"answer":{"after":"  |abc\ndef\nghi","copied":"  abc\n"},"input":{"clipboard":"X","keys":"ccx<esc>u","text":"  a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"vjDu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vj>u","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"a|bc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vkUu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"a|bc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vjUu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"VjUu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"a|bc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vlrxu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vrxu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"a|bc\ndef\nghi","copied":"bc"},"input":{"clipboard":"X","keys":"yyvlpu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc d","copied":"abc"},"input":{"clipboard":"X","keys":"diwu","text":"a|bc d"}}
+{"answer":{"after":"a (|bc) d","copied":"bc"},"input":{"clipboard":"X","keys":"di(u","text":"a (b|c) d"}}
+{"answer":{"after":"a (|) d","copied":"bc"},"input":{"clipboard":"X","keys":"di(u<c-r>","text":"a (b|c) d"}}
+{"answer":{"after":"a (|bc) d","copied":"bc"},"input":{"clipboard":"X","keys":"ci(x<esc>u","text":"a (b|c) d"}}
+{"answer":{"after":"f {\n|  a\n  bc\n} d","copied":"  a\n  bc\n"},"input":{"clipboard":"X","keys":"di{u","text":"f {\n  a\n  b|c\n} d"}}
+{"answer":{"after":"f {\n|} d","copied":"  a\n  bc\n"},"input":{"clipboard":"X","keys":"di{u<c-r>","text":"f {\n  a\n  b|c\n} d"}}
+{"answer":{"after":"abc d|ef\nx","copied":"e"},"input":{"clipboard":"X","keys":"Xu","text":"abc de|f\nx"}}
+{"answer":{"after":"abc| def\nx","copied":" de"},"input":{"clipboard":"X","keys":"3Xu","text":"abc de|f\nx"}}
+{"answer":{"after":"a|bc def\nx","copied":"bc de"},"input":{"clipboard":"X","keys":"dFbu","text":"abc de|f\nx"}}
+{"answer":{"after":"|","copied":"a\nb\ncd\ne\n"},"input":{"clipboard":"X","keys":"dGu<c-r>","text":"|a\nb\ncd\ne"}}
+{"answer":{"after":"a|bc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"i<cr>x<esc>u","text":"a|bc\ndef"}}
+{"answer":{"after":"|a\nxbc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"i<cr>x<esc>u<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"ab|cd","copied":"X"},"input":{"clipboard":"X","keys":"r<cr>u","text":"ab|cd"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"Ax<esc>u","text":"|"}}
+{"answer":{"after":"|a","copied":"a\n"},"input":{"clipboard":"X","keys":"ddu","text":"|a"}}
+{"answer":{"after":"|","copied":"a\n"},"input":{"clipboard":"X","keys":"ddix<esc>u","text":"|a"}}
+{"answer":{"after":"|a","copied":"a\n"},"input":{"clipboard":"X","keys":"ddix<esc>uu","text":"|a"}}
+{"answer":{"after":"|a\nb\na\nc","copied":"X"},"input":{"clipboard":"X","keys":":%s/a/  x\\r  y/<cr>u","text":"|a\nb\na\nc"}}
+{"answer":{"after":"|abc\ndef ghi\njkl","copied":"abc\ndef ghi\n"},"input":{"clipboard":"X","keys":"Vkbdu","text":"abc\ndef |ghi\njkl"}}
+{"answer":{"after":"A|bc","copied":"X"},"input":{"clipboard":"X","keys":"~~u","text":"|abc"}}
+{"answer":{"after":"a|bc\ndef","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"Vky","text":"abc\nd|ef"}}
+{"answer":{"after":"|abc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"Vgu","text":"ab|c\ndef"}}
+{"answer":{"after":"a|BCd","copied":"X"},"input":{"clipboard":"X","keys":"vlU","text":"a|bcd"}}
+{"answer":{"after":"|ABC\nDEF","copied":"X"},"input":{"clipboard":"X","keys":"VjU","text":"ab|c\ndef"}}
+{"answer":{"after":"    |ab\n    cd","copied":"X"},"input":{"clipboard":"X","keys":"Vk>","text":"ab\nc|d"}}
+{"answer":{"after":"    |ab\n\n    c","copied":"X"},"input":{"clipboard":"X","keys":"V2j>","text":"a|b\n\nc"}}
+{"answer":{"after":"        |a\n        b\nc","copied":"X"},"input":{"clipboard":"X","keys":"Vj2>","text":"|a\nb\nc"}}
+{"answer":{"after":"a| b\nc","copied":"X"},"input":{"clipboard":"X","keys":"VJ","text":"|a\nb\nc"}}
+{"answer":{"after":"a b| c\nd","copied":"X"},"input":{"clipboard":"X","keys":"VjjJ","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"ab| c|d","copied":"X"},"input":{"clipboard":"X","keys":"vJ","text":"a|b\nc|d"}}
+{"answer":{"after":"|a b\nca b\nc d","copied":"a b\nc"},"input":{"clipboard":"X","keys":"vjyP","text":"|a b\nc d"}}
+{"answer":{"after":"a|a b\nc b\nc d","copied":"a b\nc"},"input":{"clipboard":"X","keys":"vjyp","text":"|a b\nc d"}}
+{"answer":{"after":"a|a b\nca b\nc b\nc d","copied":"a b\nc"},"input":{"clipboard":"X","keys":"vjy2p","text":"|a b\nc d"}}
+{"answer":{"after":"ab a|b","copied":"cd"},"input":{"clipboard":"X","keys":"yiwwviwp","text":"|ab cd"}}
+{"answer":{"after":"ab abc|d","copied":"cd"},"input":{"clipboard":"X","keys":"yiwwviwpp","text":"|ab cd"}}
+{"answer":{"after":"ab a|b","copied":"ab"},"input":{"clipboard":"X","keys":"yiwwviwP","text":"|ab cd"}}
+{"answer":{"after":"ab\n\n|ab\n\nef","copied":"cd"},"input":{"clipboard":"X","keys":"yyjviwp","text":"|ab\ncd\nef"}}
+{"answer":{"after":"ab\n|ab\nef","copied":"cd\n"},"input":{"clipboard":"X","keys":"yyjVp","text":"|ab\ncd\nef"}}
+{"answer":{"after":"ab\n|ab\nef","copied":"cd\n"},"input":{"clipboard":"X","keys":"yiwjVp","text":"|ab\ncd\nef"}}
+{"answer":{"after":"ab\n\n|ab\nd\nef","copied":"c"},"input":{"clipboard":"X","keys":"yyjvp","text":"|ab\ncd\nef"}}
+{"answer":{"after":"ab\n|ef\nef","copied":"cd\n"},"input":{"clipboard":"X","keys":"yykVp","text":"ab\ncd\n|ef"}}
+{"answer":{"after":"\n|cd ef\n\ncd ef","copied":"ab"},"input":{"clipboard":"X","keys":"yykvep","text":"ab\n|cd ef"}}
+{"answer":{"after":"ab\ncd\n\n|ab\n","copied":"ef"},"input":{"clipboard":"X","keys":"yyjwvlp","text":"|ab\ncd\nef"}}
+{"answer":{"after":"a|b","copied":"ab cd"},"input":{"clipboard":"X","keys":"yiwv$p","text":"|ab cd"}}
+{"answer":{"after":"a|bcd","copied":"ab\n"},"input":{"clipboard":"X","keys":"yiwv$p","text":"|ab\ncd"}}
+{"answer":{"after":"ab\na|bcd","copied":"\n"},"input":{"clipboard":"X","keys":"yiwjvp","text":"|ab\n\ncd"}}
+{"answer":{"after":"|ab","copied":"ab\ncd\n"},"input":{"clipboard":"X","keys":"yiwVjp","text":"|ab\ncd"}}
+{"answer":{"after":"a \"|\" d","copied":"bc"},"input":{"clipboard":"X","keys":"vi\"d","text":"a \"b|c\" d"}}
+{"answer":{"after":"a |d","copied":"\"bc\" "},"input":{"clipboard":"X","keys":"va\"d","text":"a \"b|c\" d"}}
+{"answer":{"after":"x {\n|} y","copied":"    a\n    foo\n"},"input":{"clipboard":"X","keys":"vi{d","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"x {\n|    a\n    foo\n} y","copied":"    a\n    foo\n"},"input":{"clipboard":"X","keys":"vi{y","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"x |{\n    a\n    foo\n} y","copied":"{\n    a\n    foo\n}"},"input":{"clipboard":"X","keys":"va{y","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"{|}","copied":" a { b } "},"input":{"clipboard":"X","keys":"vi{i{d","text":"{ a { b| } }"}}
+{"answer":{"after":"|","copied":"{ a { b } }"},"input":{"clipboard":"X","keys":"va{a{d","text":"{ a { b| } }"}}
+{"answer":{"after":"a | c d","copied":"b"},"input":{"clipboard":"X","keys":"viwiwd","text":"a |b c d"}}
+{"answer":{"after":"a |c d","copied":"b "},"input":{"clipboard":"X","keys":"viwawd","text":"a |b c d"}}
+{"answer":{"after":"a | d","copied":"b c"},"input":{"clipboard":"X","keys":"v3iwd","text":"a |b c d"}}
+{"answer":{"after":"a |d","copied":"b c "},"input":{"clipboard":"X","keys":"v2awd","text":"a |b c d"}}
+{"answer":{"after":"a| \nc d","copied":"b"},"input":{"clipboard":"X","keys":"viwiwd","text":"a |b\nc d"}}
+{"answer":{"after":"|def","copied":"abc"},"input":{"clipboard":"X","keys":"vlldu.","text":"|abcdef"}}
+{"answer":{"after":"|bcdef","copied":"abcdef\na"},"input":{"clipboard":"X","keys":"vjdu.","text":"|abcdef\nabcdef"}}
+{"answer":{"after":"abcdef\nabc|def","copied":"def\nabc"},"input":{"clipboard":"X","keys":"vjhdj.","text":"abc|def\nabcdef\nabcdef\nabcdef"}}
+{"answer":{"after":"    ab\n    cd\n    |ef\n    gh","copied":"X"},"input":{"clipboard":"X","keys":"Vj>jj.","text":"|ab\ncd\nef\ngh"}}
+{"answer":{"after":"        |ab\n        cd\nef\ngh","copied":"X"},"input":{"clipboard":"X","keys":"Vj>.","text":"|ab\ncd\nef\ngh"}}
+{"answer":{"after":"|","copied":"abc"},"input":{"clipboard":"X","keys":"v$dj.","text":"|abc\nabc"}}
+{"answer":{"after":"X |X","copied":"abc"},"input":{"clipboard":"X","keys":"viwcX<esc>w.","text":"|abc abc"}}
+{"answer":{"after":"xxx |xxx","copied":"X"},"input":{"clipboard":"X","keys":"viwrxw.","text":"|abc abc"}}
+{"answer":{"after":"x\n|x","copied":"abc\n"},"input":{"clipboard":"X","keys":"Vjcx<esc>j.","text":"|abc\nabc\nabc"}}
+{"answer":{"after":"|","copied":"abcd\nabcd\n"},"input":{"clipboard":"X","keys":"Vjdu.","text":"|abcd\nabcd"}}
+{"answer":{"after":"abc\nabc\n|abc\nabc","copied":"abc\nabc\n"},"input":{"clipboard":"X","keys":"Vjyjj.","text":"|abc\nabc\nabc\nabc"}}
+{"answer":{"after":"|","copied":"ef\ngh\n"},"input":{"clipboard":"X","keys":"Vjd.","text":"|ab\ncd\nef\ngh"}}
+{"answer":{"after":"|ef\ngh\nij","copied":"ab\ncd\n"},"input":{"clipboard":"X","keys":"Vjdu3.","text":"|ab\ncd\nef\ngh\nij"}}
+{"answer":{"after":"|efgh","copied":"cd"},"input":{"clipboard":"X","keys":"vld3.","text":"|abcdefgh"}}
+{"answer":{"after":"|def","copied":"abc "},"input":{"clipboard":"X","keys":"vwhd","text":"|abc def"}}
+{"answer":{"after":"|def","copied":"abc\n\n"},"input":{"clipboard":"X","keys":"vjd","text":"|abc\n\ndef"}}
+{"answer":{"after":"|abc\n\ndef","copied":"abc\n\n"},"input":{"clipboard":"X","keys":"vjy","text":"|abc\n\ndef"}}
+{"answer":{"after":"|","copied":"abc\ndef"},"input":{"clipboard":"X","keys":"vj$d","text":"|abc\ndef"}}
+{"answer":{"after":"|abc\ndef","copied":"abc\n"},"input":{"clipboard":"X","keys":"v$y","text":"|abc\ndef"}}
+{"answer":{"after":"abc\n|","copied":"def"},"input":{"clipboard":"X","keys":"v$d","text":"abc\n|def"}}
+{"answer":{"after":"|\ndef","copied":"abc"},"input":{"clipboard":"X","keys":"v$hd","text":"|abc\ndef"}}
+{"answer":{"after":"|","copied":"abc"},"input":{"clipboard":"X","keys":"v$d","text":"|abc"}}
+{"answer":{"after":"|xxx\ndef","copied":"X"},"input":{"clipboard":"X","keys":"v$rx","text":"|abc\ndef"}}
+{"answer":{"after":"|xxx\nxef","copied":"X"},"input":{"clipboard":"X","keys":"vjrx","text":"|abc\ndef"}}
+{"answer":{"after":"|xxx\ndef","copied":"X"},"input":{"clipboard":"X","keys":"Vrx","text":"|abc\ndef"}}
+{"answer":{"after":"|---\n\ndef","copied":"X"},"input":{"clipboard":"X","keys":"Vjr-","text":"|abc\n\ndef"}}
+{"answer":{"after":"abc| def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vjJ","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"abc| def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"VjJ","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"abc| def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vj3J","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|ABC\nDef","copied":"X"},"input":{"clipboard":"X","keys":"vj~","text":"|abc\ndef"}}
+{"answer":{"after":"|","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"vjD","text":"|abc\ndef"}}
+{"answer":{"after":"\n|abc\ndef","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"vjXp","text":"|abc\ndef"}}
+{"answer":{"after":"|x\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"vjCx<esc>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|x\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"vjSx<esc>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|x\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"vjRx<esc>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|xef\nghi","copied":"abc\nd"},"input":{"clipboard":"X","keys":"vjsx<esc>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"  |x\nghi","copied":"  abc\n  def\n"},"input":{"clipboard":"X","keys":"Vjcx<esc>","text":"|  abc\n  def\nghi"}}
+{"answer":{"after":"  |abc\n  def\n  abc\n  def\nghi","copied":"  abc\n  def\n"},"input":{"clipboard":"X","keys":"vjYP","text":"|  abc\n  def\nghi"}}
+{"answer":{"after":"|ghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"Vjygvd","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|c\ndef\nghi","copied":"ab"},"input":{"clipboard":"X","keys":"vly:2<cr>gvd","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"abc| ","copied":"def"},"input":{"clipboard":"X","keys":"vlywviwygvd","text":"|abc def"}}
+{"answer":{"after":"|c def","copied":"ab"},"input":{"clipboard":"X","keys":"vlvwgvd","text":"|abc def"}}
+{"answer":{"after":"|","copied":"abc def\n"},"input":{"clipboard":"X","keys":"vlVd","text":"|abc def"}}
+{"answer":{"after":"|c def","copied":"ab"},"input":{"clipboard":"X","keys":"vlVvd","text":"|abc def"}}
+{"answer":{"after":"| ghi","copied":"abc def"},"input":{"clipboard":"X","keys":"wviwobd","text":"|abc def ghi"}}
+{"answer":{"after":"abc |f ghi","copied":"de"},"input":{"clipboard":"X","keys":"wviwoOhd","text":"|abc def ghi"}}
+{"answer":{"after":"ab| def ghi","copied":"c"},"input":{"clipboard":"X","keys":"viw<esc>x","text":"|abc def ghi"}}
+{"answer":{"after":"|def ghi","copied":"abc "},"input":{"clipboard":"X","keys":"v3ld","text":"|abc def ghi"}}
+{"answer":{"after":"|def\nghi","copied":"abc\n"},"input":{"clipboard":"X","keys":"2Vd","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|Xc def","copied":"ab"},"input":{"clipboard":"X","keys":"vlp","text":"|abc def"}}
+{"answer":{"after":"|Xc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"vlP","text":"|abc\ndef"}}
+{"answer":{"after":"|f","copied":"abc de"},"input":{"clipboard":"X","keys":"v/ef<cr>d","text":"|abc def"}}
+{"answer":{"after":"abc d|f","copied":"e"},"input":{"clipboard":"X","keys":"v/ef<cr><esc>x","text":"|abc def"}}
+{"answer":{"after":"|f","copied":"abc def abc de"},"input":{"clipboard":"X","keys":"v/ef<cr>nd","text":"|abc def abc def"}}
+{"answer":{"after":"abc d| def","copied":"ef abc"},"input":{"clipboard":"X","keys":"v?ef<cr>d","text":"abc def ab|c def"}}
+{"answer":{"after":"xabc\n|xdef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vj:s/^/x/<cr>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"xabc\n|xdef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vj<esc>j:'<,'>s/^/x/<cr>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"xabc\n|xdef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vj:d<bs>s/^/x/<cr>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"|bc def","copied":"a"},"input":{"clipboard":"X","keys":"v:<esc>x","text":"|abc def"}}
+{"answer":{"after":"|c def","copied":"ab"},"input":{"clipboard":"X","keys":"vl:<esc>gvd","text":"|abc def"}}
+{"answer":{"after":"    |abc def","copied":"X"},"input":{"clipboard":"X","keys":"viw>","text":"|abc def"}}
+{"answer":{"after":"        |abc def","copied":"X"},"input":{"clipboard":"X","keys":"viw>.","text":"|abc def"}}
+{"answer":{"after":"|abc\n    def","copied":"X"},"input":{"clipboard":"X","keys":"Vj><<","text":"|abc\ndef"}}
+{"answer":{"after":"a|c def","copied":"b"},"input":{"clipboard":"X","keys":"vl<c-c>x","text":"|abc def"}}
+{"answer":{"after":"a|bc def","copied":"X"},"input":{"clipboard":"X","keys":"vlix","text":"|abc def"}}
+{"answer":{"after":"abc|def","copied":" "},"input":{"clipboard":"X","keys":"vlaw<esc>x","text":"|abc def"}}
+{"answer":{"after":"(|) c","copied":"a b"},"input":{"clipboard":"X","keys":"vi(d","text":"|(a b) c"}}
+{"answer":{"after":"| c","copied":"(a b)"},"input":{"clipboard":"X","keys":"v%d","text":"|(a b) c"}}
+{"answer":{"after":"| c","copied":"(a b)"},"input":{"clipboard":"X","keys":"va(d","text":"|(a b) c"}}
+{"answer":{"after":"| c","copied":"(a (b))"},"input":{"clipboard":"X","keys":"va(d","text":"|(a (b)) c"}}
+{"answer":{"after":"| c","copied":"(a (b))"},"input":{"clipboard":"X","keys":"va(a(d","text":"(a |(b)) c"}}
+{"answer":{"after":"(a (|)) d","copied":"b c"},"input":{"clipboard":"X","keys":"vli(d","text":"(a (|b c)) d"}}
+{"answer":{"after":"|\nc\nd","copied":"a\nbb\n"},"input":{"clipboard":"X","keys":"vipd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|c\nd","copied":"a\nbb\n\n"},"input":{"clipboard":"X","keys":"vapd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|","copied":"a\nbb\n\nc\nd\n"},"input":{"clipboard":"X","keys":"vapapd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|\nc\nd","copied":"a\nbb\n"},"input":{"clipboard":"X","keys":"Vipd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|\nc\nd","copied":"a\nbb\n"},"input":{"clipboard":"X","keys":"Vkipd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|aaa bbb","copied":"X"},"input":{"clipboard":"X","keys":":s/\\\\v(a+) (b+)/\\\\2 \\\\1/<cr>","text":"|aaa bbb"}}
+{"answer":{"after":"|x b c","copied":"X"},"input":{"clipboard":"X","keys":"Vjj:<c-u>s/a/x/<cr>","text":"|a b c"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"ef"},"input":{"clipboard":"X","keys":"vly`<","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nde|f\nghi","copied":"ef"},"input":{"clipboard":"X","keys":"vlyG`>","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|","copied":"abc\ndef\nghi\n"},"input":{"clipboard":"X","keys":"vjyggd'>","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"foo |z","copied":"bar ba"},"input":{"clipboard":"X","keys":"vhhhiwd","text":"foo bar b|az"}}
+{"answer":{"after":"x \"|\" y","copied":"a b"},"input":{"clipboard":"X","keys":"vi\"d","text":"|x \"a b\" y"}}
+{"answer":{"after":"x |y","copied":"\"a b\" "},"input":{"clipboard":"X","keys":"vi\"a\"d","text":"x \"a |b\" y"}}
+{"answer":{"after":"x| ","copied":"\"a b\" y \"c\""},"input":{"clipboard":"X","keys":"va\"a\"d","text":"x \"a |b\" y \"c\""}}
+{"answer":{"after":"  if x {\n        |b\n  }","copied":"X"},"input":{"clipboard":"X","keys":"vi{>","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"  if x {\n|    b\n  }","copied":"    b\n"},"input":{"clipboard":"X","keys":"vi{y","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"  if x {\n|  }","copied":"    b\n"},"input":{"clipboard":"X","keys":"vi{c<esc>","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"  if x {\n|x  }","copied":"    b\n"},"input":{"clipboard":"X","keys":"vi{cx<esc>","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"|","copied":"  if x {\n    b\n  }\n"},"input":{"clipboard":"X","keys":"va{Vd","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"|","copied":"{ a {\n b { c } d\n}  }"},"input":{"clipboard":"X","keys":"va{a{a{d","text":"{ a {\n b |{ c } d\n}  }"}}
+{"answer":{"after":"  |  \nef","copied":"(ab\ncd)"},"input":{"clipboard":"X","keys":"v%d","text":"  |(ab\ncd)  \nef"}}
+{"answer":{"after":"\"|\" d","copied":"a b c"},"input":{"clipboard":"X","keys":"vli\"d","text":"\"a| b c\" d"}}
+{"answer":{"after":"|d","copied":"\"a b c\" "},"input":{"clipboard":"X","keys":"vla\"d","text":"\"a| b c\" d"}}
+{"answer":{"after":"x {| } y","copied":" a\n    foo\n"},"input":{"clipboard":"X","keys":"vi{d","text":"x { a\n    fo|o\n } y"}}
+{"answer":{"after":"x {| a\n    foo\n } y","copied":" a\n    foo\n"},"input":{"clipboard":"X","keys":"vi{y","text":"x { a\n    fo|o\n } y"}}
+{"answer":{"after":"{\n|}","copied":"  a\n"},"input":{"clipboard":"X","keys":"vi{i{d","text":"{\n  |a\n}"}}
+{"answer":{"after":"|","copied":"{\n  a\n}"},"input":{"clipboard":"X","keys":"vi{a{d","text":"{\n  |a\n}"}}
+{"answer":{"after":"|","copied":"{\n  a\n}"},"input":{"clipboard":"X","keys":"va{d","text":"{\n  |a\n}"}}
+{"answer":{"after":"f|(","copied":")"},"input":{"clipboard":"X","keys":"vi(d","text":"f(|)"}}
+{"answer":{"after":"|f","copied":"()"},"input":{"clipboard":"X","keys":"va(d","text":"f(|)"}}
+{"answer":{"after":"f|(","copied":")"},"input":{"clipboard":"X","keys":"vi(<esc>x","text":"f(|)"}}
+{"answer":{"after":"ab|cbc def","copied":"a"},"input":{"clipboard":"X","keys":"yiwvp","text":"ab|c def"}}
+{"answer":{"after":"de|fabc abc","copied":"def"},"input":{"clipboard":"X","keys":"yiwwviwp0P","text":"ab|c def"}}
+{"answer":{"after":"abc abab|cc","copied":"abc"},"input":{"clipboard":"X","keys":"yiwwviwPP","text":"ab|c def"}}
+{"answer":{"after":"ab\n\n|ab\nd","copied":"c"},"input":{"clipboard":"X","keys":"yyjvp","text":"|ab\ncd"}}
+{"answer":{"after":"|a\ncd","copied":"ab\n"},"input":{"clipboard":"X","keys":"ylVp","text":"|ab\ncd"}}
+{"answer":{"after":"|a\nba\nba\nba\nb","copied":"a\nb"},"input":{"clipboard":"X","keys":"vjy3P","text":"|a\nb"}}
+{"answer":{"after":"a|a\nb\nb","copied":"a\nb"},"input":{"clipboard":"X","keys":"vjyp","text":"|a\nb"}}
+{"answer":{"after":"foo ba|r\nx y z","copied":"X"},"input":{"clipboard":"X","keys":"vaw","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"|","copied":"a\nb\n"},"input":{"clipboard":"X","keys":"vapjd","text":"|a\nb"}}
+{"answer":{"after":"|abc\ndef\n\nghi","copied":"abc\ndef\n\nghi\n"},"input":{"clipboard":"X","keys":"vapapy","text":"|abc\ndef\n\nghi"}}
+{"answer":{"after":"|abc\ndef\n\nghi\n\njk","copied":"abc\ndef\n\nghi\n"},"input":{"clipboard":"X","keys":"vapapy","text":"|abc\ndef\n\nghi\n\njk"}}
+{"answer":{"after":"abc\n|DEF GHI","copied":"X"},"input":{"clipboard":"X","keys":"VbU","text":"abc\ndef |ghi"}}
+{"answer":{"after":"abc\n|def ghi","copied":"def ghi\n"},"input":{"clipboard":"X","keys":"Vby","text":"abc\ndef |ghi"}}
+{"answer":{"after":"abc\n|def ghi","copied":"X"},"input":{"clipboard":"X","keys":"VbJ","text":"abc\ndef |ghi"}}
+{"answer":{"after":"ab|c\ndef ghi\njkl","copied":"abc\ndef ghi\n"},"input":{"clipboard":"X","keys":"Vky","text":"abc\ndef |ghi\njkl"}}
+{"answer":{"after":"abc\n|Zdef ghi\njkl","copied":"def ghi\n"},"input":{"clipboard":"X","keys":"vbYiZ<esc>","text":"abc\ndef |ghi\njkl"}}
+{"answer":{"after":"abc\n\n|  --\n\nfoo\nbar\n\nx","copied":"  --\n\n"},"input":{"clipboard":"X","keys":"VoapY","text":"abc\n\n|  --\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|\nfoo\nbar\n\nx","copied":"  --\nx\n"},"input":{"clipboard":"X","keys":"Vlipd","text":"abc\n\n  -|-\nx\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|\nfoo\nbar\n\nx","copied":"  --\nx\n"},"input":{"clipboard":"X","keys":"vhipd","text":"abc\n\n  -|-\nx\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|\nfoo\nbar\n\nx","copied":"x\nabc\n"},"input":{"clipboard":"X","keys":"Vipd","text":"abc\n\n|x\nabc\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|\nfoo\nbar\n\nx","copied":"  --\n"},"input":{"clipboard":"X","keys":"vipd","text":"abc\n\n  -|-\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|foo\nbar\n\nx","copied":"  --\n\n"},"input":{"clipboard":"X","keys":"vapd","text":"abc\n\n  -|-\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"|abc","copied":"\n  --\n"},"input":{"clipboard":"X","keys":"Vapd","text":"abc\n\n  -|-"}}
+{"answer":{"after":"abc\n|","copied":"  --\n"},"input":{"clipboard":"X","keys":"Vipd","text":"abc\n\n  -|-"}}
+{"answer":{"after":"|abc","copied":"\nx\ny\n"},"input":{"clipboard":"X","keys":"Vapd","text":"abc\n|\nx\ny"}}
+{"answer":{"after":"abc\n|x\ny","copied":"\n\n"},"input":{"clipboard":"X","keys":"Vipd","text":"abc\n|\n\nx\ny"}}
+{"answer":{"after":"ab cd | z","copied":"(x y)"},"input":{"clipboard":"X","keys":"Va(d","text":"|ab cd (x y) z"}}
+{"answer":{"after":"ab cd (|) z","copied":"x y"},"input":{"clipboard":"X","keys":"Vli(d","text":"|ab cd (x y) z"}}
+{"answer":{"after":"|","copied":"(ab cd (x y) z)"},"input":{"clipboard":"X","keys":"vla(d","text":"(ab |cd (x y) z)"}}
+{"answer":{"after":"(|)","copied":"ab cd (x y) z"},"input":{"clipboard":"X","keys":"vli(d","text":"(ab |cd (x y) z)"}}
+{"answer":{"after":"\n|ab\n","copied":"ab"},"input":{"clipboard":"X","keys":"yyvlp","text":"|ab"}}
+{"answer":{"after":"\n|ab\n\ncd","copied":"ab"},"input":{"clipboard":"X","keys":"yyvlp","text":"|ab\ncd"}}
+{"answer":{"after":"a\n|ab\n","copied":"b"},"input":{"clipboard":"X","keys":"yyvp","text":"a|b"}}
+{"answer":{"after":"\n|cd\ncd","copied":"\n"},"input":{"clipboard":"X","keys":"jyykvp","text":"|\ncd"}}
+{"answer":{"after":"\n|\n","copied":""},"input":{"clipboard":"X","keys":"yyvp","text":"|"}}
+{"answer":{"after":"|ab\ncd ef","copied":"ab\ncd ef\n"},"input":{"clipboard":"X","keys":"vkgg0apy","text":"ab\nc|d ef"}}
+{"answer":{"after":"abc d|ef\n  \nx","copied":"ef\n  "},"input":{"clipboard":"X","keys":"vjy","text":"abc d|ef\n  \nx"}}
+{"answer":{"after":"a|b\nx","copied":"cd\nabc"},"input":{"clipboard":"X","keys":"vjd","text":"ab|cd\nabc\nx"}}
+{"answer":{"after":"|a\nx","copied":"bc\nab"},"input":{"clipboard":"X","keys":"vjd","text":"a|bc\nab\nx"}}
+{"answer":{"after":"|x","copied":"abc\n\n"},"input":{"clipboard":"X","keys":"vjd","text":"|abc\n\nx"}}
+{"answer":{"after":"a|b\nx","copied":"c"},"input":{"clipboard":"X","keys":"v3|d","text":"ab|c\nx"}}
+{"answer":{"after":"abc def\na|b\nx","copied":"X"},"input":{"clipboard":"X","keys":"vj<esc>","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"abc d|gh","copied":"ef\nab\nabcdef"},"input":{"clipboard":"X","keys":"vjjd","text":"abc d|ef\nab\nabcdefgh"}}
+{"answer":{"after":"|x\ny","copied":"jk\nab\n"},"input":{"clipboard":"X","keys":"vjlld.","text":"|abcdef\nghijk\nab\nx\ny"}}
+{"answer":{"after":"abc d|ZZ\nZZ\nx","copied":"X"},"input":{"clipboard":"X","keys":"vjrZ","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"    |abc def\n    ab\nx","copied":"X"},"input":{"clipboard":"X","keys":"vj>","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"|y \"u\"","copied":"\"a b\" yz \"s t\" "},"input":{"clipboard":"X","keys":"va\"a\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"|","copied":"\"a b\" yz \"s t\" y \"u\""},"input":{"clipboard":"X","keys":"va\"a\"a\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"|\" y \"u\"","copied":"\"a b\" yz \"s t"},"input":{"clipboard":"X","keys":"va\"i\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"\"a |y \"u\"","copied":"b\" yz \"s t\" "},"input":{"clipboard":"X","keys":"vwwa\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"ab |(cd) ef","copied":"X"},"input":{"clipboard":"X","keys":"vbbad","text":"ab (cd|) ef"}}
+{"answer":{"after":"|( x1 foo a","copied":"X"},"input":{"clipboard":"X","keys":"vogeh","text":"( x|1 foo a"}}
+{"answer":{"after":"| foo a","copied":"( x1"},"input":{"clipboard":"X","keys":"vgejd","text":"( x|1 foo a"}}
+{"answer":{"after":"|","copied":"\n  ab\nx\n"},"input":{"clipboard":"X","keys":"Vapd","text":"|\n  ab\nx"}}
+{"answer":{"after":"|\n","copied":"  )\n"},"input":{"clipboard":"X","keys":"viWD","text":"  |)\n\n"}}
+{"answer":{"after":"|","copied":"\n"},"input":{"clipboard":"X","keys":"viWD>jVooD","text":"  |)\n\n"}}
+{"answer":{"after":"é a | é","copied":")"},"input":{"clipboard":"X","keys":"viwd","text":"é a |) é"}}
+{"answer":{"after":"|","copied":"é a ) é\n"},"input":{"clipboard":"X","keys":"vipd","text":"é a |) é"}}
+{"answer":{"after":"|}\n","copied":"abc\n"},"input":{"clipboard":"X","keys":"VD","text":"|abc\n}\n"}}
+{"answer":{"after":"Q| \n","copied":"}"},"input":{"clipboard":"X","keys":"VDcaWQ <esc>","text":"|abc\n}\n"}}
+{"answer":{"after":"ab cd\nef gh\n|ij kl mn","copied":"X"},"input":{"clipboard":"X","keys":"vipv<esc>","text":"ab cd\nef |gh\nij kl mn"}}
+{"answer":{"after":"|j kl mn","copied":"ab cd\nef gh\ni"},"input":{"clipboard":"X","keys":"vipvd","text":"ab cd\nef |gh\nij kl mn"}}
+{"answer":{"after":"|ab cd\nef gh\nij kl mn","copied":"X"},"input":{"clipboard":"X","keys":"vipvo<esc>","text":"ab cd\nef |gh\nij kl mn"}}
+{"answer":{"after":"|ab cd\nef gh\nij kl mn","copied":"X"},"input":{"clipboard":"X","keys":"vapvo<esc>","text":"ab cd\nef |gh\nij kl mn"}}
+{"answer":{"after":"|ab cd\nef gh\nij kl mn","copied":"X"},"input":{"clipboard":"X","keys":"Vipvo<esc>","text":"ab cd\nef |gh\nij kl mn"}}
+{"answer":{"after":"|é a ) é","copied":"X"},"input":{"clipboard":"X","keys":"vipv<esc>","text":"é a |) é"}}
+{"answer":{"after":"ab cd ef | ij kl","copied":"gh"},"input":{"clipboard":"X","keys":"Viwd","text":"ab cd ef |gh ij kl"}}
+{"answer":{"after":"ab cd ef |ij kl","copied":"gh "},"input":{"clipboard":"X","keys":"Vawd","text":"ab cd ef |gh ij kl"}}
+{"answer":{"after":"ab cd ef |kl","copied":"gh ij "},"input":{"clipboard":"X","keys":"V2awd","text":"ab cd ef |gh ij kl"}}
+{"answer":{"after":"ab |cd","copied":"X"},"input":{"clipboard":"X","keys":"vJ","text":"ab |cd"}}
+{"answer":{"after":"|ab cd","copied":"X"},"input":{"clipboard":"X","keys":"vbJ","text":"ab |cd"}}
+{"answer":{"after":"x\n|ab cd","copied":"X"},"input":{"clipboard":"X","keys":"vbJ","text":"x\nab |cd"}}
+{"answer":{"after":"ab| cd","copied":"X"},"input":{"clipboard":"X","keys":"vkJ","text":"ab\nc|d"}}
+{"answer":{"after":"x\n|ab cd","copied":"X"},"input":{"clipboard":"X","keys":"vb3J","text":"x\nab |cd"}}
+{"answer":{"after":"|\n ( (b)","copied":")"},"input":{"clipboard":"X","keys":"va(d","text":"|)\n ( (b)"}}
+{"answer":{"after":"ab| c","copied":"X"},"input":{"clipboard":"X","keys":"Ju<c-r>","text":"a|b\nc"}}
+{"answer":{"after":"|x\nabc def ghi","copied":"abc def ghi\n"},"input":{"clipboard":"X","keys":"ddu","text":"x\nabc d|ef ghi"}}
+{"answer":{"after":"abc de|f","copied":"X"},"input":{"clipboard":"X","keys":"ox<esc>u","text":"a|bc def"}}
+{"answer":{"after":"abc de|f\nx","copied":"X"},"input":{"clipboard":"X","keys":"ox<esc>u<c-r>","text":"a|bc def"}}
+{"answer":{"after":"|abc def","copied":"X"},"input":{"clipboard":"X","keys":"Ox<esc>u","text":"a|bc def"}}
+{"answer":{"after":"z\n|abc def","copied":"X"},"input":{"clipboard":"X","keys":"Ox<esc>u","text":"z\na|bc def"}}
+{"answer":{"after":"abc\n|def","copied":"abc\n"},"input":{"clipboard":"X","keys":"yypu","text":"a|bc\ndef"}}
+{"answer":{"after":"abc\n|abc\ndef","copied":"abc\n"},"input":{"clipboard":"X","keys":"yypu<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"abc\n|def","copied":"abc\n"},"input":{"clipboard":"X","keys":"yyPu","text":"a|bc\ndef"}}
+{"answer":{"after":"abc\n|abc\ndef","copied":"abc\n"},"input":{"clipboard":"X","keys":"yyPu<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"ab|c\ndef","copied":"b"},"input":{"clipboard":"X","keys":"ylpu","text":"a|bc\ndef"}}
+{"answer":{"after":"ab|bc\ndef","copied":"b"},"input":{"clipboard":"X","keys":"ylpu<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"|abc\ndef","copied":"X"},"input":{"clipboard":"X","keys":">ju","text":"a|bc\ndef"}}
+{"answer":{"after":"|abc\nd|ef","copied":"X"},"input":{"clipboard":"X","keys":"jj>ku","text":"a|bc\nd|ef"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"3Ju","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"abc| def ghi","copied":"X"},"input":{"clipboard":"X","keys":"3Ju<c-r>","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"def\nghi\n"},"input":{"clipboard":"X","keys":"Vjdu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"Vkdu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"dku","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|ghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"dku<c-r>","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"def\nghi\n"},"input":{"clipboard":"X","keys":"dju","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"a|bc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":":1s/b/x/<cr>u","text":"abc\ndef\ng|hi"}}
+{"answer":{"after":"a|xc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":":1s/b/x/<cr>u<c-r>","text":"abc\ndef\ng|hi"}}
+{"answer":{"after":"  a|bc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":":1s/b/x/<cr>u","text":"  abc\ndef\ng|hi"}}
+{"answer":{"after":"a|bc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":":%s/[be]/x/<cr>u","text":"abc\ndef\ng|hi"}}
+{"answer":{"after":"a|xc\ndxf\nghi","copied":"X"},"input":{"clipboard":"X","keys":":%s/[be]/x/<cr>u<c-r>","text":"abc\ndef\ng|hi"}}
+{"answer":{"after":"abc\nd|ef\ng|hi","copied":"X"},"input":{"clipboard":"X","keys":":s/e/x/<cr>u","text":"abc\nd|ef\ng|hi"}}
+{"answer":{"after":"|a b c","copied":"X"},"input":{"clipboard":"X","keys":"ixy<left>z<esc>u","text":"|a b c"}}
+{"answer":{"after":"|abcdef","copied":"X"},"input":{"clipboard":"X","keys":"Rx<right>y<esc>u","text":"|abcdef"}}
+{"answer":{"after":"  if x {\n  |  b\n  }","copied":"    b\n"},"input":{"clipboard":"X","keys":"di{u","text":"  if x {\n    |b\n  }"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"2ddu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|  abc\ndef\nghi","copied":"  abc\n"},"input":{"clipboard":"X","keys":"ddu","text":"  a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"2>>u","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"2gUUu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|ghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"2ddu<c-r>","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vjJu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"VjJu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"vkJu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vk>u","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"VkUu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"Vkrxu","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"ab|c\ndef\nghi","copied":"bc"},"input":{"clipboard":"X","keys":"ylvlpu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"abc\n|def\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"yyVjpu","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"  |abc\n\ndef","copied":"X"},"input":{"clipboard":"X","keys":">ipu","text":"  a|bc\n\ndef"}}
+{"answer":{"after":"  |abc\nd|ef","copied":"X"},"input":{"clipboard":"X","keys":">apu","text":"  a|bc\nd|ef"}}
+{"answer":{"after":"f {\n  |a\n  bc\n} d","copied":"X"},"input":{"clipboard":"X","keys":">i{u","text":"f {\n  a\n  b|c\n} d"}}
+{"answer":{"after":"f {\n  |a\n  bc\n} d","copied":"X"},"input":{"clipboard":"X","keys":"gUi{u","text":"f {\n  a\n  b|c\n} d"}}
+{"answer":{"after":"a\n|b\ncd\ne","copied":"cd\ne\n"},"input":{"clipboard":"X","keys":"dGu","text":"a\nb\nc|d\ne"}}
+{"answer":{"after":"a\nb\ncd\nu|\ne","copied":"X"},"input":{"clipboard":"X","keys":"d?a<cr>u","text":"a\nb\nc|d\ne"}}
+{"answer":{"after":"  ab|c","copied":"X"},"input":{"clipboard":"X","keys":"oxy<cr>z<esc>u","text":"  |abc"}}
+{"answer":{"after":"abc\n|def","copied":"X"},"input":{"clipboard":"X","keys":"A<cr>x<esc>u","text":"a|bc\ndef"}}
+{"answer":{"after":"abc\n|x\ndef","copied":"X"},"input":{"clipboard":"X","keys":"A<cr>x<esc>u<c-r>","text":"a|bc\ndef"}}
+{"answer":{"after":"abc\n\n|\ndef","copied":"def\n"},"input":{"clipboard":"X","keys":"Gddu","text":"|abc\n\n\ndef"}}
+{"answer":{"after":"ab|c\ndef ghi","copied":"def ghi\n"},"input":{"clipboard":"X","keys":"Vbdu","text":"abc\ndef |ghi"}}
+{"answer":{"after":"abc\ndef gh|i\njkl","copied":"X"},"input":{"clipboard":"X","keys":"VbJu","text":"abc\ndef |ghi\njkl"}}
+{"answer":{"after":"|abc\ndef ghi\njkl","copied":"abc\ndef ghi\n"},"input":{"clipboard":"X","keys":"vkDu","text":"abc\ndef |ghi\njkl"}}
+{"answer":{"after":"abc|def","copied":"X"},"input":{"clipboard":"X","keys":"3ir<bs><bs>s<esc>0u","text":"abcd|ef"}}
+{"answer":{"after":"  a|b\n  cd","copied":"  cd\n"},"input":{"clipboard":"X","keys":"d_u","text":"  ab\n  c|d"}}
+{"answer":{"after":"  a|b\n  cd","copied":"  cd\n"},"input":{"clipboard":"X","keys":"dGu","text":"  ab\n  c|d"}}
+{"answer":{"after":"abc\n|def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"d/gh<cr>","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"abc\n|def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"d/gh<cr>","text":"|abc\ndef\nghi"}}
+{"answer":{"after":"\n|abc\ndef\nghi","copied":"X"},"input":{"clipboard":"X","keys":"d/hi<cr>","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"a|ghi","copied":"bc\ndef\n"},"input":{"clipboard":"X","keys":"/ghi<cr>``dn","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"foo bar foo baz foo\n\n|","copied":"X"},"input":{"clipboard":"X","keys":"d2/foo<cr>","text":"|foo bar foo baz foo"}}
+{"answer":{"after":"fr\n.|oo bar foo","copied":"X"},"input":{"clipboard":"X","keys":"d/bar<cr>.","text":"|foo bar foo"}}
+{"answer":{"after":"fr\nXr\n|Xoo bar foo bar","copied":"X"},"input":{"clipboard":"X","keys":"c/bar<cr>X<esc>n.","text":"|foo bar foo bar"}}
+{"answer":{"after":"foo br\n|ar foo","copied":"X"},"input":{"clipboard":"X","keys":"d?bar<cr>","text":"foo bar |foo"}}
+{"answer":{"after":"foo bar fr\n|oo","copied":"X"},"input":{"clipboard":"X","keys":"d?bar<cr>","text":"foo bar foo|"}}
+{"answer":{"after":"foo bar foo\n\nP|","copied":"X"},"input":{"clipboard":"X","keys":"y/foo<cr>P","text":"|foo bar foo"}}
+{"answer":{"after":"foo bar\n\n\"aP|\nfoo","copied":"X"},"input":{"clipboard":"X","keys":"\"ad/foo<cr>\"aP","text":"|foo bar\nfoo"}}
+{"answer":{"after":"foo\n|\nfoo","copied":"X"},"input":{"clipboard":"X","keys":"d/^$<cr>","text":"|foo\n\nfoo"}}
+{"answer":{"after":"a |== == ","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a |== == "}}
+{"answer":{"after":"a |== ==","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a |== =="}}
+{"answer":{"after":"a |== ==","copied":"X"},"input":{"clipboard":"X","keys":"#","text":"a |== =="}}
+{"answer":{"after":"a |== = ==","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a |== = =="}}
+{"answer":{"after":"a== |== ==","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"a== |== =="}}
+{"answer":{"after":"|x\ny\nb","copied":"X"},"input":{"clipboard":"X","keys":":%s/a/x\\ry/<cr>","text":"|a\nb"}}
+{"answer":{"after":"  x\n  y\nb\n  |x\n  y\nc","copied":"X"},"input":{"clipboard":"X","keys":":%s/a/  x\\r  y/<cr>","text":"|a\nb\na\nc"}}
+{"answer":{"after":"(\")\" |x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"(\")\" |x)"}}
+{"answer":{"after":"(\"|)\" x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|(\")\" x)"}}
+{"answer":{"after":"|a\nb\nc\nd\ne\nf\ng\nh\ni\nj","copied":"X"},"input":{"clipboard":"X","keys":"50%","text":"|a\nb\nc\nd\ne\nf\ng\nh\ni\nj"}}
+{"answer":{"after":"|a\nb\nc\nd\ne\nf\ng\nh\ni\nj","copied":"X"},"input":{"clipboard":"X","keys":"55%","text":"|a\nb\nc\nd\ne\nf\ng\nh\ni\nj"}}
+{"answer":{"after":"|a\nb\nc\nd\ne\nf\ng\nh\ni\n  j","copied":"X"},"input":{"clipboard":"X","keys":"100%","text":"|a\nb\nc\nd\ne\nf\ng\nh\ni\n  j"}}
+{"answer":{"after":"|a\nb\nc\nd","copied":"X"},"input":{"clipboard":"X","keys":"d50%","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"if (a == \")|\" && b) {","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"if (a == \")|\" && b) {"}}
+{"answer":{"after":"if (a == \"|)\" && b) {","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|if (a == \")\" && b) {"}}
+{"answer":{"after":"if (a == \")\" && b|) {","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"if (a == \")\" && b|) {"}}
+{"answer":{"after":"f(\" ( \", x|)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f(\" |( \", x)"}}
+{"answer":{"after":"f|(\" ( \", x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f|(\" ( \", x)"}}
+{"answer":{"after":"f|('(', x)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"f|('(', x)"}}
+{"answer":{"after":"{ \"a\" \n \"|}\" }","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|{ \"a\" \n \"}\" }"}}
+{"answer":{"after":"{ \"a\" \n \"}\" |}","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"{ \"a\" \n \"}\" |}"}}
+{"answer":{"after":"  |  \nef","copied":"(ab\ncd)"},"input":{"clipboard":"X","keys":"d%","text":"  |(ab\ncd)  \nef"}}
+{"answer":{"after":"(a \"(\" x |)","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"(|a \"(\" x )"}}
+{"answer":{"after":"|b\")","copied":"(\"a)"},"input":{"clipboard":"X","keys":"d%","text":"|(\"a)b\")"}}
+{"answer":{"after":"foo\n|","copied":"\nbar"},"input":{"clipboard":"X","keys":"d2w","text":"foo\n|\nbar"}}
+{"answer":{"after":"foo |baz","copied":"bar\n\n"},"input":{"clipboard":"X","keys":"d2w","text":"foo |bar\n\nbaz"}}
+{"answer":{"after":"|a\nx","copied":"bc\n"},"input":{"clipboard":"X","keys":"d}","text":"a|bc\n\nx"}}
+{"answer":{"after":" | \nx","copied":"abc\n"},"input":{"clipboard":"X","keys":"d}","text":"  |abc\n\nx"}}
+{"answer":{"after":"| \nx","copied":" abc\n"},"input":{"clipboard":"X","keys":"d}","text":" | abc\n\nx"}}
+{"answer":{"after":"|X\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"c}X<esc>","text":"|abc\ndef\n\nghi"}}
+{"answer":{"after":"a|bc\ndef\nbc\ndef\n\nghi","copied":"bc\ndef\n"},"input":{"clipboard":"X","keys":"y}P","text":"a|bc\ndef\n\nghi"}}
+{"answer":{"after":"abc\n|","copied":"  \n  d"},"input":{"clipboard":"X","keys":"d2w","text":"abc\n|  \n  d"}}
+{"answer":{"after":"abc\n | ","copied":"d\n  e"},"input":{"clipboard":"X","keys":"d2w","text":"abc\n  |d\n  e"}}
+{"answer":{"after":"foo\n|bar","copied":"\n  "},"input":{"clipboard":"X","keys":"dw","text":"foo\n|\n  bar"}}
+{"answer":{"after":"foo\n|bar","copied":"\n\n  "},"input":{"clipboard":"X","keys":"d2w","text":"foo\n|\n\n  bar"}}
+{"answer":{"after":"foo |baz","copied":"bar\n\n  "},"input":{"clipboard":"X","keys":"d2w","text":"foo |bar\n\n  baz"}}
+{"answer":{"after":"|\nef","copied":"ab\ncd"},"input":{"clipboard":"X","keys":"2D","text":"|ab\ncd\nef"}}
+{"answer":{"after":" | \nef","copied":"ab\ncd  "},"input":{"clipboard":"X","keys":"d2$","text":"  |ab\ncd  \nef"}}
+{"answer":{"after":"  |  \nef","copied":"ab\ncd"},"input":{"clipboard":"X","keys":"d2g_","text":"  |ab\ncd  \nef"}}
+{"answer":{"after":"  |  \nef","copied":"(ab\ncd)"},"input":{"clipboard":"X","keys":"da(","text":"  |(ab\ncd)  \nef"}}
+{"answer":{"after":"ab\n|c","copied":"d"},"input":{"clipboard":"X","keys":"2D","text":"ab\nc|d"}}
+{"answer":{"after":"|","copied":"a\nb"},"input":{"clipboard":"X","keys":"d2}","text":"|a\nb"}}
+{"answer":{"after":"b\n|a c d","copied":"X"},"input":{"clipboard":"X","keys":"\"adwj\"Add\"ap","text":"|a b\nc d"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"def\nghi\n"},"input":{"clipboard":"X","keys":"Vjy","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"a|bc\ndef","copied":"abc\n"},"input":{"clipboard":"X","keys":"Vy","text":"a|bc\ndef"}}
+{"answer":{"after":"ab|c\ndef","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"ygg","text":"abc\nde|f"}}
+{"answer":{"after":"ab\nC|D","copied":"X"},"input":{"clipboard":"X","keys":"gUU","text":"ab\nc|d"}}
+{"answer":{"after":"AB\nC|D\nef","copied":"X"},"input":{"clipboard":"X","keys":"gUk","text":"ab\nc|d\nef"}}
+{"answer":{"after":"AB|C","copied":"X"},"input":{"clipboard":"X","keys":"g~~","text":"ab|c"}}
+{"answer":{"after":"AB\nC|D","copied":"X"},"input":{"clipboard":"X","keys":"gUgg","text":"ab\nc|d"}}
+{"answer":{"after":"x {\n|    a\n    foo\n    a\n    foo\n} y","copied":"    a\n    foo\n"},"input":{"clipboard":"X","keys":"yi{P","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"def\n"},"input":{"clipboard":"X","keys":"VyG`>","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\nd|ef\nghi","copied":"def\n"},"input":{"clipboard":"X","keys":"Vy`<","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"ab|c\ndef\ngh","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"ygg","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"ab|c\ndef\ngh","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"y-","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"ab|c\ndef\ngh","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"y1G","text":"abc\nde|f\ngh"}}
+{"answer":{"after":"ab|c\n  def\ngh","copied":"abc\n  def\ngh\n"},"input":{"clipboard":"X","keys":"yap","text":"abc\n  de|f\ngh"}}
+{"answer":{"after":"foo| bar\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"y2aw","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"|ABC\nDEF GHI\njkl","copied":"X"},"input":{"clipboard":"X","keys":"VkU","text":"abc\ndef |ghi\njkl"}}
+{"answer":{"after":"  a|b\n  cd","copied":"  ab\n  cd\n"},"input":{"clipboard":"X","keys":"y-","text":"  ab\n  c|d"}}
+{"answer":{"after":"  a|b\n  cd","copied":"  ab\n  cd\n"},"input":{"clipboard":"X","keys":"ygg","text":"  ab\n  c|d"}}
+{"answer":{"after":"  ab\n  c|d","copied":"  cd\n"},"input":{"clipboard":"X","keys":"yG","text":"  ab\n  c|d"}}
+{"answer":{"after":"  ab\n  C|D","copied":"X"},"input":{"clipboard":"X","keys":"gU_","text":"  ab\n  c|d"}}
+{"answer":{"after":"  AB\n  C|D","copied":"X"},"input":{"clipboard":"X","keys":"gU-","text":"  ab\n  c|d"}}
+{"answer":{"after":"  a|b\n  cd","copied":"  ab\n  cd\n"},"input":{"clipboard":"X","keys":"yH","text":"  ab\n  c|d"}}
+{"answer":{"after":"  ab\n  c|d","copied":"  cd\n"},"input":{"clipboard":"X","keys":"yL","text":"  ab\n  c|d"}}
+{"answer":{"after":"  ab\n  C|D","copied":"X"},"input":{"clipboard":"X","keys":"gUL","text":"  ab\n  c|d"}}
+{"answer":{"after":"a|b","copied":"X"},"input":{"clipboard":"X","keys":"5$","text":"|ab"}}
+{"answer":{"after":"fo|o","copied":" bar"},"input":{"clipboard":"X","keys":"d2aw","text":"foo ba|r"}}
+{"answer":{"after":"a\nb\n\n\nc\nd\n\n|e","copied":"X"},"input":{"clipboard":"X","keys":"9}","text":"|a\nb\n\n\nc\nd\n\ne"}}
+{"answer":{"after":"|","copied":"x\na\nb\n"},"input":{"clipboard":"X","keys":"d2ap","text":"x\n|a\nb"}}
+{"answer":{"after":"|x","copied":"\n\n"},"input":{"clipboard":"X","keys":"dap","text":"x\n|\n"}}
+{"answer":{"after":"ab\ncd\n    |ef","copied":"X"},"input":{"clipboard":"X","keys":"2>>","text":"ab\ncd\ne|f"}}
+{"answer":{"after":"|ab","copied":"cd\n"},"input":{"clipboard":"X","keys":"2dd","text":"ab\nc|d"}}
+{"answer":{"after":"ab\n|","copied":"cd\n"},"input":{"clipboard":"X","keys":"2cc","text":"ab\nc|d"}}
+{"answer":{"after":"ab\n|cd\ncd","copied":"cd\n"},"input":{"clipboard":"X","keys":"2yyP","text":"ab\nc|d"}}
+{"answer":{"after":"ab\n|","copied":"cd\n"},"input":{"clipboard":"X","keys":"2S","text":"ab\nc|d"}}
+{"answer":{"after":"ab\n|cd","copied":"X"},"input":{"clipboard":"X","keys":"2_","text":"ab\nc|d"}}
+{"answer":{"after":"|ab","copied":"cd\n"},"input":{"clipboard":"X","keys":"d2_","text":"ab\nc|d"}}
+{"answer":{"after":"a\n|b","copied":"X"},"input":{"clipboard":"X","keys":"2}","text":"|a\nb"}}
+{"answer":{"after":"|a\nbc","copied":"X"},"input":{"clipboard":"X","keys":"2{","text":"a\nb|c"}}
+{"answer":{"after":"|a\n\nb\nbc","copied":"X"},"input":{"clipboard":"X","keys":"3{","text":"a\n\nb\nb|c"}}
+{"answer":{"after":"|","copied":"a\nbb\n\nc\nd\n"},"input":{"clipboard":"X","keys":"d9ip","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|","copied":"a\nbb\n\nc\nd\n"},"input":{"clipboard":"X","keys":"d4ip","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|e\nf","copied":"a\nb\nc\nd\n"},"input":{"clipboard":"X","keys":"d<c-d>","text":"|a\nb\nc\nd\ne\nf"}}
+{"answer":{"after":"|","copied":"a\nb\n\nc\n"},"input":{"clipboard":"X","keys":"d3ap","text":"|a\nb\n\nc"}}
+{"answer":{"after":"|","copied":"\na\n\nc\n"},"input":{"clipboard":"X","keys":"d3ap","text":"\n|a\n\nc"}}
+{"answer":{"after":"|a","copied":"\nb\n"},"input":{"clipboard":"X","keys":"d2ap","text":"a\n\n|b"}}
+{"answer":{"after":"|\nd","copied":"a\nb\n\n\nc\n"},"input":{"clipboard":"X","keys":"d2ap","text":"a\n|b\n\n\nc\n\nd"}}
+{"answer":{"after":"|d","copied":"a\nb\n\nc\n\n"},"input":{"clipboard":"X","keys":"d3ap","text":"|a\nb\n\nc\n\nd"}}
+{"answer":{"after":"foo| \nx y","copied":"bar baz"},"input":{"clipboard":"X","keys":"d4iw","text":"foo b|ar baz\nx y"}}
+{"answer":{"after":"foo| \nx y","copied":"bar"},"input":{"clipboard":"X","keys":"d2iw","text":"foo b|ar\nx y"}}
+{"answer":{"after":"foo| \nx y","copied":"bar"},"input":{"clipboard":"X","keys":"d3iw","text":"foo b|ar\nx y"}}
+{"answer":{"after":"fo|o\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"d2aw","text":"foo ba|r\nx y z"}}
+{"answer":{"after":"fo|o\nx y","copied":"  "},"input":{"clipboard":"X","keys":"daw","text":"foo|  \nx y"}}
+{"answer":{"after":"a\n|\nb","copied":"X"},"input":{"clipboard":"X","keys":"daw","text":"a\n|\nb"}}
+{"answer":{"after":"foo| \n\nx y","copied":"bar"},"input":{"clipboard":"X","keys":"d2iw","text":"foo b|ar\n\nx y"}}
+{"answer":{"after":"foo| \n  x y","copied":"bar"},"input":{"clipboard":"X","keys":"d2iw","text":"foo b|ar\n  x y"}}
+{"answer":{"after":"foo| \n  x y","copied":"bar"},"input":{"clipboard":"X","keys":"d3iw","text":"foo b|ar\n  x y"}}
+{"answer":{"after":"foo| \n  x y","copied":"bar  "},"input":{"clipboard":"X","keys":"d3iw","text":"foo b|ar  \n  x y"}}
+{"answer":{"after":"fo|o\n  x y","copied":" bar"},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar\n  x y"}}
+{"answer":{"after":"fo|o\n\n  x y","copied":" bar"},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar\n\n  x y"}}
+{"answer":{"after":"|\n\nfoo bar","copied":"X"},"input":{"clipboard":"X","keys":"d2iw","text":"|\n\nfoo bar"}}
+{"answer":{"after":"|\n\nfoo bar","copied":"X"},"input":{"clipboard":"X","keys":"d3iw","text":"|\n\nfoo bar"}}
+{"answer":{"after":"|\n\nfoo bar","copied":"X"},"input":{"clipboard":"X","keys":"d2aw","text":"|\n\nfoo bar"}}
+{"answer":{"after":"|\nabc","copied":"X"},"input":{"clipboard":"X","keys":"daw","text":"|\nabc"}}
+{"answer":{"after":"fo|o\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"fo|o\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"d3aw","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"fo|o\nx","copied":" bar"},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar\nx"}}
+{"answer":{"after":"|\nx y z","copied":"bar"},"input":{"clipboard":"X","keys":"d2aw","text":"b|ar\nx y z"}}
+{"answer":{"after":"|\n  x y z","copied":"bar"},"input":{"clipboard":"X","keys":"d2aw","text":"b|ar\n  x y z"}}
+{"answer":{"after":" | \n  x y z","copied":"bar"},"input":{"clipboard":"X","keys":"d2aw","text":"  b|ar\n  x y z"}}
+{"answer":{"after":"foo| \nx y z","copied":"bar "},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar \nx y z"}}
+{"answer":{"after":"foo| \n  x y z","copied":"bar "},"input":{"clipboard":"X","keys":"d2aw","text":"foo b|ar \n  x y z"}}
+{"answer":{"after":"foo| \nx y z","copied":"a bar"},"input":{"clipboard":"X","keys":"d3aw","text":"foo |a bar\nx y z"}}
+{"answer":{"after":"foo| \nx y z","copied":"a bar"},"input":{"clipboard":"X","keys":"d4aw","text":"foo |a bar\nx y z"}}
+{"answer":{"after":"foo| \nx,y z","copied":"a bar"},"input":{"clipboard":"X","keys":"d3aw","text":"foo |a bar\nx,y z"}}
+{"answer":{"after":"foo| \nx\ny z","copied":"a bar"},"input":{"clipboard":"X","keys":"d3aw","text":"foo |a bar\nx\ny z"}}
+{"answer":{"after":"foo| \nx\ny z","copied":"a bar"},"input":{"clipboard":"X","keys":"d4aw","text":"foo |a bar\nx\ny z"}}
+{"answer":{"after":"foo| \nx\ny","copied":"a bar"},"input":{"clipboard":"X","keys":"d4aw","text":"foo |a bar\nx\ny"}}
+{"answer":{"after":"foo|Q\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"c2awQ<esc>","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"|a\n\nb c","copied":" "},"input":{"clipboard":"X","keys":"daw","text":"a| \n\nb c"}}
+{"answer":{"after":"|a\n\nb c","copied":" "},"input":{"clipboard":"X","keys":"d2aw","text":"a| \n\nb c"}}
+{"answer":{"after":"|a\n\n\nb c","copied":" "},"input":{"clipboard":"X","keys":"daw","text":"a| \n\n\nb c"}}
+{"answer":{"after":"|a\n\n\nb c","copied":" "},"input":{"clipboard":"X","keys":"d2aw","text":"a| \n\n\nb c"}}
+{"answer":{"after":"|a\n\n\nb c","copied":" "},"input":{"clipboard":"X","keys":"d3aw","text":"a| \n\n\nb c"}}
+{"answer":{"after":"|\n\nfoo bar","copied":"X"},"input":{"clipboard":"X","keys":"daw","text":"|\n\nfoo bar"}}
+{"answer":{"after":"|\n\nfoo bar baz","copied":"X"},"input":{"clipboard":"X","keys":"d2aw","text":"|\n\nfoo bar baz"}}
+{"answer":{"after":"|\n\nfoo bar baz","copied":"X"},"input":{"clipboard":"X","keys":"d3aw","text":"|\n\nfoo bar baz"}}
+{"answer":{"after":"|\nfoo bar","copied":"X"},"input":{"clipboard":"X","keys":"daw","text":"|\nfoo bar"}}
+{"answer":{"after":"|\nfoo bar","copied":"X"},"input":{"clipboard":"X","keys":"d2aw","text":"|\nfoo bar"}}
+{"answer":{"after":"|\n\n\nfoo bar baz","copied":"X"},"input":{"clipboard":"X","keys":"daw","text":"|\n\n\nfoo bar baz"}}
+{"answer":{"after":"|\n\n\nfoo bar baz","copied":"X"},"input":{"clipboard":"X","keys":"d2aw","text":"|\n\n\nfoo bar baz"}}
+{"answer":{"after":"|a\n\nfoo bar","copied":" b"},"input":{"clipboard":"X","keys":"d2aw","text":"a |b\n\nfoo bar"}}
+{"answer":{"after":"|a\n\n\nfoo bar","copied":" b"},"input":{"clipboard":"X","keys":"d2aw","text":"a |b\n\n\nfoo bar"}}
+{"answer":{"after":"|a\n\n\nfoo bar","copied":" b"},"input":{"clipboard":"X","keys":"d3aw","text":"a |b\n\n\nfoo bar"}}
+{"answer":{"after":"x\n\n|\n","copied":"    "},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\n   | \n"}}
+{"answer":{"after":"x\n\n|\n","copied":"    "},"input":{"clipboard":"X","keys":"daw","text":"x\n\n   | \n"}}
+{"answer":{"after":"x\n\n|\nab","copied":"    "},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\n   | \nab"}}
+{"answer":{"after":"|\n  --","copied":"    "},"input":{"clipboard":"X","keys":"daw","text":"|    \n  --"}}
+{"answer":{"after":"|\n  -- x","copied":"    "},"input":{"clipboard":"X","keys":"daw","text":"|    \n  -- x"}}
+{"answer":{"after":"Q| \n","copied":"}"},"input":{"clipboard":"X","keys":"dd2caWQ <esc>","text":"|abc\n}\n"}}
+{"answer":{"after":"x\n\n|\n\nab","copied":"    "},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\n   | \n\nab"}}
+{"answer":{"after":"x\n\nab| \n\nab","copied":"cd"},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\nab |cd\n\nab"}}
+{"answer":{"after":"x\n\nab| \n\n\nab","copied":"cd"},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\nab |cd\n\n\nab"}}
+{"answer":{"after":"x\n\nab| \n\n","copied":"cd"},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\nab |cd\n\n"}}
+{"answer":{"after":"x\n\n|\n\n","copied":"abcd"},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\n|abcd\n\n"}}
+{"answer":{"after":"x\n\n|\n","copied":"abcd"},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\n|abcd\n"}}
+{"answer":{"after":"x\n\n|\n","copied":"    "},"input":{"clipboard":"X","keys":"d2iw","text":"x\n\n  |  \n"}}
+{"answer":{"after":"ab a|b","copied":"cd"},"input":{"clipboard":"X","keys":"yiwwviw2p","text":"|ab cd"}}
+{"answer":{"after":"a \"|\" d","copied":"bc"},"input":{"clipboard":"X","keys":"vi\"i\"d","text":"a \"b|c\" d"}}
+{"answer":{"after":"a | d","copied":"b c"},"input":{"clipboard":"X","keys":"vawawd","text":"a |b c d"}}
+{"answer":{"after":"|def ghi","copied":"abc "},"input":{"clipboard":"X","keys":"viwiwawd","text":"|abc def ghi"}}
+{"answer":{"after":"(a (b)(|d) c","copied":"X"},"input":{"clipboard":"X","keys":"va(va(d<esc>","text":"(a |(b)) c"}}
+{"answer":{"after":"(|) c","copied":"a (b)"},"input":{"clipboard":"X","keys":"vi(a(d","text":"(a (|b)) c"}}
+{"answer":{"after":"(a |) c","copied":"(b)"},"input":{"clipboard":"X","keys":"va(i(d","text":"(a (|b)) c"}}
+{"answer":{"after":"(a (|) d","copied":"b c)"},"input":{"clipboard":"X","keys":"vllli(d","text":"(a (|b c)) d"}}
+{"answer":{"after":"|\nc\nd","copied":"a\nbb\n"},"input":{"clipboard":"X","keys":"vipipd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"a\n|c\nd","copied":"bb\n\n"},"input":{"clipboard":"X","keys":"Vjipd","text":"a\nb|b\n\nc\nd"}}
+{"answer":{"after":"|\nbar","copied":"foo"},"input":{"clipboard":"X","keys":"v2iwd","text":"|foo\nbar"}}
+{"answer":{"after":"| bar\nbaz","copied":"foo"},"input":{"clipboard":"X","keys":"viwiwiwiwd","text":"|foo bar\nbaz"}}
+{"answer":{"after":"foo bar |z","copied":"ba"},"input":{"clipboard":"X","keys":"vhiwd","text":"foo bar b|az"}}
+{"answer":{"after":"foo |z","copied":"bar ba"},"input":{"clipboard":"X","keys":"vhhhawd","text":"foo bar b|az"}}
+{"answer":{"after":"foo bar|z","copied":" ba"},"input":{"clipboard":"X","keys":"vhhawd","text":"foo bar b|az"}}
+{"answer":{"after":"x \"|\" y","copied":"a b"},"input":{"clipboard":"X","keys":"v2i\"d","text":"x \"a |b\" y"}}
+{"answer":{"after":"x \"| y","copied":"a b\""},"input":{"clipboard":"X","keys":"vli\"d","text":"x \"a |b\" y"}}
+{"answer":{"after":"x \"|\" y","copied":"a b"},"input":{"clipboard":"X","keys":"vi\"i\"i\"d","text":"x \"a |b\" y"}}
+{"answer":{"after":"\"|\" d","copied":"a b c"},"input":{"clipboard":"X","keys":"vlli\"i\"d","text":"\"a| b c\" d"}}
+{"answer":{"after":"|b c\" d","copied":"\"a "},"input":{"clipboard":"X","keys":"vha\"d","text":"\"a| b c\" d"}}
+{"answer":{"after":"fo|o\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"vawawd","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"fo|o\nx y z","copied":" bar"},"input":{"clipboard":"X","keys":"v2awd","text":"foo b|ar\nx y z"}}
+{"answer":{"after":"a\n|b","copied":"\nc\n"},"input":{"clipboard":"X","keys":"vjapd","text":"a\n|b\n\nc"}}
+{"answer":{"after":"a\n|b","copied":"\nc\n"},"input":{"clipboard":"X","keys":"vjapapd","text":"a\n|b\n\nc"}}
+{"answer":{"after":"a\nb\n|\nd","copied":"\nc\n"},"input":{"clipboard":"X","keys":"vjapd","text":"a\n|b\n\nc\n\nd"}}
+{"answer":{"after":"a\nb\n|\nd","copied":"\ncde\n"},"input":{"clipboard":"X","keys":"vjapd","text":"a\n|b\n\ncde\n\nd"}}
+{"answer":{"after":"a\n|\nd","copied":"b\n\ncde\n"},"input":{"clipboard":"X","keys":"Vjapd","text":"a\n|b\n\ncde\n\nd"}}
+{"answer":{"after":"a\nb\n|cde\nfgh\n\nd","copied":"\n"},"input":{"clipboard":"X","keys":"vjipd","text":"a\n|b\n\ncde\nfgh\n\nd"}}
+{"answer":{"after":"a\n|b","copied":"\ncde\nfgh\n"},"input":{"clipboard":"X","keys":"vjapd","text":"a\n|b\n\ncde\nfgh"}}
+{"answer":{"after":"a\n|b","copied":"\ncde\n"},"input":{"clipboard":"X","keys":"vj2apd","text":"a\n|b\n\ncde"}}
+{"answer":{"after":"a\n|b","copied":"\ncde\n"},"input":{"clipboard":"X","keys":"vj3apd","text":"a\n|b\n\ncde"}}
+{"answer":{"after":"a\n|b","copied":"\ncde\n"},"input":{"clipboard":"X","keys":"vj2ipd","text":"a\n|b\n\ncde"}}
+{"answer":{"after":"abc\n|def","copied":"\nghi\njkl\n"},"input":{"clipboard":"X","keys":"vjoapd","text":"abc\ndef\n\ngh|i\njkl"}}
+{"answer":{"after":"abc\n|def","copied":"\nghi\njkl\n"},"input":{"clipboard":"X","keys":"vkapd","text":"abc\ndef\n\nghi\nj|kl"}}
+{"answer":{"after":"abc\ndef\n|","copied":"ghi\njkl\n"},"input":{"clipboard":"X","keys":"vkipd","text":"abc\ndef\n\nghi\nj|kl"}}
+{"answer":{"after":"abc\n\n|def","copied":"\nghi\njkl\n"},"input":{"clipboard":"X","keys":"vkapd","text":"abc\n\ndef\n\nghi\nj|kl"}}
+{"answer":{"after":"abc\n\n|def","copied":"\nghi\njkl\n"},"input":{"clipboard":"X","keys":"vk2apd","text":"abc\n\ndef\n\nghi\nj|kl"}}
+{"answer":{"after":"abc\n\ndef\n|\nghi\njkl","copied":"\nghi\njkl\n"},"input":{"clipboard":"X","keys":"vkapy","text":"abc\n\ndef\n\nghi\nj|kl"}}
+{"answer":{"after":"abcx\ndefx\n|x\nghi\n\njk","copied":"X"},"input":{"clipboard":"X","keys":"vapip:s/$/x/<cr>","text":"|abc\ndef\n\nghi\n\njk"}}
+{"answer":{"after":"abc\n\n|foo\nbar\n\nx","copied":"  --\n\n"},"input":{"clipboard":"X","keys":"Vapd","text":"abc\n\n|  --\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|foo\nbar\n\nx","copied":"  --\n\n"},"input":{"clipboard":"X","keys":"Vapd","text":"abc\n\n  |--\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|foo\nbar\n\nx","copied":"  --\n\n"},"input":{"clipboard":"X","keys":"Vapd","text":"abc\n\n  -|-\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|\nfoo\nbar\n\nx","copied":"  --\n"},"input":{"clipboard":"X","keys":"Vipd","text":"abc\n\n  -|-\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|foo\nbar\n\nx","copied":"  --\n\n"},"input":{"clipboard":"X","keys":"V2ipd","text":"abc\n\n  -|-\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n\n|\nx","copied":"  --\n\nfoo\nbar\n"},"input":{"clipboard":"X","keys":"V2apd","text":"abc\n\n  -|-\n\nfoo\nbar\n\nx"}}
+{"answer":{"after":"abc\n|x\ny","copied":"\n"},"input":{"clipboard":"X","keys":"Vipd","text":"abc\n|\nx\ny"}}
+{"answer":{"after":"|\nx","copied":"ab\ncd\n"},"input":{"clipboard":"X","keys":"Vjipd","text":"a|b\ncd\n\nx"}}
+{"answer":{"after":"|\nx","copied":"ab\ncd\n"},"input":{"clipboard":"X","keys":"Vipipd","text":"a|b\ncd\n\nx"}}
+{"answer":{"after":"|y","copied":"(b c) x \"s t\" "},"input":{"clipboard":"X","keys":"v%a\"d","text":"|(b c) x \"s t\" y"}}
+{"answer":{"after":"|\" y","copied":"(b c) x \"s t"},"input":{"clipboard":"X","keys":"vli\"d","text":"|(b c) x \"s t\" y"}}
+{"answer":{"after":"x |\" y","copied":"yz \"s t"},"input":{"clipboard":"X","keys":"vli\"d","text":"x |yz \"s t\" y"}}
+{"answer":{"after":"\"a b\" |\" y","copied":"yz \"s t"},"input":{"clipboard":"X","keys":"vli\"d","text":"\"a b\" |yz \"s t\" y"}}
+{"answer":{"after":"\"a b\" |y","copied":"yz \"s t\" "},"input":{"clipboard":"X","keys":"vla\"d","text":"\"a b\" |yz \"s t\" y"}}
+{"answer":{"after":"|yz \"s t\" y","copied":"\"a b\" "},"input":{"clipboard":"X","keys":"vwa\"d","text":"\"a |b\" yz \"s t\" y"}}
+{"answer":{"after":"| z","copied":"ab cd (x y)"},"input":{"clipboard":"X","keys":"vla(d","text":"|ab cd (x y) z"}}
+{"answer":{"after":"|) z","copied":"ab cd (x y"},"input":{"clipboard":"X","keys":"vli(d","text":"|ab cd (x y) z"}}
+{"answer":{"after":"|","copied":"ab\ncd ef\n"},"input":{"clipboard":"X","keys":"vkapd","text":"ab\nc|d ef"}}
+{"answer":{"after":"|","copied":"ab\ncd ef\n"},"input":{"clipboard":"X","keys":"vkoapd","text":"ab\nc|d ef"}}
+{"answer":{"after":"|","copied":"\nab\ncd ef\n"},"input":{"clipboard":"X","keys":"vkapd","text":"\nab\nc|d ef"}}
+{"answer":{"after":"abc |d\nx","copied":"ef\nab"},"input":{"clipboard":"X","keys":"vjiwd","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"\"|\" yz \"s t\" y \"u\"","copied":"a b"},"input":{"clipboard":"X","keys":"vi\"i\"i\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"|yz \"s t\" y \"u\"","copied":"\"a b\" "},"input":{"clipboard":"X","keys":"vi\"i\"a\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"\"| yz \"s t\" y \"u\"","copied":"a b\""},"input":{"clipboard":"X","keys":"vwi\"d","text":"\"a |b\" yz \"s t\" y \"u\""}}
+{"answer":{"after":"(ab | z)","copied":"cd (x y)"},"input":{"clipboard":"X","keys":"vwa(d","text":"(ab |cd (x y) z)"}}
+{"answer":{"after":"(ab | z)","copied":"cd (x y)"},"input":{"clipboard":"X","keys":"vwwa(d","text":"(ab |cd (x y) z)"}}
+{"answer":{"after":"(ab) | z","copied":"cd (x y)"},"input":{"clipboard":"X","keys":"vwwa(d","text":"(ab) |cd (x y) z"}}
+{"answer":{"after":"(ab) | z","copied":"cd (x y)"},"input":{"clipboard":"X","keys":"vwwwa(d","text":"(ab) |cd (x y) z"}}
+{"answer":{"after":"(ab) cd) | z","copied":"(x y)"},"input":{"clipboard":"X","keys":"va(d","text":"(ab) |cd) (x y) z"}}
+{"answer":{"after":"\"| (b c)","copied":"s t\""},"input":{"clipboard":"X","keys":"viWi\"d","text":"\"s t|\" (b c)"}}
+{"answer":{"after":"[1] ( f(x, y|) (b c) }","copied":"X"},"input":{"clipboard":"X","keys":"viWJ","text":"[1] ( f(x, y|) (b c) }"}}
+{"answer":{"after":"ab cd\nef gh\n| kl mn","copied":"ij"},"input":{"clipboard":"X","keys":"vipiwd","text":"ab cd\nef |gh\nij kl mn"}}
+{"answer":{"after":"ab cd | gh ij kl","copied":"ef"},"input":{"clipboard":"X","keys":"Vbiwd","text":"ab cd ef |gh ij kl"}}
+{"answer":{"after":"ab cd ef gh |kl","copied":"ij "},"input":{"clipboard":"X","keys":"Vwawd","text":"ab cd ef |gh ij kl"}}
+{"answer":{"after":"ab cd\n|","copied":"ef"},"input":{"clipboard":"X","keys":"vhawd","text":"ab cd\ne|f"}}
+{"answer":{"after":"ab cd\n|","copied":"ef"},"input":{"clipboard":"X","keys":"vhiwd","text":"ab cd\ne|f"}}
+{"answer":{"after":"ab cd\n|","copied":"ef"},"input":{"clipboard":"X","keys":"vhaWd","text":"ab cd\ne|f"}}
+{"answer":{"after":"ab cd \n|","copied":"ef"},"input":{"clipboard":"X","keys":"vhawd","text":"ab cd \ne|f"}}
+{"answer":{"after":"ab cd\n|","copied":"  ef"},"input":{"clipboard":"X","keys":"v0awd","text":"ab cd\n  e|f"}}
+{"answer":{"after":"ab cd\n\n|","copied":"ef"},"input":{"clipboard":"X","keys":"vhawd","text":"ab cd\n\ne|f"}}
+{"answer":{"after":"ab cd ef g|h","copied":" ij"},"input":{"clipboard":"X","keys":"vhawd","text":"ab cd ef gh i|j"}}
+{"answer":{"after":"ab cd ef g|h","copied":" ij"},"input":{"clipboard":"X","keys":"vhawawd","text":"ab cd ef gh i|j"}}
+{"answer":{"after":"ab cd ef g|h","copied":" ij"},"input":{"clipboard":"X","keys":"vh2awd","text":"ab cd ef gh i|j"}}
+{"answer":{"after":"ab cd ef gh| ","copied":"ij"},"input":{"clipboard":"X","keys":"vh3iwd","text":"ab cd ef gh i|j"}}
+{"answer":{"after":"a \"b\" c \"|\"","copied":"d"},"input":{"clipboard":"X","keys":"di\"","text":"a \"b\" |c \"d\""}}
+{"answer":{"after":"a \"b\" |c","copied":" \"d\""},"input":{"clipboard":"X","keys":"da\"","text":"a \"b\" |c \"d\""}}
+{"answer":{"after":" | ","copied":"\"bc\""},"input":{"clipboard":"X","keys":"da\"","text":"  \"b|c\""}}
+{"answer":{"after":"a \"|\" d","copied":"bc"},"input":{"clipboard":"X","keys":"2di\"","text":"a \"b|c\" d"}}
+{"answer":{"after":"a 'it's |b' c","copied":"X"},"input":{"clipboard":"X","keys":"di'","text":"a 'it's |b' c"}}
+{"answer":{"after":"'a' \"b c\" '|'","copied":"d"},"input":{"clipboard":"X","keys":"di'","text":"'a' \"b |c\" 'd'"}}
+{"answer":{"after":"\"a\" b |d","copied":"\"c\" "},"input":{"clipboard":"X","keys":"da\"","text":"\"a\"| b \"c\" d"}}
+{"answer":{"after":"x \"a \\\\\"|b\" y","copied":"X"},"input":{"clipboard":"X","keys":"di\"","text":"x \"a \\\\\"|b\" y"}}
+{"answer":{"after":"x {\n|  } y","copied":"    foo\n"},"input":{"clipboard":"X","keys":"di{","text":"x {\n    fo|o\n  } y"}}
+{"answer":{"after":"x {| } y","copied":" a\n    foo\n"},"input":{"clipboard":"X","keys":"di{","text":"x { a\n    fo|o\n } y"}}
+{"answer":{"after":"x |{\n} y","copied":"X"},"input":{"clipboard":"X","keys":"di{","text":"x {|\n} y"}}
+{"answer":{"after":"x {\n|z\n} y","copied":"    a\n    foo"},"input":{"clipboard":"X","keys":"ci{z<esc>","text":"x {\n    a\n    fo|o\n} y"}}
+{"answer":{"after":"{|}","copied":" a { b } "},"input":{"clipboard":"X","keys":"3di{","text":"{ a { b| } }"}}
+{"answer":{"after":"a |b\n(d)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"a |b\n(d)"}}
+{"answer":{"after":"\"(|)","copied":"\" x"},"input":{"clipboard":"X","keys":"di(","text":"\"(\" |x)"}}
+{"answer":{"after":"f|()","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"f|()"}}
+{"answer":{"after":"f(\n|x\n)","copied":"  a,\n  b"},"input":{"clipboard":"X","keys":"ci(x<esc>","text":"f(\n  a,\n  |b\n)"}}
+{"answer":{"after":"f(\n |  a,\n  b\n a,\n  b\n)","copied":"  a,\n  b\n"},"input":{"clipboard":"X","keys":"yi(p","text":"f(\n  a,\n  |b\n)"}}
+{"answer":{"after":"f(|)","copied":"a,\n  b\n"},"input":{"clipboard":"X","keys":"di(","text":"f(a,\n  |b\n)"}}
+{"answer":{"after":"f(|)","copied":"  \n  b\n"},"input":{"clipboard":"X","keys":"di(","text":"f(  \n  |b\n)"}}
+{"answer":{"after":"  if x {\n|  }","copied":"    b\n"},"input":{"clipboard":"X","keys":"di{","text":"  if |x {\n    b\n  }"}}
+{"answer":{"after":"|a [b\n] (c)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"|a [b\n] (c)"}}
+{"answer":{"after":"( \"(|)","copied":"\" x "},"input":{"clipboard":"X","keys":"di(","text":"( \"(\" |x )"}}
+{"answer":{"after":"(|)\" x )","copied":"a \""},"input":{"clipboard":"X","keys":"di(","text":"(|a \")\" x )"}}
+{"answer":{"after":"(|a \"(\" x )","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"(|a \"(\" x )"}}
+{"answer":{"after":"(\"(|)","copied":"a\""},"input":{"clipboard":"X","keys":"di(","text":"(\"(|a\")"}}
+{"answer":{"after":"(|)\" x )","copied":" \""},"input":{"clipboard":"X","keys":"di(","text":"|( \")\" x )"}}
+{"answer":{"after":"f(|)\") b","copied":"a, \""},"input":{"clipboard":"X","keys":"F(di(","text":"f(a, \")\")| b"}}
+{"answer":{"after":"(|)b\")","copied":"\"a"},"input":{"clipboard":"X","keys":"di(","text":"|(\"a)b\")"}}
+{"answer":{"after":"a |x\n (b)","copied":"X"},"input":{"clipboard":"X","keys":"di(","text":"a |x\n (b)"}}
+{"answer":{"after":"x ) (|)","copied":"b"},"input":{"clipboard":"X","keys":"di(","text":"|x ) (b)"}}
+{"answer":{"after":"x ) f|Z","copied":"(b)"},"input":{"clipboard":"X","keys":"ca(Z<esc>","text":"|x ) f(b)"}}
+{"answer":{"after":"|x } {\n{ a }","copied":"X"},"input":{"clipboard":"X","keys":"di{","text":"|x } {\n{ a }"}}
+{"answer":{"after":"|x } {\nbar { a }","copied":"X"},"input":{"clipboard":"X","keys":"di{","text":"|x } {\nbar { a }"}}
+{"answer":{"after":"x } y {|}","copied":" a "},"input":{"clipboard":"X","keys":"di{","text":"|x } y { a }"}}
+{"answer":{"after":"x ) y (|)","copied":" a "},"input":{"clipboard":"X","keys":"di(","text":"|x ) y ( a )"}}
+{"answer":{"after":"x ] y [|]","copied":" a "},"input":{"clipboard":"X","keys":"di[","text":"|x ] y [ a ]"}}
+{"answer":{"after":"x (b) ) (|)","copied":"c"},"input":{"clipboard":"X","keys":"di(","text":"x (b)| ) (c)"}}
+{"answer":{"after":"(b c)| (b c) } )\n{\nbar { a }\n)","copied":"X"},"input":{"clipboard":"X","keys":"di{","text":"(b c)| (b c) } )\n{\nbar { a }\n)"}}
+{"answer":{"after":"x y } {|}","copied":" a "},"input":{"clipboard":"X","keys":"di{","text":"|x y } { a }"}}
+{"answer":{"after":"x y )| ","copied":"( a )"},"input":{"clipboard":"X","keys":"da(","text":"|x y ) ( a )"}}
+{"answer":{"after":"x (|)","copied":" f(x, y) "},"input":{"clipboard":"X","keys":"d2i(","text":"x| ( f(x, y) )"}}
+{"answer":{"after":"x (|) (b)","copied":"a"},"input":{"clipboard":"X","keys":"d2i(","text":"x| (a) (b)"}}
+{"answer":{"after":"x (|)","copied":"a (b) c"},"input":{"clipboard":"X","keys":"d2i(","text":"x| (a (b) c)"}}
+{"answer":{"after":"x (|) (d)","copied":"a (b) c"},"input":{"clipboard":"X","keys":"d2i(","text":"x| (a (b) c) (d)"}}
+{"answer":{"after":"x (|) (d)","copied":"(a) (b) c"},"input":{"clipboard":"X","keys":"d2i(","text":"x| ((a) (b) c) (d)"}}
+{"answer":{"after":"x (|) (d)","copied":"(a) (b) c"},"input":{"clipboard":"X","keys":"d3i(","text":"x| ((a) (b) c) (d)"}}
+{"answer":{"after":"x | (d)","copied":"((a) (b) c)"},"input":{"clipboard":"X","keys":"d2a(","text":"x| ((a) (b) c) (d)"}}
+{"answer":{"after":"xzz|zya b c","copied":"X"},"input":{"clipboard":"X","keys":"3ixy<left>z<esc>","text":"|a b c"}}
+{"answer":{"after":"a b cxzy|z","copied":"X"},"input":{"clipboard":"X","keys":"Axy<left>z<esc>0.","text":"|a b c"}}
+{"answer":{"after":"xzy |z c","copied":"b"},"input":{"clipboard":"X","keys":"cwxy<left>z<esc>0w.","text":"|a b c"}}
+{"answer":{"after":"a zb cd |ze","copied":"X"},"input":{"clipboard":"X","keys":"i<del>z<esc>$.","text":"a |b cd e"}}
+{"answer":{"after":"a zb |zcd e","copied":"X"},"input":{"clipboard":"X","keys":"i<del>z<esc>w.","text":"a |b cd e"}}
+{"answer":{"after":"axxxxxxx|xbc","copied":"X"},"input":{"clipboard":"X","keys":"3ax<esc>2..","text":"|abc"}}
+{"answer":{"after":"|xbc def","copied":"X"},"input":{"clipboard":"X","keys":"3Rx<esc>","text":"|abc def"}}
+{"answer":{"after":"x|yc def","copied":"X"},"input":{"clipboard":"X","keys":"3Rxy<esc>","text":"|abc def"}}
+{"answer":{"after":"x|yc","copied":"X"},"input":{"clipboard":"X","keys":"3Rxy<esc>","text":"|abc"}}
+{"answer":{"after":"xx|y def","copied":"X"},"input":{"clipboard":"X","keys":"3Rxy<esc>.","text":"|abc def"}}
+{"answer":{"after":"x\n|yc\ndef","copied":"X"},"input":{"clipboard":"X","keys":"2Rx<cr>y<esc>","text":"|abc\ndef"}}
+{"answer":{"after":"x|ycdef","copied":"X"},"input":{"clipboard":"X","keys":"Rx<left>y<esc>","text":"|abcdef"}}
+{"answer":{"after":"abcd|ref","copied":"X"},"input":{"clipboard":"X","keys":"3ir<del><esc>","text":"abcd|ef"}}
+{"answer":{"after":"abcss|sef","copied":"X"},"input":{"clipboard":"X","keys":"3ir<bs><bs>s<esc>","text":"abcd|ef"}}
+{"answer":{"after":"abcdexyx|yhi","copied":"X"},"input":{"clipboard":"X","keys":"2a<bs><bs>xy<esc>","text":"abcdef|ghi"}}
+{"answer":{"after":"\na|r}\nx1 baz","copied":"X"},"input":{"clipboard":"X","keys":"2Rr<del><esc>","text":"\na| }\nx1 baz"}}
+{"answer":{"after":"\nab|r\nx1 baz","copied":"X"},"input":{"clipboard":"X","keys":"2Rr<del><esc>","text":"\nab|c\nx1 baz"}}
+{"answer":{"after":"\nab|r\nx1 baz","copied":"X"},"input":{"clipboard":"X","keys":"3Rr<del><esc>","text":"\nab|c\nx1 baz"}}
+{"answer":{"after":"\nabr|s\nx1 baz","copied":"X"},"input":{"clipboard":"X","keys":"2Rrs<del><esc>","text":"\nab|c\nx1 baz"}}
+{"answer":{"after":"x\ny x\n|y\nabc","copied":"abc"},"input":{"clipboard":"X","keys":"cwx<cr>y<esc>w.","text":"|abc abc\nabc"}}
+{"answer":{"after":"  abc\n  x\n|y","copied":"X"},"input":{"clipboard":"X","keys":"ox<cr>y<esc>","text":"  a|bc"}}
+{"answer":{"after":"  abc\n  \n|y","copied":"X"},"input":{"clipboard":"X","keys":"o<cr>y<esc>","text":"  a|bc"}}
+{"answer":{"after":"  ab\n|d","copied":"X"},"input":{"clipboard":"X","keys":"r<cr>","text":"  ab|cd"}}
+{"answer":{"after":"  ab\n| ef","copied":"X"},"input":{"clipboard":"X","keys":"2r<cr>","text":"  ab|cd ef"}}
+{"answer":{"after":"  ab\n|cd","copied":"X"},"input":{"clipboard":"X","keys":"r<cr>","text":"  ab| cd"}}
+{"answer":{"after":"  ab \n|d","copied":"X"},"input":{"clipboard":"X","keys":"r<cr>","text":"  ab |cd"}}
+{"answer":{"after":"ab|\td","copied":"X"},"input":{"clipboard":"X","keys":"r<tab>","text":"ab|cd"}}
+{"answer":{"after":"  ab\n\n|","copied":"X"},"input":{"clipboard":"X","keys":"r<cr>j.","text":"  ab|cd"}}
+{"answer":{"after":"a\n| d","copied":"X"},"input":{"clipboard":"X","keys":"2r<cr>","text":"a|bc d"}}
+{"answer":{"after":"a\n|  d","copied":"X"},"input":{"clipboard":"X","keys":"2r<cr>","text":"a|bc  d"}}
+{"answer":{"after":"  a\n|  d","copied":"X"},"input":{"clipboard":"X","keys":"2r<cr>","text":"  a|bc  d"}}
+{"answer":{"after":"a\n|   ","copied":"X"},"input":{"clipboard":"X","keys":"2r<cr>","text":"a|bc   "}}
+{"answer":{"after":"\t\t|\t","copied":"X"},"input":{"clipboard":"X","keys":"3r<tab>","text":"|abc"}}
+{"answer":{"after":"|\tbc","copied":"X"},"input":{"clipboard":"X","keys":"r<tab>","text":"|\tbc"}}
+{"answer":{"after":"ax\t|y","copied":"X"},"input":{"clipboard":"X","keys":"Rx<tab>y<esc>","text":"a|\tbc"}}
+{"answer":{"after":"ax\n|y cd","copied":"X"},"input":{"clipboard":"X","keys":"Rx<cr>y<esc>","text":"a|b  cd"}}
+{"answer":{"after":"  ax\n|y cd","copied":"X"},"input":{"clipboard":"X","keys":"Rx<cr>y<esc>","text":"  a|b  cd"}}
+{"answer":{"after":"|a  cd","copied":"b"},"input":{"clipboard":"X","keys":"cw<esc>","text":"a|b  cd"}}
+{"answer":{"after":"|","copied":"X"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"|"}}
+{"answer":{"after":"|xabc","copied":"\n"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"|\nabc"}}
+{"answer":{"after":"|bc","copied":"a"},"input":{"clipboard":"X","keys":"chx<esc>","text":"|abc"}}
+{"answer":{"after":"|x\nab","copied":"\n"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"|\n\nab"}}
+{"answer":{"after":"|xa","copied":"\n"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"|\na"}}
+{"answer":{"after":"a\n|","copied":"X"},"input":{"clipboard":"X","keys":"cwx<esc>","text":"a\n|"}}
+{"answer":{"after":"|bc","copied":"a"},"input":{"clipboard":"X","keys":"c<bs>x<esc>","text":"|abc"}}
+{"answer":{"after":"a\n|c","copied":"b"},"input":{"clipboard":"X","keys":"c<bs>x<esc>","text":"a\n|bc"}}
+{"answer":{"after":"a\n|c","copied":"b"},"input":{"clipboard":"X","keys":"chx<esc>","text":"a\n|bc"}}
+{"answer":{"after":"|","copied":"   x\nab cd\n"},"input":{"clipboard":"X","keys":"ck<esc>","text":"   x\nab c|d"}}
+{"answer":{"after":"ab\n|cd","copied":"X"},"input":{"clipboard":"X","keys":"<bs>","text":"ab\n|cd"}}
+{"answer":{"after":"a|b\ncd","copied":"X"},"input":{"clipboard":"X","keys":" ","text":"a|b\ncd"}}
+{"answer":{"after":"a|b\ncd","copied":"X"},"input":{"clipboard":"X","keys":"4 ","text":"a|b\ncd"}}
+{"answer":{"after":"|\ncd","copied":"ab"},"input":{"clipboard":"X","keys":"d3 ","text":"|ab\ncd"}}
+{"answer":{"after":"ab\n|cd","copied":"X"},"input":{"clipboard":"X","keys":"d<bs>","text":"ab\n|cd"}}
+{"answer":{"after":"ab\n|d","copied":"c"},"input":{"clipboard":"X","keys":"d2<bs>","text":"ab\nc|d"}}
+{"answer":{"after":"ab\n|d","copied":"c"},"input":{"clipboard":"X","keys":"d4<bs>","text":"ab\nc|d"}}
+{"answer":{"after":"a|b\ncd","copied":"X"},"input":{"clipboard":"X","keys":"9 ","text":"|ab\ncd"}}
+{"answer":{"after":"ab\n|cd","copied":"X"},"input":{"clipboard":"X","keys":"9<bs>","text":"ab\nc|d"}}
+{"answer":{"after":"a|b\n\ncd","copied":"X"},"input":{"clipboard":"X","keys":"3 ","text":"|ab\n\ncd"}}
+{"answer":{"after":"a|b\n\ncd","copied":"X"},"input":{"clipboard":"X","keys":"4 ","text":"|ab\n\ncd"}}
+{"answer":{"after":"|a\n|b\n","copied":"X"},"input":{"clipboard":"X","keys":"3 ","text":"|a\n|b\n"}}
+{"answer":{"after":"a | \n","copied":"X"},"input":{"clipboard":"X","keys":"e","text":"|a  \n"}}
+{"answer":{"after":"a\n\n|\nc","copied":"X"},"input":{"clipboard":"X","keys":"2ge","text":"a\n\n\n|c"}}
+{"answer":{"after":"日本語テスト漢字 |x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|日本語テスト漢字 x"}}
+{"answer":{"after":"日本語テスト漢字 |x","copied":"X"},"input":{"clipboard":"X","keys":"ww","text":"|日本語テスト漢字 x"}}
+{"answer":{"after":"日本語テスト漢|字 x","copied":"X"},"input":{"clipboard":"X","keys":"e","text":"|日本語テスト漢字 x"}}
+{"answer":{"after":"한국어abc |x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|한국어abc x"}}
+{"answer":{"after":"ab½cd |x","copied":"X"},"input":{"clipboard":"X","keys":"w","text":"|ab½cd x"}}
+{"answer":{"after":"ab|c","copied":"X"},"input":{"clipboard":"X","keys":"de","text":"ab|c"}}
+{"answer":{"after":"|STRASSE","copied":"X"},"input":{"clipboard":"X","keys":"gUU","text":"|straße"}}
+{"answer":{"after":"|i̇i","copied":"X"},"input":{"clipboard":"X","keys":"guu","text":"|İI"}}
+{"answer":{"after":"S|S","copied":"X"},"input":{"clipboard":"X","keys":"~","text":"|ß"}}
+{"answer":{"after":"S|S","copied":"a"},"input":{"clipboard":"X","keys":"~x","text":"|ßa"}}
+{"answer":{"after":"\tabc\n  |      xyz","copied":"X"},"input":{"clipboard":"X","keys":"j","text":"\ta|bc\n        xyz"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"3|","text":"|abc"}}
+{"answer":{"after":"abc |d\nx","copied":"ef\n  "},"input":{"clipboard":"X","keys":"vjd","text":"abc d|ef\n  \nx"}}
+{"answer":{"after":"abc |d\nx","copied":"ef\nab"},"input":{"clipboard":"X","keys":"vjd","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"a|b\nx","copied":"c\nab"},"input":{"clipboard":"X","keys":"vjd","text":"ab|c\nab\nx"}}
+{"answer":{"after":"ab|c\nx","copied":"d\nabc"},"input":{"clipboard":"X","keys":"vjd","text":"abc|d\nabc\nx"}}
+{"answer":{"after":"a|c\nx","copied":"b"},"input":{"clipboard":"X","keys":"v9|d","text":"a|bc\nx"}}
+{"answer":{"after":"abc |cdefgh\nabcd","copied":"d\nab"},"input":{"clipboard":"X","keys":"vjd.","text":"abc d|ef\nab\nabcdefgh\nabcd"}}
+{"answer":{"after":"abc d|Z\nx","copied":"ef\nab"},"input":{"clipboard":"X","keys":"vjcZ<esc>","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"abc d|b\nx","copied":"ef\na"},"input":{"clipboard":"X","keys":"vjhd","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"abc |d\nx","copied":"ef\nab"},"input":{"clipboard":"X","keys":"vjgvd","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"abc |d\nx","copied":"ef\nab"},"input":{"clipboard":"X","keys":"vj<esc>gvd","text":"abc d|ef\nab\nx"}}
+{"answer":{"after":"a|bc\nx","copied":"X"},"input":{"clipboard":"X","keys":"d9|","text":"a|bc\nx"}}
+{"answer":{"after":"a|bc d\nx","copied":"X"},"input":{"clipboard":"X","keys":"d3|","text":"a|bc d\nx"}}
+{"answer":{"after":"a|bc\nx","copied":"X"},"input":{"clipboard":"X","keys":"c9|Z<esc>","text":"a|bc\nx"}}
+{"answer":{"after":"ax\nbx\ncx\n|dx","copied":"X"},"input":{"clipboard":"X","keys":":%s/$/x/<cr>``","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"a\nb\n|cx\nd","copied":"X"},"input":{"clipboard":"X","keys":":3s/$/x/<cr>``","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"x\nab|c\ndef","copied":"X"},"input":{"clipboard":"X","keys":"maggOx<esc>`a","text":"abc\nd|ef"}}
+{"answer":{"after":"de|f","copied":"abc\n"},"input":{"clipboard":"X","keys":"maggdd`a","text":"abc\nd|ef"}}
+{"answer":{"after":"abc\ng|hi","copied":"def\n"},"input":{"clipboard":"X","keys":"madd`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\n\ng|hi","copied":"def"},"input":{"clipboard":"X","keys":"ma0D`a","text":"abc\nde|f\nghi"}}
+{"answer":{"after":"a\\rc\n|def\nghi","copied":"X"},"input":{"clipboard":"X","keys":"mak:s/b/\\\\r/<cr>`a","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"abc\ndf\ng|hi","copied":"e"},"input":{"clipboard":"X","keys":"G``x``","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"def\ng|hi","copied":"abc\n"},"input":{"clipboard":"X","keys":"Hdd``","text":"abc\nd|ef\nghi"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":.+1<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":+1<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":$-1<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":":.+1s/b/x/<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|ax\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":"3:s/$/x/<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|a\nb\nc","copied":"X"},"input":{"clipboard":"X","keys":"2:<cr>","text":"|a\nb\nc"}}
+{"answer":{"after":"|xx xbxbxbx","copied":"X"},"input":{"clipboard":"X","keys":":s/a*/x/g<cr>","text":"|aaa bbb"}}
+{"answer":{"after":"|-a-b-c-","copied":"X"},"input":{"clipboard":"X","keys":":s/x*/-/g<cr>","text":"|abc"}}
+{"answer":{"after":"ab cd\n|ab ab cd\nx","copied":"X"},"input":{"clipboard":"X","keys":"\"ayw\"Ayy\"ap","text":"|ab cd\nx"}}
+{"answer":{"after":"|a\ncd","copied":"ab\n"},"input":{"clipboard":"X","keys":"ylV2p","text":"|ab\ncd"}}
+{"answer":{"after":"|ab\ncd","copied":"ab\n"},"input":{"clipboard":"X","keys":"yyV2p","text":"|ab\ncd"}}
+{"answer":{"after":"\n|ab\nb\ncd","copied":"a"},"input":{"clipboard":"X","keys":"yyv2p","text":"|ab\ncd"}}
+{"answer":{"after":"x\nab |cd","copied":"X"},"input":{"clipboard":"X","keys":"VJ","text":"x\nab |cd"}}
+{"answer":{"after":"a |b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"|a \n\nb"}}
+{"answer":{"after":"a |b","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"|a \n   \nb"}}
+{"answer":{"after":"a |b","copied":"X"},"input":{"clipboard":"X","keys":"4J","text":"|a \n\n\nb"}}
+{"answer":{"after":"a,b,|c,d","copied":"X"},"input":{"clipboard":"X","keys":"t,2;","text":"|a,b,c,d"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":">h","text":"|abc"}}
+{"answer":{"after":"fo|o","copied":"  "},"input":{"clipboard":"X","keys":"daw","text":"foo|  "}}
+{"answer":{"after":"foo| \n\nx y","copied":"bar"},"input":{"clipboard":"X","keys":"d3iw","text":"foo b|ar\n\nx y"}}
+{"answer":{"after":"foo| ","copied":"bar"},"input":{"clipboard":"X","keys":"d2iw","text":"foo b|ar"}}
+{"answer":{"after":"foo| ","copied":"bar"},"input":{"clipboard":"X","keys":"d9iw","text":"foo b|ar"}}
+{"answer":{"after":"foo| ","copied":"bar x"},"input":{"clipboard":"X","keys":"d9iw","text":"foo b|ar x"}}
+{"answer":{"after":"foo| ","copied":"bar x"},"input":{"clipboard":"X","keys":"d9aw","text":"foo b|ar x"}}
+{"answer":{"after":"foo| \nx","copied":"bar"},"input":{"clipboard":"X","keys":"d9iw","text":"foo b|ar\nx"}}
+{"answer":{"after":"fo|o","copied":"   "},"input":{"clipboard":"X","keys":"d2iw","text":"foo |  "}}
+{"answer":{"after":"r|x cd","copied":"ab"},"input":{"clipboard":"X","keys":"yiw\"_ciw<c-r>x<esc>","text":"|ab cd"}}
+{"answer":{"after":"|ABC FOO","copied":"X"},"input":{"clipboard":"X","keys":"30gUiw","text":"ab|c foo"}}
+{"answer":{"after":"|ABC FOO","copied":"X"},"input":{"clipboard":"X","keys":"gU30iw","text":"ab|c foo"}}
+{"answer":{"after":"|ABC FOO","copied":"X"},"input":{"clipboard":"X","keys":"g~9iw","text":"ab|c foo"}}
+{"answer":{"after":"|abc foo","copied":"abc foo"},"input":{"clipboard":"X","keys":"y9iw","text":"ab|c foo"}}
+{"answer":{"after":"    |abc foo","copied":"X"},"input":{"clipboard":"X","keys":">9iw","text":"ab|c foo"}}
+{"answer":{"after":"  foo| x1","copied":" x1"},"input":{"clipboard":"X","keys":"y2aw","text":"  foo |x1"}}
+{"answer":{"after":"  foo| x1\n","copied":" x1"},"input":{"clipboard":"X","keys":"y2aw","text":"  foo |x1\n"}}
+{"answer":{"after":"\n\n        |-- [1] { \né","copied":"X"},"input":{"clipboard":"X","keys":"3>2aw","text":"\n\n    --| [1] { \né"}}
+{"answer":{"after":"\n\n        |-- [1] { \né","copied":"X"},"input":{"clipboard":"X","keys":">6aw","text":"\n\n    --| [1] { \né"}}
+{"answer":{"after":"|Q\n  --","copied":"    "},"input":{"clipboard":"X","keys":"c2awQ<esc>","text":"|    \n  --"}}
+{"answer":{"after":"|\n  --","copied":"    "},"input":{"clipboard":"X","keys":"d2aw","text":"|    \n  --"}}
+{"answer":{"after":"x\n\nab| \n\n\nab","copied":"cd"},"input":{"clipboard":"X","keys":"d3iw","text":"x\n\nab |cd\n\n\nab"}}
+{"answer":{"after":"x\n\nab| \n\n","copied":"cd"},"input":{"clipboard":"X","keys":"d3iw","text":"x\n\nab |cd\n\n"}}
+{"answer":{"after":"x\n\n|\n","copied":"    "},"input":{"clipboard":"X","keys":"d3iw","text":"x\n\n  |  \n"}}
+{"answer":{"after":"\"a b\" yz | \"u\"","copied":"\"s t\" y"},"input":{"clipboard":"X","keys":"vba\"d","text":"\"a b\" yz \"s t\" |y \"u\""}}
+{"answer":{"after":"\"a b\" yz |\" y \"u\"","copied":"\"s t"},"input":{"clipboard":"X","keys":"vbba\"d","text":"\"a b\" yz \"s |t\" y \"u\""}}
+{"answer":{"after":"\"| (b c)","copied":"s t\""},"input":{"clipboard":"X","keys":"viWoi\"d","text":"\"s t|\" (b c)"}}
+{"answer":{"after":"|) é","copied":"é a "},"input":{"clipboard":"X","keys":"vip2awd","text":"é a |) é"}}
+{"answer":{"after":"| a ) é","copied":"é"},"input":{"clipboard":"X","keys":"vipiwd","text":"é a |) é"}}
+{"answer":{"after":"    \t|ab","copied":"X"},"input":{"clipboard":"X","keys":">>","text":"\ta|b"}}
+{"answer":{"after":"\t|ab","copied":"X"},"input":{"clipboard":"X","keys":"<<","text":" \ta|b"}}
+{"answer":{"after":"|ab\n\tc","copied":"X"},"input":{"clipboard":"X","keys":"Vj<","text":"  a|b\n  \tc"}}
+{"answer":{"after":"|abc","copied":"X"},"input":{"clipboard":"X","keys":"gUh","text":"|abc"}}
+{"answer":{"after":"x\n|abc","copied":"X"},"input":{"clipboard":"X","keys":"gUh","text":"x\n|abc"}}
+{"answer":{"after":"x\n|abc","copied":"X"},"input":{"clipboard":"X","keys":"gU0","text":"x\n|abc"}}
+{"answer":{"after":"ab\nc|d","copied":"X"},"input":{"clipboard":"X","keys":"3J","text":"ab\nc|d"}}
+{"answer":{"after":"|/* a */ b","copied":"X"},"input":{"clipboard":"X","keys":"%","text":"|/* a */ b"}}
+{"answer":{"after":"abc\n日本|語\nabcd","copied":"X"},"input":{"clipboard":"X","keys":"j","text":"ab|c\n日本語\nabcd"}}
+{"answer":{"after":"| bc","copied":"X"},"input":{"clipboard":"X","keys":"vr<cr>","text":"|abc"}}
+{"answer":{"after":"|  c","copied":"X"},"input":{"clipboard":"X","keys":"vlr<cr>","text":"|abc"}}
+{"answer":{"after":"|c def ghi","copied":"ab"},"input":{"clipboard":"X","keys":"vld3v","text":"|abc def ghi"}}
+{"answer":{"after":"|bc def ghi","copied":"a"},"input":{"clipboard":"X","keys":"vldu3vd","text":"|abc def ghi"}}
+{"answer":{"after":"aB|c def","copied":"X"},"input":{"clipboard":"X","keys":"~~~u","text":"a|bc def"}}
+{"answer":{"after":"foo Foo |foo","copied":"X"},"input":{"clipboard":"X","keys":"*","text":"|foo Foo foo"}}
+{"answer":{"after":"|foo Foo foo","copied":"X"},"input":{"clipboard":"X","keys":"*n","text":"|foo Foo foo"}}
+{"answer":{"after":"ax\n|bx\nc","copied":"X"},"input":{"clipboard":"X","keys":":.,1s/$/x/<cr>","text":"a\n|b\nc"}}
+{"answer":{"after":"xbab\n|abab","copied":"X"},"input":{"clipboard":"X","keys":":s/a/x/<cr>j&","text":"|abab\nabab"}}
+{"answer":{"after":"xbab\n|abab","copied":"X"},"input":{"clipboard":"X","keys":":s/a/x/<cr>j:s<cr>","text":"|abab\nabab"}}
+{"answer":{"after":"xbab\n|abab","copied":"X"},"input":{"clipboard":"X","keys":":s/a/x/<cr>j:&&<cr>","text":"|abab\nabab"}}
+{"answer":{"after":"b b\n|b b","copied":"X"},"input":{"clipboard":"X","keys":":%s/a/b/gg<cr>","text":"|a a\na a"}}
+{"answer":{"after":"|a\nb\nc\nd","copied":"X"},"input":{"clipboard":"X","keys":":2,3d<cr>","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"|a\nb\nc\nd","copied":"X"},"input":{"clipboard":"X","keys":":2:<cr>","text":"|a\nb\nc\nd"}}
+{"answer":{"after":"ss|sabcsef","copied":"X"},"input":{"clipboard":"X","keys":"ir<bs><bs>s<esc>03.","text":"abcd|ef"}}
+{"answer":{"after":"    {\n       |k","copied":"X"},"input":{"clipboard":"X","keys":"o<bs>k<esc>","text":"|    {"}}
+{"answer":{"after":"    a\n   |k","copied":"X"},"input":{"clipboard":"X","keys":"o<bs>k<esc>","text":"|    a"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"2ccx<esc>u","text":"a|bc\ndef\nghi"}}
+{"answer":{"after":"|abc\ndef\nghi","copied":"abc\ndef\n"},"input":{"clipboard":"X","keys":"Vkcx<esc>u","text":"abc\nd|ef\nghi"}}
