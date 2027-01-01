@@ -34,7 +34,7 @@ pub struct ConnectionSheet {
     pub draft: Connection,
     original: Connection,
     pub is_new: bool,
-    saved: Saved,
+    pub(crate) saved: Saved,
     theme: ChromeTheme,
     pub fields: HashMap<Text, Entity<Field>>,
     pub secrets: HashMap<SecretKind, Entity<SecretField>>,

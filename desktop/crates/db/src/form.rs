@@ -52,6 +52,18 @@ pub enum Flag {
     Https,
 }
 
+/// Every switch, for a scenario to name one.
+pub const FLAGS: [Flag; 8] = [
+    Flag::ReadOnly,
+    Flag::Production,
+    Flag::Ssh,
+    Flag::Srv,
+    Flag::InMemory,
+    Flag::SeesSecrets,
+    Flag::PathStyle,
+    Flag::Https,
+];
+
 /// A choice among a few.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pick {

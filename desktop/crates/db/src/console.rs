@@ -1698,6 +1698,12 @@ impl Render for Console {
             .children(
                 self.connection.read_only.then(|| div().text_color(theme.text3).child("read-only")),
             )
+            .children(self.connection.is_production.then(|| {
+                div()
+                    .text_color(theme.orange_text)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child("PRODUCTION")
+            }))
             .child(div().flex_1())
             .children(self.time_buttons(cx))
             .children(self.connection.kind.is_redis().then(|| {

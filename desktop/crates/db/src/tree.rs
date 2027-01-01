@@ -233,6 +233,10 @@ fn connection_lines(
     if connection.read_only {
         detail.push_str(" · read-only");
     }
+    // Marked so by the person, never guessed from a name (DB-G2).
+    if connection.is_production {
+        detail.push_str(" · production");
+    }
     if !matches!(state, State::Closed) {
         detail = format!("{detail} · {}", state.word());
     }
