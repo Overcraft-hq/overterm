@@ -60,6 +60,7 @@ overterm-blocks-view = { path = "../blocks" }
 overterm-clipboard = { path = "../../../core/crates/clipboard" }
 overterm-clipboard-view = { path = "../clipboard" }
 overterm-browser-column = { path = "../browser" }
+overterm-lsp = { path = "../../../core/crates/lsp" }
 # The iOS simulator at the right, on a Mac.
 overterm-simulator = { path = "../simulator" }
 overterm-simulator-view = { path = "../simulator-view" }
@@ -139,7 +140,6 @@ image = { workspace = true, features = ["png"] }
 overterm-bundle = { path = "../../packaging/macos" }
 # The scenarios, run against the whole app without a screen.
 overterm-e2e = { path = "../e2e" }
-overterm-lsp = { path = "../../../core/crates/lsp" }
 overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 # What draws a picture where there is no screen.

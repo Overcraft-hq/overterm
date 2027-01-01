@@ -48,6 +48,12 @@ impl Launch {
 /// it stands for when asked `which`.
 const MANAGERS: &[&str] = &["mise", "asdf", "pyenv", "nodenv", "goenv"];
 
+/// Apple's developer tools' folders, looked in before xcrun is asked.
+const DEVELOPER: [&str; 2] = [
+    "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "/Library/Developer/CommandLineTools/usr/bin",
+];
+
 /// Where to look.
 #[derive(Debug, Clone)]
 pub(crate) struct Places {
@@ -71,17 +77,28 @@ impl Places {
                 folders.push(folder);
             }
         }
-        let developer = [
-            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
-            "/Library/Developer/CommandLineTools/usr/bin",
-        ];
         Self {
             environment: environment.clone(),
             home: home.to_owned(),
             folders,
-            developer: developer.map(PathBuf::from).to_vec(),
+            developer: DEVELOPER.map(PathBuf::from).to_vec(),
             zed: zeds(environment, home),
             processes: Some(processes),
+        }
+    }
+
+    /// Where a look that runs nothing finds programs (the Setup page's, Swift's
+    /// `SetupPanelProbe`): the folders installers put them in — never the shell's `PATH`,
+    /// whose version managers' stand-ins would have to be asked —, Apple's developer
+    /// folders without xcrun, and Zed's downloads.
+    pub(crate) fn look_only(environment: &Environment, home: &Path) -> Self {
+        Self {
+            environment: environment.clone(),
+            home: home.to_owned(),
+            folders: installs(environment, home),
+            developer: DEVELOPER.map(PathBuf::from).to_vec(),
+            zed: zeds(environment, home),
+            processes: None,
         }
     }
 
@@ -597,5 +614,23 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         assert_eq!(folders[..2], [own, home.join("go/bin")]);
         assert!(folders.iter().all(|folder| folder.is_absolute()));
         assert!(folders.contains(&home.join(".cargo/bin")));
+    }
+
+    #[test]
+    fn a_look_only_reads_no_path_and_runs_nothing() {
+        let computer = computer();
+        let own = computer.path("bin");
+        let environment = Environment::empty().with("PATH", own.as_os_str());
+        let home = computer.home.path();
+        let places = Places::look_only(&environment, home);
+        assert!(places.processes.is_none(), "nothing may be run");
+        assert_eq!(places.folders, installs(&environment, home), "only where installers put them");
+        assert!(!places.folders.contains(&own), "the shell's PATH isn't looked in");
+        // A version manager's stand-in there is passed over, not asked.
+        let shims = computer.path(".asdf/shims");
+        let places = Places { folders: vec![shims], ..places };
+        computer.program(".asdf/shims/gopls");
+        computer.program(".asdf/shims/asdf");
+        assert_eq!(places.find(SPECS.iter().find(|it| it.id == "go").unwrap()), None);
     }
 }

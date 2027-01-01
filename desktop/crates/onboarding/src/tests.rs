@@ -131,7 +131,7 @@ mod start {
     };
     use overterm_onboarding::first_run::Launch;
     use overterm_onboarding::setup_check::{Found, SetupFacts};
-    use overterm_onboarding::setup_panels::{KubernetesFacts, PanelFacts};
+    use overterm_onboarding::setup_panels::{KubernetesFacts, LanguageServer, PanelFacts};
     use overterm_onboarding::start_state::{Event, Mark, Production};
     use overterm_onboarding::{Agent, Panel as SidebarPanelName};
     use overterm_settings::value::Value;
@@ -517,7 +517,18 @@ mod start {
             panels: Rc::new(|_| {
                 let kubernetes =
                     KubernetesFacts { contexts: Some(2), ..KubernetesFacts::default() };
-                let facts = PanelFacts { kubernetes: Some(kubernetes), ..PanelFacts::default() };
+                let servers = vec![
+                    LanguageServer {
+                        id: "go".into(),
+                        found: Some("/opt/homebrew/bin/gopls".into()),
+                    },
+                    LanguageServer { id: "rust".into(), found: None },
+                ];
+                let facts = PanelFacts {
+                    kubernetes: Some(kubernetes),
+                    language_servers: Some(servers),
+                    ..PanelFacts::default()
+                };
                 Task::ready(Some(facts))
             }),
         };
@@ -549,6 +560,12 @@ mod start {
         let contexts = view.find("setup.row.kubeconfig").map(|it| it.text.clone());
         assert_eq!(contexts.as_deref(), Some("Kubernetes — 2 contexts"));
         assert!(view.find("setup.row.docker").is_none(), "Docker off: no rows of its own");
+        let servers = view.find("setup.row.languageServers").expect("the language servers' row");
+        assert!(servers.text.contains("1 of 2 found"), "{servers:?}");
+        let said: Vec<&str> = servers.children.iter().map(|it| it.text.as_str()).collect();
+        let said = said.join("\n");
+        assert!(said.contains("go — /opt/homebrew/bin/gopls"), "{said}");
+        assert!(said.contains("rust — not found"), "{said}");
         stage.press("setup.panels").unwrap();
         assert!(stage.view().find("setup.row.kubectl").is_none(), "folded again: dropped");
         // Esc gives the keyboard back.

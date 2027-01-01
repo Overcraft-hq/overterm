@@ -110,6 +110,18 @@ pub use servers::{OpenText, Servers};
 
 /// A thread that panicked held it: what it guards is still whole, as no change
 /// here is made in halves.
+/// Each server this editor knows, by its id, and where its program is — looked for
+/// without running anything (no version manager, no xcrun) and without the shell's
+/// `PATH`: the Setup page's row. `environment` the app's, for the folders it names
+/// (Windows' `APPDATA`, Zed's `XDG_DATA_HOME`).
+pub fn installed(
+    environment: &overterm_platform::process::Environment,
+    home: &std::path::Path,
+) -> Vec<(&'static str, Option<std::path::PathBuf>)> {
+    let places = find::Places::look_only(environment, home);
+    list::SPECS.iter().map(|spec| (spec.id, places.find(spec).map(|it| it.program))).collect()
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
