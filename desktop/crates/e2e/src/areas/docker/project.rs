@@ -158,13 +158,14 @@ fn down(run: &mut Run<'_>, engine: &FakeEngine) {
     let _ = run.drive().press("confirmation.yes");
     let typed = run.eventually(soon, |drive: &mut dyn Drive| {
         tabs(&drive.view()) > before
-            && drive.screen().is_some_and(|it| last_line(&it).ends_with("down -v"))
+            && drive.screen().is_some_and(|it| unwrapped(&it).ends_with("down-v"))
     });
     let screen = run.drive().screen().unwrap_or_default();
     run.check("then types down -v into a new tab, not run", typed, || screen.clone());
 }
 
-/// The screen's last line with something on it.
-fn last_line(screen: &str) -> String {
-    screen.lines().rev().map(str::trim_end).find(|it| !it.is_empty()).unwrap_or("").to_owned()
+/// The screen's text without its spaces and line ends: a long prompt wraps
+/// the line typed at it, where a row ends is no space of its own.
+fn unwrapped(screen: &str) -> String {
+    screen.chars().filter(|it| !it.is_whitespace()).collect()
 }
