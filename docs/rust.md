@@ -3315,7 +3315,7 @@ and a follow of changes kept only while the page is on screen.
   7:1 and 4.5:1 and draws hairlines and the selection heavier
   (`ChromeTheme::of_with`, Swift's `highContrast`); status shapes turn a status
   dot into a check, a cross or a ring (`overterm_window::status_dot`, the logs'
-  Following, Kubernetes' detail and glance). Motion goes to GPUI's own
+  Following, Kubernetes' detail and glance, Docker's rows, graph, rail and ⌃⌘P). Motion goes to GPUI's own
   `set_reduce_motion`. The window's node says `high contrast` and `status
   shapes` when they hold.
 - **The security settings' history** ends General (Swift's SET-N3): every change

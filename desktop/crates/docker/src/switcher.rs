@@ -271,11 +271,7 @@ impl Switcher {
             To::Container(_) => "container",
         };
         let about = div().flex_1().min_w_0().truncate().text_size(px(11.0));
-        let dot = div()
-            .flex_none()
-            .size(px(7.0))
-            .rounded_full()
-            .bg(crate::list::tone_color(entry.tone, &theme));
+        let dot = crate::list::tone_dot(entry.tone, &theme);
         div()
             .id(("entry", at))
             .role(Role::ListBoxOption)

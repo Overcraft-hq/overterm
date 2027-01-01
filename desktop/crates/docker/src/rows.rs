@@ -189,6 +189,17 @@ pub enum Tone {
 }
 
 impl Tone {
+    /// What its dot says besides its colour, where shapes are asked for.
+    pub fn dot_kind(self) -> overterm_window::StatusDotKind {
+        use overterm_window::StatusDotKind;
+        match self {
+            Tone::Running => StatusDotKind::Good,
+            Tone::Waiting => StatusDotKind::Pending,
+            Tone::Failed => StatusDotKind::Failed,
+            Tone::Stopped => StatusDotKind::Idle,
+        }
+    }
+
     pub fn of(container: &ContainerSummary) -> Tone {
         let state = container.container_state();
         if container.health_status().as_deref() == Some("unhealthy")
