@@ -10,6 +10,8 @@ use crate::card::Card;
 pub enum Row {
     /// The file at this place in the list.
     File(usize),
+    /// One of the reasons an agent gave for changing it, by its place among them.
+    Why(usize, usize),
     /// A line of its card, by its place in the card's lines.
     Line(usize, usize),
     /// Its card is read for the first time.
@@ -26,6 +28,7 @@ impl Row {
     pub fn file(self) -> usize {
         match self {
             Row::File(it)
+            | Row::Why(it, _)
             | Row::Line(it, _)
             | Row::Reading(it)
             | Row::NoLines(it)
@@ -36,15 +39,18 @@ impl Row {
 }
 
 /// `card` says of a path whether it is open (`Some`), and its card if it
-/// was read. `uncommitted`: a staged part is said where it ends.
+/// was read; `why`, how many of its reasons show under its head.
+/// `uncommitted`: a staged part is said where it ends.
 pub fn lay<'a>(
     files: &[ChangedFile],
     card: impl Fn(&str) -> Option<Option<&'a Card>>,
+    why: impl Fn(&str) -> usize,
     uncommitted: bool,
 ) -> Vec<Row> {
     let mut rows = Vec::with_capacity(files.len());
     for (at, file) in files.iter().enumerate() {
         rows.push(Row::File(at));
+        rows.extend((0..why(&file.path)).map(|index| Row::Why(at, index)));
         let Some(card) = card(&file.path) else { continue };
         let Some(card) = card else {
             rows.push(Row::Reading(at));

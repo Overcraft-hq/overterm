@@ -5415,6 +5415,7 @@ dependencies = [
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
+ "jiff 1.1.1",
  "overterm-agents",
  "overterm-answers",
  "overterm-field",
@@ -5424,6 +5425,7 @@ dependencies = [
  "overterm-layout",
  "overterm-platform",
  "overterm-terminal",
+ "overterm-usage",
  "overterm-window",
  "serde_json",
  "tempfile",
@@ -5916,6 +5918,7 @@ name = "overterm-e2e"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "jiff 1.1.1",
  "overterm-browser",
  "overterm-fakes",
  "overterm-platform",

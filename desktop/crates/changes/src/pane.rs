@@ -1,7 +1,7 @@
 //! The pane while it is on screen: which checkout it shows, what it read of
 //! it, that it goes on being true, and what the person does to it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,7 @@ use crate::marks::TreeMarks;
 use crate::read::{self, Failure, Read, Reader};
 use crate::rows::{self, Row};
 use crate::scope::{self, Badge, Scope};
+use crate::why::{Agents, ByReason, Why};
 
 /// A burst of changes is read once this long after it stops…
 const QUIET: Duration = Duration::from_millis(400);
@@ -55,7 +56,7 @@ struct Draft {
 }
 
 pub(crate) struct ChangesPane {
-    reader: Option<Reader>,
+    pub(crate) reader: Option<Reader>,
     platform: Platform,
     pub workspace: WeakEntity<Workspace>,
     pub theme: ChromeTheme,
@@ -88,7 +89,7 @@ pub(crate) struct ChangesPane {
     /// is dropped when it comes.
     generation: u64,
     hearing: Option<Task<()>>,
-    doing: Option<Task<()>>,
+    pub(crate) doing: Option<Task<()>>,
     /// The files' panel's checkout while it is on screen, and who draws its marks.
     files_root: Option<PathBuf>,
     files: Option<Files>,
@@ -100,6 +101,20 @@ pub(crate) struct ChangesPane {
     pub commits_open: bool,
     /// A push under way.
     pub pushing: bool,
+    /// The agents' logs, and what they say of the checkout shown.
+    pub agents: Option<Agents>,
+    pub why: Why,
+    /// Files whose every reason shows, not the newest alone.
+    pub why_open: HashSet<String>,
+    pub reasoning: Option<Task<()>>,
+    pub reason_again: bool,
+    /// By Reason: the uncommitted list as the reasons that made its hunks.
+    pub by_reason: bool,
+    /// What By Reason read last; none until it did.
+    pub grouped: Option<ByReason>,
+    pub grouping: Option<Task<()>>,
+    /// The message Draft or Commit Alone wrote, while nobody changed it.
+    pub prefilled: Option<String>,
     _message: Subscription,
     /// How often the checkout was read.
     #[cfg(test)]
@@ -173,6 +188,15 @@ impl ChangesPane {
             badge: None,
             commits_open: false,
             pushing: false,
+            agents: None,
+            why: Why::default(),
+            why_open: HashSet::new(),
+            reasoning: None,
+            reason_again: false,
+            by_reason: false,
+            grouped: None,
+            grouping: None,
+            prefilled: None,
             _message: listening,
             #[cfg(test)]
             reads: 0,
@@ -200,6 +224,7 @@ impl ChangesPane {
         if !shown {
             // Nothing is read for a pane nobody sees: what stands stays.
             (self.hearing, self.reading, self.is_due) = (None, None, false);
+            (self.reasoning, self.reason_again, self.grouping) = (None, false, None);
             for open in self.open.values_mut() {
                 open.reading = None;
             }
@@ -224,6 +249,9 @@ impl ChangesPane {
         (self.open, self.folded, self.all_folded, self.picks) =
             (HashMap::new(), HashMap::new(), None, HashMap::new());
         (self.marked, self.failed) = (None, None);
+        (self.why, self.why_open, self.reasoning, self.reason_again) =
+            (Why::default(), HashSet::new(), None, false);
+        (self.grouped, self.grouping, self.prefilled) = (None, None, None);
         let draft = self.front.as_ref().and_then(|it| self.drafts.get(it)).cloned();
         let draft = draft.unwrap_or_default();
         self.amend = draft.amend;
@@ -371,6 +399,10 @@ impl ChangesPane {
         for path in open {
             self.read_card(path, cx);
         }
+        if matches!(self.read, Some(Ok(_))) {
+            self.read_why(cx);
+            self.read_groups(cx);
+        }
         self.lay(cx);
     }
 
@@ -407,6 +439,7 @@ impl ChangesPane {
                 true => None,
                 false => Some(self.open.get(path).and_then(|it| it.card.as_ref())),
             },
+            |path| self.why_rows(path),
             uncommitted,
         );
         cx.notify();
@@ -626,7 +659,7 @@ impl ChangesPane {
 
     /// Runs `does` in the checkout shown, then reads it again; what it said
     /// when it didn't work stands in the pane.
-    fn doing<F>(
+    pub(crate) fn doing<F>(
         &mut self,
         cx: &mut Context<Self>,
         does: impl FnOnce(Reader, PathBuf) -> F + 'static,
