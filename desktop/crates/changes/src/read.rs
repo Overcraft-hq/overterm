@@ -396,6 +396,38 @@ impl Reader {
     pub async fn last_message(&self, root: &Path) -> Option<String> {
         self.trimmed(root, &["log", "-1", "--format=%B"]).await
     }
+
+    /// When the branch's commits since `base` were written and committed: what the agents'
+    /// logs are read from ([`crate::why::since`]).
+    pub async fn times_since(&self, root: &Path, base: &str) -> Option<String> {
+        let range = format!("{base}..HEAD");
+        let arguments = ["log", "--boundary", "--no-show-signature", "--format=%at %ct", &range];
+        self.run(root, &arguments).await.ok()
+    }
+
+    /// Every worktree of the repository, the main one first: an agent started in the main one
+    /// may have gone on to this one.
+    pub async fn worktrees(&self, root: &Path) -> Vec<String> {
+        let Ok(said) = self.run(root, &["worktree", "list", "--porcelain"]).await else {
+            return Vec::new();
+        };
+        worktree::parse(&said).into_iter().filter(|it| !it.bare).map(|it| it.path).collect()
+    }
+
+    /// What isn't staged of these tracked files, index to files, paths as they are (a quoted
+    /// one would match none): By Reason's hunks.
+    pub async fn unstaged(&self, root: &Path) -> String {
+        let mut arguments = vec!["-c", "core.quotePath=false"];
+        arguments.extend(uncommitted_arguments(false, &[]));
+        self.diff(root, &arguments).await
+    }
+
+    /// The last commits' subjects and files: how Draft writes.
+    pub async fn recent(&self, root: &Path) -> String {
+        let arguments = overterm_git::reasons::log_arguments();
+        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        self.run(root, &arguments).await.unwrap_or_default()
+    }
 }
 
 /// Status's `!!` records taken out of the rest. A rename's or a copy's

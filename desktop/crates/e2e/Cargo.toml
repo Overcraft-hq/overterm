@@ -20,6 +20,7 @@ overterm-platform = { path = "../../../core/crates/platform" }
 # The commands a scenario may perform, by id: the menus' and the keys'.
 overterm-settings = { path = "../../../core/crates/settings" }
 # What a scenario reads of the files the app writes (session.json).
+jiff.workspace = true
 serde_json.workspace = true
 # The folder each scenario's isolated run is made in, before its app.
 tempfile.workspace = true

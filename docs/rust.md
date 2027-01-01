@@ -2854,9 +2854,25 @@ parts are Swift's `DiffModel` and its pane.
   runs); Return commits what is staged, or with nothing staged and no Amend everything;
   Amend starts from the last message.
 
-Still to come: why each file changed (the agents' reasons, By Reason and Draft, which
-`overterm-git`'s `reasons` and `draft` already read), the commits of the branch listed,
-Push, conflicts, syntax colours in a diff, Changed Only in the files' panel.
+- **Why each file changed** (`why`, `reasoned`): what the agents' own logs say of the
+  edits they made in the checkout (`overterm_usage::edits`: Claude Code's and Codex's, read
+  only, in the run's home — an isolated run's and a test's are their own), since the branch
+  left its base (else a week back), one read at a time on a thread of the runner's and only
+  while the pane shows; after the first, only what the logs added. Under a file's head its
+  newest reason, with `+N` and when; a press shows each different one.
+- **By Reason**: what isn't staged — one `git diff` of the checkout, index to files —
+  as a card a reason (`overterm_git::reasons::groups`: a hunk under the newest edit whose
+  lines it touches, an untracked file whole), what no edit covers last; a hunk's label
+  opens its file's card. Stage puts one reason in the index as one patch on `git apply`'s
+  input (the files untouched); Commit Alone first takes back what was staged (kept in the
+  files), stages that reason and opens the message filled from it. Committing stays the
+  person's press.
+- **Draft**: beside Commit, a message for what Commit would take, from those reasons, in
+  the way the last 30 commits are written (`reasons::draft`); one `git log`, no agent, no
+  network. A message the person typed is theirs: Draft and Commit Alone fill only an empty
+  one, or the one they filled.
+
+Still to come: syntax colours in a diff, Changed Only in the files' panel.
 
 ### A review (`overterm-review`)
 

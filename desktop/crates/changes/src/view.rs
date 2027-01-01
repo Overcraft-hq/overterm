@@ -154,6 +154,31 @@ impl ChangesPane {
                 .on_click(cx.listener(|this, _, window, cx| this.compose(window, cx)))
         });
         let line = format!("{} · {} staged", counts(&read.files), staged_count(&read.files));
+        let by_reason = self.by_reason;
+        let grouped = div()
+            .id("by reason")
+            .debug_selector(|| "By Reason".into())
+            .role(Role::CheckBox)
+            .aria_label("By Reason")
+            .aria_toggled(if by_reason { Toggled::True } else { Toggled::False })
+            .tab_index(0)
+            .flex_none()
+            .px(px(6.0))
+            .py(px(1.0))
+            .rounded(px(5.0))
+            .border_1()
+            .border_color(theme.menu_edge)
+            .text_size(px(11.0))
+            .cursor_pointer()
+            .when(by_reason, |it| it.bg(theme.row_selected).text_color(theme.text))
+            .when(!by_reason, |it| it.text_color(theme.text2))
+            .tooltip(tip(
+                "The changes not staged, under what the agent said making them — stage or \
+                 commit one reason alone",
+                theme,
+            ))
+            .child("By Reason")
+            .on_click(cx.listener(move |this, _, _, cx| this.set_by_reason(!by_reason, cx)));
         Some(
             div()
                 .flex()
@@ -163,6 +188,7 @@ impl ChangesPane {
                 .px(px(10.0))
                 .py(px(6.0))
                 .child(self.small().flex_1().min_w_0().truncate().child(line))
+                .child(grouped)
                 .child(staging)
                 .children(commit),
         )
@@ -432,6 +458,16 @@ impl ChangesPane {
             window.focus(&this.focus, cx);
             cx.notify();
         }));
+        let can_draft = self.can_draft(cx);
+        let draft = push("Draft", false, theme)
+            .debug_selector(|| "Draft".into())
+            .tooltip(tip(
+                "A message from why the agents changed these files, written as the last \
+                 commits are: nothing leaves the computer",
+                theme,
+            ))
+            .when(!can_draft, |it| it.opacity(0.5))
+            .on_click(cx.listener(|this, _, _, cx| this.draft(cx)));
         let commit = push(words, true, theme)
             .debug_selector(|| "Commit".into())
             .on_click(cx.listener(|this, _, window, cx| this.commit(window, cx)));
@@ -449,6 +485,7 @@ impl ChangesPane {
             .items_center()
             .gap(px(6.0))
             .child(self.small().flex_1().child(ticked))
+            .child(draft)
             .child(cancel)
             .child(commit);
         Some(
@@ -700,6 +737,7 @@ impl ChangesPane {
             let card = || self.open.get(&file.path).and_then(|it| it.card.as_ref());
             let element = match *row {
                 Row::File(at) => self.file_row(at, file, cx).into_any_element(),
+                Row::Why(at, index) => self.why_row(at, index, &file.path, cx).into_any_element(),
                 Row::Line(at, index) => {
                     match card().and_then(|card| Some((card, card.lines.get(index)?))) {
                         Some((card, line)) => {
@@ -784,11 +822,15 @@ impl Render for ChangesPane {
         });
         let empty =
             self.empty().map(|it| div().px(px(14.0)).py(px(8.0)).text_color(theme.text3).child(it));
-        let list = uniform_list("changed files", self.rows.len(), cx.processor(Self::rows))
-            .track_scroll(&self.scroll)
-            .flex_1()
-            .min_h_0()
-            .px(px(4.0));
+        let list = match self.reason_list(cx) {
+            Some(groups) => groups.into_any_element(),
+            None => uniform_list("changed files", self.rows.len(), cx.processor(Self::rows))
+                .track_scroll(&self.scroll)
+                .flex_1()
+                .min_h_0()
+                .px(px(4.0))
+                .into_any_element(),
+        };
         div()
             .id("the changes")
             .debug_selector(|| "the changes".into())

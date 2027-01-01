@@ -21,11 +21,14 @@ mod card;
 mod marks;
 mod pane;
 mod read;
+mod reasoned;
 mod rows;
 mod scope;
 #[cfg(test)]
 mod tests;
 mod view;
+mod why;
+mod why_view;
 
 use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, SharedString, Window};
 use overterm_files::Files;
@@ -65,7 +68,12 @@ impl Changes {
     ) -> Self {
         let reader = Reader::new(processes, &platform.environment());
         let (platform, workspace) = (platform.clone(), cx.weak_entity());
-        Self(cx.new(|cx| ChangesPane::new(reader, platform, workspace, window, cx)))
+        let agents = why::Agents::of(&platform);
+        Self(cx.new(|cx| {
+            let mut pane = ChangesPane::new(reader, platform, workspace, window, cx);
+            pane.agents = Some(agents);
+            pane
+        }))
     }
 
     /// Git's marks on `files`' rows from now on, while it is on screen.
@@ -125,10 +133,17 @@ impl Panel for Changes {
         let kind = |it: &overterm_git::status::ChangedFile| format!("{:?}", it.kind).to_lowercase();
         let mut files = Node::new("list").id("changes.files");
         for file in read.files.iter().take(FILES_DESCRIBED) {
-            let row = Node::new("row").id(&format!("changes.file.{}", file.path));
+            let mut row = Node::new("row").id(&format!("changes.file.{}", file.path));
+            if let Some(edit) = pane.why.of(&file.path).first() {
+                let id = format!("changes.why.{}", file.path);
+                row = row.child(Node::new("said").id(&id).text(&edit.reason.text));
+            }
             files = files.child(row.text(&file.path).state(&kind(file)));
         }
-        let Some(progress) = read.conflicts.as_ref() else { return vec![files] };
+        let reasons = reason_nodes(pane, cx);
+        let Some(progress) = read.conflicts.as_ref() else {
+            return reasons.into_iter().chain([files]).collect();
+        };
         let words = match progress.operation {
             Some(it) => format!("{} · {}", it.title(), progress.counter()),
             None => format!("Conflicts · {}", progress.counter()),
@@ -164,11 +179,14 @@ impl Panel for Changes {
         for path in progress.resolved() {
             node = node.child(Node::new("row").id(&format!("changes.resolved.{path}")).text(&path));
         }
-        vec![node, files]
+        reasons.into_iter().chain([node, files]).collect()
     }
 
     fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
         let pane = self.0.clone();
+        if let Some(pressed) = press_reasons(&pane, id, window, cx) {
+            return Some(pressed);
+        }
         let verb = id.strip_prefix("changes.conflicts.");
         if let Some(verb) = verb.filter(|it| ["ask", "abort", "continue"].contains(it)) {
             let verb = verb.to_owned();
@@ -196,4 +214,72 @@ impl Panel for Changes {
         });
         Some(Ok(()))
     }
+}
+
+/// By Reason's switch, its cards with their Stage and Commit Alone, Commit… and, while the
+/// message is written, the message and Draft.
+fn reason_nodes(pane: &ChangesPane, cx: &App) -> Vec<Node> {
+    let button = |id: &str, words: &str| Node::new("button").id(id).text(words);
+    let on = if pane.by_reason { "on" } else { "off" };
+    let mut nodes = vec![button("changes.byReason", "By Reason").state(on)];
+    if !pane.composing {
+        nodes.push(button("changes.commit", "Commit…"));
+    } else {
+        let message = pane.message.read(cx).text().to_owned();
+        nodes.push(Node::new("field").id("changes.message").text(&message));
+        let mut draft = button("changes.draft", "Draft");
+        if !pane.can_draft(cx) {
+            draft = draft.state("disabled");
+        }
+        nodes.push(draft);
+    }
+    for (at, group) in pane.groups().unwrap_or_default().iter().enumerate() {
+        let id = format!("changes.reason.{at}");
+        let words = group.reason.as_ref().map_or("No reason found", |it| it.text.as_str());
+        let mut card = Node::new("group").id(&id).text(words);
+        for item in &group.items {
+            card = card.child(
+                Node::new("row").id(&format!("{id}.item.{}", item.id())).text(&item.label()),
+            );
+        }
+        card = card.child(button(&format!("{id}.stage"), "Stage"));
+        if group.reason.is_some() {
+            card = card.child(button(&format!("{id}.commitAlone"), "Commit Alone…"));
+        }
+        nodes.push(card);
+    }
+    nodes
+}
+
+fn press_reasons(
+    pane: &Entity<ChangesPane>,
+    id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<(), String>> {
+    let pane = pane.clone();
+    let id = id.to_owned();
+    let known = ["changes.byReason", "changes.commit", "changes.draft"].contains(&id.as_str());
+    let (at, verb) = match id.strip_prefix("changes.reason.").and_then(|it| it.split_once('.')) {
+        Some((at, verb)) => (at.parse::<usize>().ok()?, verb.to_owned()),
+        None if known => (0, String::new()),
+        None => return None,
+    };
+    if !known && !["stage", "commitAlone"].contains(&verb.as_str()) {
+        return None;
+    }
+    let group = pane.read(cx).groups().and_then(|it| it.get(at)).map(|it| it.id());
+    if !known && group.is_none() {
+        return Some(Err(format!("no reason {at}")));
+    }
+    window.defer(cx, move |window, cx| {
+        pane.update(cx, |it, cx| match (id.as_str(), verb.as_str()) {
+            ("changes.byReason", _) => it.set_by_reason(!it.by_reason, cx),
+            ("changes.commit", _) => it.compose(window, cx),
+            ("changes.draft", _) => it.draft(cx),
+            (_, "stage") => it.stage_reason(&group.unwrap_or_default(), cx),
+            _ => it.commit_alone(&group.unwrap_or_default(), window, cx),
+        });
+    });
+    Some(Ok(()))
 }
