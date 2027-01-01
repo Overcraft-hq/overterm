@@ -1,10 +1,9 @@
 //! The Setup page's "Tools the panels use" (Swift's `SetupPanelProbe`): what the panels
 //! that are on lean on, by each feature's own finder — read when the section is opened,
 //! off the main thread, never in an isolated run (whose tools aren't the person's). Paths,
-//! flags and counts only: no tool is run, no socket pinged, no file's contents kept.
-//!
-//! The language servers' row isn't said yet: their finder (`overterm-lsp`'s) asks version
-//! managers, which runs them.
+//! flags and counts only: no tool is run, no socket pinged, no file's contents kept. The
+//! language servers are looked for by `overterm_lsp::installed`, which asks no version
+//! manager and no xcrun.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,8 +15,8 @@ use overterm_docker::endpoint::{Address, Endpoint};
 use overterm_docker::runtime::Runtime;
 use overterm_kube::{Auth, Kubectl};
 use overterm_onboarding::setup_panels::{
-    DOCKER_PLUGINS, DockerFacts, GcloudFacts, KubernetesFacts, PanelFacts, SimulatorFacts,
-    TerraformFacts,
+    DOCKER_PLUGINS, DockerFacts, GcloudFacts, KubernetesFacts, LanguageServer, PanelFacts,
+    SimulatorFacts, TerraformFacts,
 };
 use overterm_onboarding_view::PanelsRead;
 use overterm_platform::Folder;
@@ -50,6 +49,7 @@ struct Asked {
     terraform: bool,
     database: bool,
     api: bool,
+    language_servers: bool,
     kubectl_set: Option<String>,
     helm_set: Option<String>,
     terraform_set: Option<String>,
@@ -108,6 +108,7 @@ fn asked(editing: &Editing, cx: &App) -> Asked {
         terraform: on("terraform.enabled"),
         database: on("database.enabled"),
         api: on("api.enabled"),
+        language_servers: on("editor.languageServers"),
         kubectl_set: text("kubernetes.kubectlPath"),
         helm_set: text("kubernetes.helmPath"),
         terraform_set: text("terraform.path"),
@@ -168,7 +169,12 @@ fn look(asked: &Asked) -> PanelFacts {
                 }
             }
         }),
-        language_servers: None,
+        language_servers: asked.language_servers.then(|| {
+            overterm_lsp::installed(&asked.environment, &asked.home)
+                .into_iter()
+                .map(|(id, found)| LanguageServer { id: id.to_owned(), found: found.map(shown) })
+                .collect()
+        }),
         simulator: cfg!(target_os = "macos").then(|| SimulatorFacts {
             xcode: Path::new("/Applications/Xcode.app").exists(),
             core_simulator: Path::new(
@@ -247,5 +253,41 @@ fn docker(asked: &Asked) -> DockerFacts {
             .filter(|it| cli::has_plugin(it, &asked.home, &config, cli::is_executable))
             .map(|it| (*it).to_owned())
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked(home: &Path) -> Asked {
+        Asked {
+            home: home.to_owned(),
+            environment: Environment::empty(),
+            shell_path: None,
+            docker: false,
+            kubernetes: false,
+            terraform: false,
+            database: false,
+            api: false,
+            language_servers: true,
+            kubectl_set: None,
+            helm_set: None,
+            terraform_set: None,
+            contexts: None,
+            ghostty_files: Vec::new(),
+            hidden_at_install: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_language_servers_are_looked_for_where_installers_put_them() {
+        let home = tempfile::tempdir().unwrap();
+        let facts = look(&asked(home.path()));
+        let servers = facts.language_servers.expect("the editor's servers are on");
+        assert!(servers.iter().any(|it| it.id == "rust"), "{servers:?}");
+        let mut off = asked(home.path());
+        off.language_servers = false;
+        assert_eq!(look(&off).language_servers, None, "off: not looked for");
     }
 }
