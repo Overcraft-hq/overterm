@@ -281,4 +281,13 @@ fn the_console_completes_from_the_catalog(cx: &mut TestAppContext) {
     assert_eq!(stage.offered(&console, "SELECT o| FROM orders o", "."), ["id", "total"]);
     // Keywords in the case being typed.
     assert_eq!(stage.offered(&console, "SELECT * FROM orders |", "wh"), ["when", "where"]);
+    // A table made after the schema was read is read again, for the tree too.
+    stage.run(&console, "CREATE TABLE customers (id INTEGER);");
+    assert!(!stage.ran(&console).1);
+    assert_eq!(stage.offered(&console, "SELECT * FROM |", "cu"), ["customers"]);
+    let tables = stage.cx.update(|_, cx| {
+        let session = console.read(cx).session.read(cx);
+        session.tables.get("main").map(|it| it.len())
+    });
+    assert_eq!(tables, Some(2));
 }

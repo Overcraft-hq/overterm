@@ -12,6 +12,7 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
 use overterm_database::observability::{Payload, TimeRange};
 use overterm_database::result::{DatabaseError, QueryResult};
+use overterm_database::sql_schema_change::{self, SchemaChange, Target};
 use overterm_database::store::Store;
 use overterm_database_drivers::{Drivers, Opened, Secrets};
 use overterm_database_http::observability::Observability;
@@ -318,13 +319,56 @@ impl Session {
         cx: &mut Context<Self>,
         then: impl FnOnce(Ran, &mut gpui::App) + 'static,
     ) -> bool {
+        let change = sql_schema_change::engine(self.connection.kind)
+            .map(|engine| sql_schema_change::of(&sql, engine));
+        let session = cx.weak_entity();
         self.run_with(
             move |opened| async move {
                 opened.driver.execute(&sql, limit).await.map(|result| (result, None))
             },
             cx,
-            move |ran, _, cx| then(ran, cx),
+            move |ran, _, cx| {
+                if let (Ran::Answered(_), Some(change)) = (&ran, change) {
+                    let _ = session.update(cx, |it, cx| it.forget(&change, cx));
+                }
+                then(ran, cx)
+            },
         )
+    }
+
+    /// What a statement changed of the catalog read is dropped, and read again
+    /// where it had been: the tree and completion see a table just made.
+    fn forget(&mut self, change: &SchemaChange, cx: &mut Context<Self>) {
+        if change.is_none() {
+            return;
+        }
+        let schemas: Vec<String> = if change.everything || change.schema_list {
+            self.tables.keys().chain(self.columns.keys()).cloned().collect()
+        } else {
+            let default = self.schema();
+            change
+                .targets
+                .iter()
+                .filter_map(|target| match target {
+                    Target::Table { schema, .. } | Target::Schema(schema) => {
+                        schema.clone().or_else(|| default.clone())
+                    }
+                })
+                .collect()
+        };
+        for schema in schemas {
+            let had_tables = self.tables.remove(&schema).is_some();
+            let had_columns = self.columns.remove(&schema).is_some();
+            self.gaps.remove(&Part::Tables(schema.clone()));
+            self.gaps.remove(&Part::Columns(schema.clone()));
+            if had_tables {
+                self.read_tables(&schema, cx);
+            }
+            if had_columns {
+                self.read_columns(&schema, cx);
+            }
+        }
+        cx.notify();
     }
 
     /// A Prometheus, Loki or Tempo query over `range` as of `now`: its rows,
