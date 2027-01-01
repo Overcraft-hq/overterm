@@ -233,6 +233,7 @@ impl Host for Editing {
         extra.extend(document.as_ref().and_then(|it| crate::noted::run_row(it, cx)));
         extra.extend(crate::sessions::row(self, workspace, cx));
         extra.extend(crate::layouts::rows(self, workspace));
+        extra.extend(crate::working_sets::rows(self, workspace));
         let templates = document.and_then(|it| crate::noted::template_rows(&it, cx));
         let reading = std::iter::once(themes).chain(templates).collect();
         let front = front.map(|it| it.file(cx));

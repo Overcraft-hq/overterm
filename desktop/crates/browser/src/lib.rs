@@ -200,6 +200,18 @@ pub fn open(address: String, window: &mut Window, cx: &mut App) {
     });
 }
 
+/// Where the pages of `tab` in the window `workspace` are, in their order — each as its
+/// view last said, else as it was sent; new pages left out. What a checkout's working
+/// set keeps of the browser.
+pub fn addresses(workspace: gpui::EntityId, tab: TabId, cx: &App) -> Vec<String> {
+    let columns = cx.try_global::<Columns>().map(|it| it.0.clone()).unwrap_or_default();
+    let column = columns
+        .iter()
+        .filter_map(WeakEntity::upgrade)
+        .find(|it| it.read(cx).workspace.entity_id() == workspace);
+    column.map(|it| it.read(cx).addresses(tab)).unwrap_or_default()
+}
+
 /// The column as a window has it.
 pub struct BrowserPanel(Entity<Column>);
 

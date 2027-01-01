@@ -53,6 +53,7 @@ mod tasks;
 mod terraform;
 mod updates;
 mod usage;
+mod working_sets;
 
 use config::Configuration;
 use editing::{Asked, Editing};

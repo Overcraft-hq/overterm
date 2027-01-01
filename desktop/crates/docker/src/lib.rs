@@ -66,7 +66,7 @@ mod view;
 
 pub use agents::{AgentWishes, Ask, Checkout, ForAgents, TypesInFront, feature as agent_feature};
 pub use database::{OpensDatabase, database_of};
-pub use here::{Here, show_container};
+pub use here::{Here, show_container, show_project};
 pub use hub::{Docker, Place, SshPlace, Wishes};
 pub use panel::{DOCKER, DockerPanel, Shells, Typed, Types, panels};
 pub use rail::{DockerRail, RAIL};

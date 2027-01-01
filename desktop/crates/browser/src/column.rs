@@ -356,6 +356,16 @@ impl Column {
         self.tabs.values()
     }
 
+    /// Where `tab`'s pages are, in their order; new pages left out.
+    pub(crate) fn addresses(&self, tab: TabId) -> Vec<String> {
+        let Some(pages) = self.tabs.get(&tab) else { return Vec::new() };
+        let now = |page: &crate::pages::Page| match self.views.get(&page.id) {
+            Some(shown) => now_of(shown, page),
+            None => page.address.clone(),
+        };
+        pages.list().iter().map(now).filter(|it| !it.is_empty()).collect()
+    }
+
     pub(crate) fn pages(&self) -> Option<&Pages> {
         self.tabs.get(&self.front?)
     }
