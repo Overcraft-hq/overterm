@@ -119,6 +119,13 @@ impl DatabasePage {
                             .text("Explain Analyze"),
                     );
             }
+            if let Some(mark) = &console.error_mark {
+                let text = console.text(cx);
+                let (line, column) = mark.place(&text);
+                let word = text.get(mark.range()).unwrap_or_default();
+                let words = format!("{line}:{column} · {word} · {}", mark.words);
+                node = node.child(Described::new("mark").id("database.console.error").text(&words));
+            }
             if console.transaction.open {
                 node = node.state("transaction");
             }
@@ -323,6 +330,11 @@ impl DatabasePage {
             let Some(console) = console else { return Some(Err("No console is shown.".into())) };
             let analyze = id == "database.console.analyze";
             console.update(cx, |it, cx| it.explain(analyze, cx));
+            return Some(Ok(()));
+        }
+        if id == "database.console.error" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            console.update(cx, |it, cx| it.go_to_error(window, cx));
             return Some(Ok(()));
         }
         if id == "database.filter" {

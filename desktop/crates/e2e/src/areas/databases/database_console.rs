@@ -64,6 +64,7 @@ fn steps(run: &mut Run<'_>) {
     load_more(run);
     stop(run);
     explain(run);
+    error_mark(run);
     transaction(run);
     keys(run);
 }
@@ -87,6 +88,29 @@ fn explain(run: &mut Run<'_>) {
     let said = soon(run, |view| status(view).contains("SQLite has no Analyze"));
     let view = run.view();
     run.check("SQLite's missing Analyze is said", said, || view.to_string());
+}
+
+fn error_mark(run: &mut Run<'_>) {
+    cleared(run);
+    run.drive().type_text("SELECT id FROM orders;\nSELECT nope FROM orders;");
+    let _ = run.drive().press("database.console.run");
+    let marked = soon(run, |view| {
+        text(view, "database.console.error").is_some_and(|it| it.starts_with("2:8 · nope · ") && it.contains("nope"))
+    });
+    let view = run.view();
+    run.check("a failed statement is marked where it failed, in the server's words", marked, || {
+        view.to_string()
+    });
+    let _ = run.drive().press("database.console.error");
+    run.drive().type_text("total");
+    let edited = soon(run, |view| {
+        text(view, "database.console.editor").is_some_and(|it| it.ends_with("SELECT total FROM orders;"))
+    });
+    let view = run.view();
+    run.check("Go to the Statement's Error takes the caret to its word", edited, || view.to_string());
+    let gone = run.view().find("database.console.error").is_none();
+    let view = run.view();
+    run.check("the statement edited, its mark is gone", gone, || view.to_string());
 }
 
 fn transaction(run: &mut Run<'_>) {
