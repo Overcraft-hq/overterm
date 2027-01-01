@@ -21,8 +21,8 @@ use overterm_agents::card::Agent;
 use overterm_agents::question::Asks;
 use overterm_layout::{Mark, TabId};
 use overterm_notify::{
-    Badge, Desktop, Heard, Identity, InWindow, News, NoticeId, Notices, Order, Place, Settings,
-    Unable, desktop, nobody,
+    Badge, Desktop, Heard, Identity, InWindow, News, NoticeId, Notices, Order, Page, Place,
+    Settings, Unable, desktop, nobody,
 };
 use overterm_platform::Platform;
 use overterm_window::{Corner, CornerId, Workspace, go_to_tab, wanted, windows};
@@ -248,6 +248,22 @@ impl Told {
     /// Something of no one tab, wherever the person is.
     pub fn tells_all(&mut self, name: &str, title: &str, words: &str, cx: &mut Context<Self>) {
         let orders = self.notices.tell_all(name, title, words, &self.settings);
+        self.does(orders, cx);
+    }
+
+    /// A page in the browser sends a notification its site is allowed to:
+    /// shown unless the person is looking at it.
+    pub fn tell_page(
+        &mut self,
+        notice: &overterm_browser::permissions::PageNotice,
+        in_sight: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let is_app_in_front = cx.active_window().is_some();
+        let place = Place { is_app_in_front, is_on_screen: in_sight, ..Place::default() };
+        let page =
+            Page { site: &notice.site, title: &notice.title, body: &notice.body, tag: &notice.tag };
+        let orders = self.notices.tell_page(&page, place, &self.settings);
         self.does(orders, cx);
     }
 

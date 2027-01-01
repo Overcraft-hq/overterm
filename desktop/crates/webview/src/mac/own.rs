@@ -249,6 +249,16 @@ impl Page {
         view.setHidden(true);
         host.addSubview(&view);
         let own = Some(Held { hears, files, _heard: heard });
-        Some(Self { view, host, delegate, console: None, own, scripts, network: None, main })
+        Some(Self {
+            view,
+            host,
+            delegate,
+            console: None,
+            own,
+            scripts,
+            network: None,
+            asking: false,
+            main,
+        })
     }
 }

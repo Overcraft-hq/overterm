@@ -438,6 +438,18 @@ impl Host for Editing {
             settings.update(cx, |it, cx| it.set(key, value, cx));
         });
         let browser = browser.with_writes(writes, cx);
+        // A page's notification goes through the app's notifier; an isolated
+        // run records it instead, and never shares the location.
+        let platform = &self.launch.platform;
+        let news = self.told.clone();
+        let notices: overterm_browser_column::Notices = Rc::new(move |page, in_sight, cx| {
+            news.update(cx, |it, cx| it.tell_page(page, in_sight, cx));
+        });
+        let system = overterm_browser_column::System {
+            notices: (!platform.is_isolated()).then_some(notices),
+            shares_location: platform.shares_location(),
+        };
+        let browser = browser.with_system(system, cx);
         let browser = Rc::new(browser);
         let opens = browser.clone();
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();

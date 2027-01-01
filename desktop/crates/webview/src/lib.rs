@@ -50,6 +50,18 @@ pub struct Config {
     /// A profile's store, by its UUID, where `store` is [`Store::Kept`]: its
     /// own cookies and storage. None is the app's.
     pub profile: Option<String>,
+    /// What its sites may use beyond the engine's own questions: with some,
+    /// its `Notification` and `getDisplayMedia` ask the app
+    /// ([`Event::Permission`], [`Event::Notification`]); none leaves both the
+    /// engine's.
+    pub permissions: Option<Permissions>,
+}
+
+/// The page's start for what its sites may use.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Permissions {
+    /// Its profile's decided sites' notifications: "granted" or "denied".
+    pub notifications: std::collections::BTreeMap<String, &'static str>,
 }
 
 impl Default for Config {
@@ -60,6 +72,7 @@ impl Default for Config {
             user_agent: None,
             application_name: None,
             profile: None,
+            permissions: None,
         }
     }
 }
@@ -135,9 +148,15 @@ pub enum Event {
     Console { level: String, message: String, uncaught: bool },
     /// What the engine said of one of the page's requests.
     Network(overterm_browser::network::Event),
-    /// The page asks for the camera, the microphone or both: answered with
+    /// The page asks for the camera, the microphone or both, the location
+    /// (WebKit of macOS 27 and later), to send notifications or to share the
+    /// screen (with [`Config::permissions`]): answered with
     /// [`WebView::answer_permission`] by its number.
     Permission(Permission),
+    /// With [`Config::permissions`], the page posts a notification: shown or
+    /// not, answered with [`WebView::answer_permission`] by its number.
+    /// Whatever its script says, the app decides.
+    Notification { id: u64, notice: overterm_browser::permissions::PageNotice },
     /// One of its navigations is a file to keep: an attachment, what it can't
     /// show, `<a download>`.
     Download(Download),
@@ -515,6 +534,20 @@ impl WebView {
         self.inner.answer_permission(id, grant);
         #[cfg(not(target_os = "macos"))]
         let _ = (id, grant);
+    }
+
+    /// Tells the page its notifications' decision changed, so its
+    /// `Notification.permission` says it without a reload. With
+    /// [`Config::permissions`] only.
+    pub fn tell_notifications(&self, decision: overterm_browser::permissions::Decision) {
+        let script = overterm_browser::permissions::state_script(decision);
+        #[cfg(target_os = "macos")]
+        {
+            let (tell, _) = oneshot::channel();
+            self.inner.evaluate(&script, tell);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = script;
     }
 
     /// Where a download goes ([`Download::Named`]): a file that isn't there yet,

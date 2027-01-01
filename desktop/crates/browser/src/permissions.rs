@@ -68,7 +68,11 @@ pub fn book(cx: &App) -> Book {
 
 fn change(cx: &mut App, change: impl FnOnce(&mut Book)) {
     let kept = cx.default_global::<Kept>();
+    let before = kept.book.clone();
     change(&mut kept.book);
+    let after = kept.book.clone();
+    tell_pages(&before, &after, cx);
+    let kept = cx.default_global::<Kept>();
     let Some(file) = kept.file.clone() else { return };
     let text = kept.book.to_json();
     cx.background_spawn(async move {
@@ -78,6 +82,34 @@ fn change(cx: &mut App, change: impl FnOnce(&mut Book)) {
         let _ = overterm_platform::kept::write(&file, text.as_bytes());
     })
     .detach();
+}
+
+/// Each open page of a site whose notifications' decision changed is told.
+fn tell_pages(before: &Book, after: &Book, cx: &mut App) {
+    let mut changed = Vec::new();
+    for (profile, entries) in before.all().chain(after.all()) {
+        for entry in entries.iter().filter(|it| it.kind == Kind::Notifications) {
+            let now = after.decision(Kind::Notifications, &entry.site, profile);
+            let was = before.decision(Kind::Notifications, &entry.site, profile);
+            let it = (entry.site.clone(), profile.clone(), now);
+            if now != was && !changed.contains(&it) {
+                changed.push(it);
+            }
+        }
+    }
+    if changed.is_empty() {
+        return;
+    }
+    // After this update: the column whose question it answers is being updated.
+    cx.defer(move |cx| {
+        let columns = cx.try_global::<crate::Columns>().map(|it| it.0.clone());
+        for column in columns.unwrap_or_default().iter().filter_map(gpui::WeakEntity::upgrade) {
+            let column = column.read(cx);
+            for (site, profile, decision) in &changed {
+                column.tell_notifications(site, profile, *decision);
+            }
+        }
+    });
 }
 
 /// Decided, and kept.
@@ -184,7 +216,7 @@ impl Render for SitePermissions {
                             .text_color(theme.text2)
                             .child(entry.kind.title()),
                     );
-                    for decision in Decision::ALL {
+                    for decision in entry.kind.decisions().iter().copied() {
                         let (site, profile, kind) = (site.clone(), profile.id.clone(), entry.kind);
                         let id =
                             format!("{} {} {} {}", profile, site, kind.name(), decision.name());

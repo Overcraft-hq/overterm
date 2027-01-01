@@ -183,6 +183,14 @@ impl Platform {
         self.0.isolated.is_some()
     }
 
+    /// Whether a page the person allowed may have this computer's location:
+    /// the web engine asks the system for it (on a Mac WebKit, through Core
+    /// Location, which asks the person once for the app). An isolated run and
+    /// a test never share it: the page is refused whatever was decided.
+    pub fn shares_location(&self) -> bool {
+        !self.is_isolated()
+    }
+
     pub fn folders(&self) -> &Folders {
         &self.0.folders
     }
@@ -383,6 +391,7 @@ mod tests {
         assert!(platform.secure_input().is_none());
         assert!(platform.pasteboard().is_none());
         assert!(platform.hot_keys().is_none());
+        assert!(!platform.shares_location(), "no page has this computer's location");
 
         let file = home.join("note");
         std::fs::write(&file, "x").unwrap();
