@@ -18,7 +18,7 @@ use overterm_docker::engines::Write;
 use overterm_docker::image_updates::UpdateState;
 use overterm_docker::model::Resource;
 use overterm_docker::models::{ContainerState, ContainerSummary, ImageSummary};
-use overterm_docker::{apple, commands};
+use overterm_docker::{apple, commands, compose_down};
 use overterm_resource_list::typed;
 use overterm_window::{Confirmation, Entry, MenuItem};
 
@@ -228,6 +228,11 @@ impl DockerPage {
             if let Some(project) = project {
                 verbs
                     .push(verb("Down…", Some("D"), Does::Compose(project.clone(), "down")).apart());
+                verbs.push(verb(
+                    "Down and Remove Volumes…",
+                    None,
+                    Does::Compose(project.clone(), "down -v"),
+                ));
             }
             return verbs;
         }
@@ -954,21 +959,36 @@ impl DockerPage {
         let endpoint = self.hub.read(cx).snapshot.endpoint.clone();
         let line = commands::compose(&project, verb, &[], &[], endpoint.as_ref(), None);
         let typed = Typed { line, folder: project.working_dir.clone().map(Into::into) };
-        if verb != "down" {
+        if verb != "down" && verb != "down -v" {
             if self.refused_read_only(cx) {
                 return;
             }
             return self.type_line(typed, window, cx);
         }
+        // Its volumes named, with their sizes, staying or going (DOCK-G4):
+        // read now when nothing has read them yet.
+        let removing = verb == "down -v";
+        let hub = self.hub.read(cx);
+        let listed = hub.snapshot.disk_usage.is_some() || !hub.snapshot.volumes.is_empty();
+        let volumes = compose_down::volumes(&project.name, &hub.snapshot.volumes);
+        if !listed && let Some(model) = hub.model() {
+            model.load(Resource::Volumes);
+        }
+        let (title, button) = if removing {
+            (format!("Take “{}” down and remove its volumes?", project.name), "Down and Remove")
+        } else {
+            (format!("Down “{}”?", project.name), "Down")
+        };
         let asks = Confirmation {
-            title: format!("Down “{}”?", project.name).into(),
+            title: title.into(),
             scope: self.scope(cx),
             lines: vec![
-                "Its containers and its networks are removed; its volumes stay.".into(),
+                compose_down::detail(removing, &volumes, listed).into(),
                 format!("It runs in a terminal tab: {}", typed.line).into(),
             ],
-            button: "Down".into(),
+            button: button.into(),
             is_destructive: true,
+            is_grave: removing,
             ..Confirmation::default()
         };
         self.ask(
@@ -980,9 +1000,14 @@ impl DockerPage {
         );
     }
 
+    /// Typed once this page's update is over: the new tab tells the panels
+    /// what shows, this page's among them, which a question's answer reaches
+    /// from inside it (Down's yes took the app down so).
     pub(crate) fn type_line(&mut self, typed: Typed, window: &mut Window, cx: &mut Context<Self>) {
-        let types = self.types.clone();
-        let _ = self.window.update(cx, |it, cx| types(it, typed, window, cx));
+        let (types, workspace) = (self.types.clone(), self.window.clone());
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| types(it, typed, window, cx));
+        });
     }
 
     /// The container that leads the selection, or the detail's.
