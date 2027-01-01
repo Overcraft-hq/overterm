@@ -6735,6 +6735,7 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "overterm-agents",
+ "overterm-bridge",
  "overterm-changes",
  "overterm-field",
  "overterm-git",
@@ -6742,6 +6743,7 @@ dependencies = [
  "overterm-platform",
  "overterm-resource-list",
  "overterm-window",
+ "serde_json",
  "tempfile",
 ]
 

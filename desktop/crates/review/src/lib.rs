@@ -4,6 +4,7 @@
 //!
 //! | Module | What |
 //! |---|---|
+//! | `agents` | agents' `ui_open_review`: a review of the pane's checkout, offered on a card |
 //! | `keys` | the sheet `?` shows: the page's keys and the lines' |
 //! | `layout` | split or unified, the dividers dragged, kept for every review |
 //! | `load` | its files read at once, a file's diff when looked at; git's or `gh pr diff`'s |
@@ -16,6 +17,7 @@
 //! Nothing is read while the page isn't on screen but what was asked for, and
 //! every run is the runner's.
 
+mod agents;
 mod keys;
 mod layout;
 mod load;
@@ -34,6 +36,7 @@ use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 use overterm_window::{About, ChromeTheme, Front, Icon, Node, Panel, Stands, Workspace};
 
+pub use agents::{Ask, Checkout, Opening, agent_feature};
 pub use load::{Loaded, Loader};
 pub use section::{Reviewed, Section};
 

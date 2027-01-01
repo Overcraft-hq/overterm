@@ -75,6 +75,8 @@ struct Known {
 #[derive(Clone, PartialEq)]
 struct Set {
     coordination: bool,
+    /// `agents.openInFront`: an agent may offer the person a review.
+    open_in_front: bool,
     /// `agents.gitAccess`, and whether it names the files a worktree changed.
     git: bool,
     worktree_names: bool,
@@ -103,6 +105,7 @@ impl Set {
         let allowed = settings.value("agents.alwaysAllowedTools");
         Self {
             coordination: is_on("agents.coordination"),
+            open_in_front: is_on("agents.openInFront"),
             git: is_on("agents.gitAccess"),
             worktree_names: is_on("agents.worktreeFileNames"),
             always_allowed: allowed
@@ -267,6 +270,8 @@ struct Asks {
     api: overterm_api_page::ForAgents,
     /// None where no drawing can be made.
     drawer: Option<overterm_notes_view::Drawer>,
+    /// A review the person said yes to, for its pane's window.
+    reviews: UnboundedSender<overterm_review::Opening>,
 }
 
 fn features(
@@ -304,9 +309,23 @@ fn features(
         computer::activity(known, given.activity, given.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
         git::feature(known, launch),
+        reviews(known, launch, asks.reviews),
     ];
     features.extend(simulator);
     features
+}
+
+/// `ui_open_review`: a review of the pane's own checkout, offered on a card over it.
+fn reviews(
+    known: &Arc<Known>,
+    launch: &Launch,
+    opens: UnboundedSender<overterm_review::Opening>,
+) -> Feature {
+    let (panes, on) = (known.clone(), known.clone());
+    let loader = overterm_review::Loader::new(&launch.processes, &launch.platform.environment());
+    let checkout: overterm_review::Checkout =
+        Arc::new(move |pane| overterm_terraform_agents::Host::checkout(&*panes, pane));
+    overterm_review::agent_feature(loader, opens, checkout, move || on.set().open_in_front)
 }
 
 /// The person's vault, for the agent of a pane.
@@ -399,6 +418,7 @@ pub struct Agents {
     is_due: bool,
     _setting: Subscription,
     _browsing: Task<()>,
+    _reviewing: Task<()>,
     _hearing: Task<()>,
 }
 
@@ -455,8 +475,9 @@ impl Agents {
         let drawer = overterm_notes_view::Drawer::new(opens, cx);
         let databases = overterm_database_page::ForAgents::new(given.databases, cx);
         let api = overterm_api_page::ForAgents::new(given.apis, cx);
-        let asks =
-            Asks { browsing, docker: docker(given.docker, home, cx), databases, api, drawer };
+        let (reviews, mut reviewed) = unbounded::<overterm_review::Opening>();
+        let docker = docker(given.docker, home, cx);
+        let asks = Asks { browsing, docker, databases, api, drawer, reviews };
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch));
         let production = starts.may_be_production();
@@ -505,6 +526,13 @@ impl Agents {
                     }
                 }
             }),
+            _reviewing: cx.spawn(async move |this, cx| {
+                while let Some(opening) = reviewed.next().await {
+                    if this.update(cx, |this, cx| this.open_review(opening, cx)).is_err() {
+                        return;
+                    }
+                }
+            }),
             _hearing: cx.spawn(async move |this, cx| {
                 while changes.next().await.is_some() {
                     let hears = |this: &mut Self, cx: &mut Context<Self>| this.hears(cx);
@@ -531,6 +559,31 @@ impl Agents {
                 let _ = asked.answer.send(Err("This pane's tab is gone.".to_owned()));
             }
         }
+    }
+
+    /// A review an agent offered and the person opened: its pane's tab brought, and the
+    /// review over it — only while the pane still works in the checkout it was asked in.
+    fn open_review(&self, opening: overterm_review::Opening, cx: &mut Context<Self>) {
+        let now = overterm_terraform_agents::Host::checkout(&*self.known, &opening.pane);
+        let now = now.map(|it| std::fs::canonicalize(&it).unwrap_or(it));
+        if now.as_ref() != Some(&opening.root) {
+            return;
+        }
+        let found = windows(cx).into_iter().find_map(|window| {
+            let workspace = window.read(cx).ok()?;
+            let mut terminals = workspace.terminals();
+            let is_its = |id: EntityId| self.names.get(&id).is_some_and(|it| **it == *opening.pane);
+            let (tab, _) = terminals.find(|(_, terminal)| is_its(terminal.entity_id()))?;
+            Some((window, tab))
+        });
+        let Some((window, tab)) = found else { return };
+        overterm_window::go_to_tab(tab, cx);
+        let overterm_review::Opening { root, source, .. } = opening;
+        let _ = window.update(cx, |workspace, window, cx| {
+            if let Some(review) = overterm_review::Review::of(workspace) {
+                review.open(root, source, window, cx);
+            }
+        });
     }
 
     /// Where agents reach the app. It ends with this, whoever else knows it.

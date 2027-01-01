@@ -527,3 +527,107 @@ fn question_mark_shows_the_keys_and_any_key_puts_them_away(cx: &mut TestAppConte
     stage.cx.run_until_parked();
     assert!(!stage.read(|it| it.shows_keys));
 }
+
+mod agents {
+    use std::sync::{Arc, Mutex};
+
+    use futures::StreamExt as _;
+    use futures::channel::mpsc::unbounded;
+    use overterm_bridge::{Reply, Trial};
+    use serde_json::json;
+
+    use super::Home;
+    use crate::agents::{Ask, Opening, Rate, agent_feature, is_ref};
+    use overterm_git::review::Source;
+
+    #[test]
+    fn what_a_call_asks_for_is_checked() {
+        assert_eq!(Ask::of(&json!({})), Ok(Ask::Branch));
+        assert_eq!(Ask::of(&json!({"kind": "uncommitted"})), Ok(Ask::Uncommitted));
+        assert_eq!(
+            Ask::of(&json!({"kind": "range", "base": "main"})),
+            Ok(Ask::Range { base: "main".into(), head: "HEAD".into() })
+        );
+        assert_eq!(
+            Ask::of(&json!({"kind": "pull_request", "number": 12})),
+            Ok(Ask::PullRequest(12))
+        );
+        for wrong in [
+            json!({"kind": "range"}),
+            json!({"kind": "range", "base": "--output=x"}),
+            json!({"kind": "range", "base": "main..fix"}),
+            json!({"kind": "pull_request"}),
+            json!({"kind": "pull_request", "number": 0}),
+            json!({"kind": "tabs"}),
+        ] {
+            assert!(Ask::of(&wrong).is_err(), "{wrong}");
+        }
+        for (name, is) in [("HEAD~2", true), ("v1.2", true), ("a b", false), ("x.lock", false)] {
+            assert_eq!(is_ref(name), is, "{name}");
+        }
+    }
+
+    #[test]
+    fn six_a_minute_from_a_pane() {
+        let (mut rate, now) = (Rate::default(), std::time::Instant::now());
+        assert!((0..6).all(|_| rate.take("one", now)));
+        assert!(!rate.take("one", now));
+        assert!(rate.take("two", now));
+        assert!(rate.take("one", now + Rate::WINDOW));
+    }
+
+    /// Offered on a card, and opened only at its Open: in the pane's own checkout.
+    #[test]
+    fn a_review_is_offered_and_opened_at_a_yes() {
+        let home = Home::new();
+        let shop = home.shop();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let asks = asked.clone();
+        let (opens, mut opened) = unbounded::<Opening>();
+        let checkout: crate::agents::Checkout = Arc::new(move |_| Some(shop.clone()));
+        let feature = agent_feature(Some(home.loader()), opens, checkout, || true);
+        let trial = Trial::new(vec![feature], move |request| {
+            asks.lock().unwrap().push(request.question.detail.clone());
+            Reply::Yes(String::new())
+        })
+        .unwrap();
+        let wrong = trial.call("ui_open_review", json!({"kind": "range", "base": "nowhere"}));
+        assert_eq!(wrong, Err("“nowhere” names no commit in your checkout.".into()));
+        let said = trial.call("ui_open_review", json!({"kind": "range", "base": "main"}));
+        assert!(said.is_ok_and(|it| it.contains("as a card over your pane")));
+        let opening = futures::executor::block_on(opened.next()).unwrap();
+        assert_eq!(opening.source, Source::Range { base: "main".into(), head: "HEAD".into() });
+        assert_eq!(opening.root, std::fs::canonicalize(home.shop()).unwrap());
+        let details = asked.lock().unwrap().clone();
+        assert!(
+            details.iter().any(|it| it.starts_with("main…HEAD") && it.ends_with("in shop")),
+            "{details:?}"
+        );
+        // The branch against its base.
+        let said = trial.call("ui_open_review", json!({}));
+        assert!(said.is_ok(), "{said:?}");
+        let opening = futures::executor::block_on(opened.next()).unwrap();
+        assert!(
+            matches!(&opening.source, Source::Branch { base, branch, .. } if base == "main" && branch == "fix")
+        );
+    }
+
+    #[test]
+    fn on_its_base_a_branch_has_nothing_to_compare_with() {
+        let home = Home::new();
+        home.git(&["checkout", "--quiet", "main"]);
+        let shop = home.shop();
+        let (opens, _opened) = unbounded::<Opening>();
+        let checkout: crate::agents::Checkout = Arc::new(move |_| Some(shop.clone()));
+        let feature = agent_feature(Some(home.loader()), opens, checkout, || true);
+        let trial = Trial::new(vec![feature], |_| Reply::No).unwrap();
+        let said = trial.call("ui_open_review", json!({"kind": "branch"}));
+        assert!(said.is_err_and(|it| it.contains("no base to compare with")));
+        let nowhere: crate::agents::Checkout = Arc::new(|_| None);
+        let (opens, _opened) = unbounded::<Opening>();
+        let feature = agent_feature(Some(home.loader()), opens, nowhere, || true);
+        let trial = Trial::new(vec![feature], |_| Reply::No).unwrap();
+        let said = trial.call("ui_open_review", json!({"kind": "uncommitted"}));
+        assert!(said.is_err_and(|it| it.contains("no checkout")));
+    }
+}

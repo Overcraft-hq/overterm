@@ -2933,7 +2933,15 @@ into files, its rows side by side, its file list and filter are `overterm-git`'s
   picked lines take, and the filter's words; any key puts it away and does nothing else.
   The changes pane has the same sheet of its own keys (`overterm-changes`' `keys`).
 
-Still to come: agents' `ui_open_review`.
+- **Agents' `ui_open_review`** (`agents`, behind `agents.openInFront`; Swift's
+  `AgentShowMCP`): a review of the calling pane's own checkout — its branch against its
+  base (refused on the base), what isn't committed, a range (each ref taken only as a
+  ref, then found by git as a commit) or a pull request; six a minute from a pane.
+  Swift opens it as an unshown tab when the person looks at the pane's tab and offers it
+  everywhere else; this window has no review tabs, so it is always offered — a card over
+  the pane (`Kind::Show`), the tab marked where it isn't in sight, a newer offer in the
+  older one's place. Its Open brings the pane's tab and the review, only while the pane
+  still works in the checkout it was asked in; nothing is read or replaced before.
 
 ### What it costs
 
