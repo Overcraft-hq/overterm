@@ -241,3 +241,85 @@ fn somebody_who_knows_the_words_stands_in_for_a_server(cx: &mut TestAppContext) 
     let said = pane.read_with(cx, |pane, _| pane.hovered().unwrap());
     assert!(said.ends_with(": The letter 15, asked true"), "{said}");
 }
+
+/// An embedder's source that only offers: the columns of a table after its `.`, and
+/// elsewhere the words that begin as the word at the caret does, asked at each letter.
+struct Columns {
+    asked: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl crate::Knows for Columns {
+    fn offers(&self, text: &crate::Rope, caret: usize, _: &mut App) -> Task<Vec<Completion>> {
+        self.asked.set(self.asked.get() + 1);
+        let before = text.to_string()[..caret].to_string();
+        let word = before.rsplit(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
+        let item = |label: &str, kind: u8, detail: &str| Completion {
+            text: label.into(),
+            label: label.into(),
+            kind: Some(kind),
+            detail: Some(detail.into()),
+            ..Completion::default()
+        };
+        let items = if before[..before.len() - word.len()].ends_with("orders.") {
+            vec![item("id", 5, "orders · int"), item("total", 5, "orders · numeric")]
+        } else {
+            let all = [item("orders", 7, "public"), item("ORDER", 14, "")];
+            let lower = word.to_lowercase();
+            all.into_iter().filter(|it| it.label.to_lowercase().starts_with(&lower)).collect()
+        };
+        Task::ready(items)
+    }
+
+    fn opens(&self, typed: char) -> bool {
+        typed == '.'
+    }
+
+    fn is_incomplete(&self) -> bool {
+        true
+    }
+}
+
+#[gpui::test]
+fn an_embedders_source_is_merged_with_the_words(cx: &mut TestAppContext) {
+    let (pane, cx) = of_text("", Options::default(), cx);
+    put(&pane, "ordinal\n|", cx);
+    cx.simulate_input("or");
+    assert_eq!(list(&pane, cx), [">abc|ordinal|"], "no source yet: the words");
+    cx.simulate_keystrokes("escape");
+
+    // Set later, as a console's catalog comes.
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let source = crate::Knower(std::rc::Rc::new(Columns { asked: asked.clone() }));
+    pane.update(cx, |pane, cx| pane.set_knower(Some(source), cx));
+    put(&pane, "ordinal\n|", cx);
+    cx.simulate_input("or");
+    // Its own rank over the words, as a server's does; the text's word beside them.
+    assert_eq!(list(&pane, cx), [">T|orders|public", "kw|ORDER|", "abc|ordinal|"]);
+    let once = asked.get();
+    cx.simulate_input("d");
+    assert_eq!(list(&pane, cx), [">T|orders|public", "kw|ORDER|", "abc|ordinal|"]);
+    assert!(asked.get() > once, "asked again at each letter");
+    cx.simulate_input("ers");
+    assert_eq!(list(&pane, cx), [">T|orders|public"]);
+    cx.simulate_keystrokes("tab");
+    assert_eq!(shown(&pane, cx), "ordinal\norders|");
+
+    // Its `.` opens the list with nothing typed.
+    cx.simulate_input(".");
+    assert_eq!(list(&pane, cx), [">fld|id|orders · int", "fld|total|orders · numeric"]);
+    cx.simulate_input("t");
+    assert_eq!(list(&pane, cx), [">fld|total|orders · numeric"]);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(shown(&pane, cx), "ordinal\norders.total|");
+
+    // It says nothing of a letter, and taken away it offers nothing.
+    pane.update_in(cx, |pane, window, cx| {
+        pane.show_hover(&crate::keys::ShowHover, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(pane.read_with(cx, |pane, _| pane.hovered()), None);
+    pane.update(cx, |pane, cx| pane.set_knower(None, cx));
+    put(&pane, "ordinal\n|", cx);
+    cx.simulate_input("or");
+    assert_eq!(list(&pane, cx), [">abc|ordinal|"]);
+}

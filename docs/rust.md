@@ -1530,6 +1530,12 @@ what is changed in it, and how it goes to a newer version).
     without a server they are all of it. It ranks as the Swift app does
     (`matching.rs`). A snippet is put in with its defaults and the caret at its
     first stop. With several carets there is none.
+  - Where no server is, an embedder's source stands in for one (`knowing.rs`:
+    `Knows`, set by `Options::knower` or later by `EditorPane::set_knower`) — a
+    cluster's fields, a console's tables and columns, a GraphQL schema. Its items
+    rank as a server's beside the text's words; `opens` names a character that
+    opens the list (the `.` of `orders.`), `is_incomplete` has it asked again at
+    each letter, and one that only offers says nothing on hover.
   - An answer is about the text that was asked about. What was typed since is
     kept with it (`bridge::Since`), and carries its places along.
   - What is known of a word (`hover.rs`) is shown when the pointer rests on it,
