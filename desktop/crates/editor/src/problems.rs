@@ -14,7 +14,7 @@ use overterm_text::{Line, Rope, Selection, position};
 
 use crate::keys;
 use crate::look::Look;
-use crate::pane::EditorPane;
+use crate::pane::{EditorEvent, EditorPane};
 use crate::picker::{Goes, Order, Row};
 use crate::places::Target;
 
@@ -186,6 +186,52 @@ impl EditorPane {
         self.choose_from(title, "No problem is known", Order::Problems(of), rows, window, cx);
         if let Some(picker) = &mut self.picker {
             picker.summary = summary;
+        }
+    }
+
+    /// Every open file's problems, in the list's order and as far as it goes,
+    /// for an agent to fix (Ask an Agent to Fix Problems…).
+    pub(crate) fn fix_problems(&mut self, cx: &mut Context<Self>) {
+        let mut files: Vec<_> = std::iter::once(&*self)
+            .chain(self.others(cx))
+            .filter_map(|pane| {
+                let worst = pane.service.problems.iter().map(|one| one.severity).min()?;
+                Some((worst, self.path_of(pane), pane))
+            })
+            .collect();
+        files.sort_by(|one, other| (one.0, &one.1).cmp(&(other.0, &other.1)));
+        let mut problems = Vec::new();
+        for (_, path, pane) in &files {
+            let text = pane.text();
+            let mut these: Vec<_> = pane.service.problems.iter().collect();
+            these.sort_by_key(|one| (one.severity, one.range.start));
+            problems.extend(these.into_iter().map(|one| {
+                let start = position::clamp(text, one.range.start);
+                let line = position::line(text, start);
+                let column = position::chars(text, start)
+                    - position::chars(text, position::line_start(text, line));
+                crate::fixing::Problem {
+                    path: path.clone(),
+                    line: line + 1,
+                    column: column + 1,
+                    severity: one.severity,
+                    message: one.message.clone(),
+                    source: one.source.clone(),
+                }
+            }));
+        }
+        // What the list has no room for is the least that is wrong.
+        let left = problems.len().saturating_sub(LISTED);
+        if left > 0 {
+            let mut kept: Vec<_> = problems.into_iter().enumerate().collect();
+            kept.sort_by_key(|(at, one)| (one.severity, *at));
+            kept.truncate(LISTED);
+            kept.sort_by_key(|(at, _)| *at);
+            problems = kept.into_iter().map(|(_, one)| one).collect();
+        }
+        match crate::fixing::brief(&problems, left, crate::fixing::MOST) {
+            Some(brief) => cx.emit(EditorEvent::FixProblems(brief)),
+            None => self.say("No problem is known", cx),
         }
     }
 

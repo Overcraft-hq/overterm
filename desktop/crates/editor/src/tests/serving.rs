@@ -17,7 +17,7 @@ use serde_json::Value;
 use super::going::{gone_to, rows};
 use super::{APP, select, shown, with};
 use crate::problems::ProblemsOf;
-use crate::{EditorPane, Look, Options, Permission, Serving, Target, keys};
+use crate::{EditorEvent, EditorPane, Look, Options, Permission, Serving, Target, keys};
 
 /// Not a test: the server, in a process of its own. What libtest prints
 /// around it is no message, and passed over by who reads it.
@@ -307,6 +307,40 @@ fn problems_of_every_open_file(cx: &mut TestAppContext) {
     let target = Target::Place { file: bench.folder.path().join("repo").join("a.go"), place: 4..4 };
     assert_eq!(*gone.borrow(), [target]);
     assert!(rows(&pane, cx).is_none());
+}
+
+/// Ask an Agent to Fix Problems…: those of every open file, as the list has
+/// them, for the app's sheet; nothing where there is none.
+#[gpui::test]
+fn the_open_files_problems_go_to_an_agent(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let (_faint, _) = bench.open("a.go", "faint\n", bench.options(), cx);
+    let (pane, cx) = bench.open("src/b.go", "fine\nbad worst\n", bench.options(), cx);
+    until("its problems", cx, |cx| problems(&pane, cx).len() == 2);
+    let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let kept = told.clone();
+    cx.update(|_, cx| {
+        let subscription = cx.subscribe(&pane, move |_, event: &EditorEvent, _| {
+            if let EditorEvent::FixProblems(brief) = event {
+                kept.borrow_mut().push(brief.clone());
+            }
+        });
+        subscription.detach();
+    });
+    until("the other's too", cx, |cx| {
+        pane.update(cx, |pane, cx| pane.fix_problems(cx));
+        told.borrow().last().is_some_and(|brief| brief.text.contains("hint or note"))
+    });
+    let brief = told.borrow().last().cloned().unwrap();
+    assert_eq!(
+        brief.text,
+        "Problems the editor shows — 1 error, 1 warning in 1 open file:\n\n\
+         src/b.go:2:5: error: a worst word\n\
+         src/b.go:2:1: warning: a bad word\n\n\
+         1 hint or note left out."
+    );
+    assert_eq!(brief.subject, "1 error, 1 warning in 1 open file");
+    assert_eq!(brief.question, "Fix these problems.");
 }
 
 #[gpui::test]

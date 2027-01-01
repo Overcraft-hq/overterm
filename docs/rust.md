@@ -1528,6 +1528,13 @@ what is changed in it, and how it goes to a newer version).
     Every word typed has to be somewhere in a row (`warning main.rs unused`),
     Tab turns between the two lists, and what a server finds meanwhile comes
     into them.
+    Ask an Agent to Fix Problems… (in a right click's menu, no key; `fixing.rs`) hands the same
+    rows to the Ask an Agent sheet as the Swift app's `EditorProblemsBrief`
+    does: `path:line:column: severity: message (source)`, a paragraph a file,
+    the errors and warnings (hints only where there is nothing else), the
+    worst 50 and the rest counted, a message cut at 400 characters and every
+    line masked. It is an event for the app (`EditorEvent::FixProblems`), which
+    opens the sheet; nothing goes until the person sends it.
   - Completion (`completion.rs`) comes with the second letter of a word, with
     the letters the server names, or with Ctrl-Space; `Options::completions`
     off leaves only the last two. The words of the text are in it too, and

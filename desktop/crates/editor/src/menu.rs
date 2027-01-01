@@ -80,6 +80,7 @@ const ALL: &[&[Item]] = &[
         Item::Does("editor.showOldLines", EditorPane::is_at_change),
         Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
         Item::Does("editor.showCommit", EditorPane::has_commit),
+        Item::Does("editor.fixProblems", |pane, _| pane.problem_count().is_some()),
     ],
     &[
         Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere()),
