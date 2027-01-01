@@ -46,6 +46,8 @@ impl Headless {
             let bash = ["/bin/bash", "/usr/bin/bash"].into_iter().find(|it| Path::new(it).exists());
             editing.launch.shell = Some(bash.unwrap_or("/bin/sh").into());
         }
+        // The keys, as the app binds them: ⌥⌘P and the rest go through them.
+        cx.update(|cx| crate::bind_keys(&editing.settings, &editing.configuration, cx));
         // What ran, for ⌘K: the run's own history.json, as the app keeps it.
         cx.update(|cx| crate::commands_run(&editing.launch.platform, cx));
         let home =
