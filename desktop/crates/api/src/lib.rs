@@ -11,6 +11,7 @@
 //! | `request` | a request open: its file in an editor, a form over the text |
 //! | `send` | what a send is made of: the environment, its secrets, what runs left |
 //! | `graphql` | a GraphQL request's schema, read by introspection and shown as text |
+//! | `completing` | what a GraphQL query offers: the schema's fields, arguments, types |
 //! | `grpc_view` | a gRPC request: its method from the server's, Invoke, the replies |
 //! | `response` | a request's answer, its history and their differences |
 //! | `socket` | a WebSocket request's socket and transcript (pure but for the socket) |
@@ -32,6 +33,7 @@
 mod agents;
 #[cfg(test)]
 mod answers;
+mod completing;
 mod described;
 mod described_request;
 mod discovery;
