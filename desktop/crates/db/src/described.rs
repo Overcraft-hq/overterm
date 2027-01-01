@@ -15,10 +15,15 @@
 //!   sheet #database.sheet "Connection"
 //! ```
 //!
+//! `database.new` is New Connection…; the form, under the window's `sheet`,
+//! is `database.sheet.<field>` (a secret's `database.sheet.secret.password`,
+//! dots), `.kind.<raw>`, `.flag.<switch>` and `.save`; the console's History
+//! is `database.history`, its search and a row a statement (`database.history.0`).
+//!
 //! A row is pressed as Return on it does — a connection, a schema or a label
 //! opens, a table's rows are read in its console —, chosen first.
 
-use gpui::{App, Context, Window};
+use gpui::{App, Context, Focusable as _, Window};
 use overterm_e2e::Node as Described;
 use overterm_masking::names::is_secret_column;
 use overterm_resource_list::Lists as _;
@@ -50,7 +55,7 @@ pub fn row_id(node: &Node) -> Option<String> {
 impl DatabasePage {
     /// What it shows now, as text. Never a password: none is shown.
     pub fn nodes(&self, cx: &App) -> Vec<Described> {
-        let mut nodes = Vec::new();
+        let mut nodes = vec![Described::new("button").id("database.new").text("New Connection…")];
         for line in &self.lines {
             let words = if line.detail.is_empty() {
                 line.words.clone()
@@ -89,6 +94,12 @@ impl DatabasePage {
             let console = console.read(cx);
             let mut node =
                 Described::new("console").id("database.console").text(&console.connection.name);
+            if console.connection.is_production {
+                node = node.state("production");
+            }
+            if console.connection.read_only {
+                node = node.state("read-only");
+            }
             node = node
                 .child(
                     Described::new("editor").id("database.console.editor").text(&console.text(cx)),
@@ -98,6 +109,11 @@ impl DatabasePage {
             if !offered.is_empty() {
                 let list = Described::new("list").id("database.console.completions");
                 node = node.child(list.text(&offered.join("\n")));
+            }
+            let words = if console.shows_history { "Console" } else { "History" };
+            node = node.child(Described::new("button").id("database.console.history").text(words));
+            if let (true, Some((history, _))) = (console.shows_history, &console.history) {
+                node = node.child(history_node(history.read(cx), cx));
             }
             if let Some((words, failed)) = &console.status {
                 let status = Described::new("status").id("database.console.status").text(words);
@@ -179,6 +195,14 @@ impl DatabasePage {
             console.update(cx, |it, cx| it.run(true, window, cx));
             return Some(Ok(()));
         }
+        if id == "database.new" {
+            // The form is laid over the window, which is busy with this press.
+            cx.defer_in(window, |it, window, cx| it.edit(None, window, cx));
+            return Some(Ok(()));
+        }
+        if let Some(done) = self.press_in_sheet(id, window, cx) {
+            return Some(done);
+        }
         if let Some(done) = self.press_in_console(id, window, cx) {
             return Some(done);
         }
@@ -200,6 +224,55 @@ impl DatabasePage {
 }
 
 impl DatabasePage {
+    /// A press on the form: a field takes the keyboard, a kind is chosen, a
+    /// switch turned. None when the id is none of the form's.
+    fn press_in_sheet(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Result<(), String>> {
+        let rest = id.strip_prefix("database.sheet.")?;
+        let Some((sheet, _)) = &self.sheet else { return Some(Err("No form is shown.".into())) };
+        let sheet = sheet.clone();
+        if let Some(raw) = rest.strip_prefix("kind.") {
+            let Some(kind) = Kind::from_raw(raw) else {
+                return Some(Err(format!("No kind is {raw}.")));
+            };
+            sheet.update(cx, |it, cx| it.kind(kind, cx));
+            return Some(Ok(()));
+        }
+        if let Some(name) = rest.strip_prefix("flag.") {
+            let Some(flag) = crate::form::FLAGS.iter().find(|it| flag_name(**it) == name) else {
+                return Some(Err(format!("No switch is {name}.")));
+            };
+            sheet.update(cx, |it, cx| it.turn(*flag, cx));
+            return Some(Ok(()));
+        }
+        if rest == "save" {
+            sheet.update(cx, |it, cx| it.save(cx));
+            return Some(Ok(()));
+        }
+        let focus = {
+            let sheet = sheet.read(cx);
+            match rest.strip_prefix("secret.") {
+                Some(name) => sheet
+                    .secrets
+                    .iter()
+                    .find(|(kind, _)| secret_name(**kind) == name)
+                    .map(|(_, field)| field.focus_handle(cx)),
+                None => sheet
+                    .fields
+                    .iter()
+                    .find(|(which, _)| text_name(**which) == rest)
+                    .map(|(_, field)| field.focus_handle(cx)),
+            }
+        };
+        let Some(focus) = focus else { return Some(Err(format!("No field is {rest}."))) };
+        window.focus(&focus, cx);
+        Some(Ok(()))
+    }
+
     /// A press on what the console shows: Keys, a Redis key, a bucket, a
     /// folder or a file. None when the id is none of those.
     fn press_in_console(
@@ -209,6 +282,28 @@ impl DatabasePage {
         cx: &mut Context<Self>,
     ) -> Option<Result<(), String>> {
         let console = self.console.and_then(|at| self.consoles.get(at)).cloned();
+        if id == "database.console.history" {
+            let Some(console) = console else { return Some(Err("No console is shown.".into())) };
+            console.update(cx, |it, cx| it.toggle_history(window, cx));
+            return Some(Ok(()));
+        }
+        if let Some(rest) = id.strip_prefix("database.history.") {
+            let history =
+                console.as_ref().and_then(|it| it.read(cx).history.as_ref().map(|it| it.0.clone()));
+            let Some(history) = history else { return Some(Err("No history is shown.".into())) };
+            if rest == "search" {
+                let focus = history.read(cx).search.focus_handle(cx);
+                window.focus(&focus, cx);
+                return Some(Ok(()));
+            }
+            let items = history.read(cx).items(cx);
+            let Some(item) = rest.parse::<usize>().ok().and_then(|at| items.get(at)) else {
+                return Some(Err(format!("No statement {rest} is listed.")));
+            };
+            let sql = item.sql.clone();
+            history.update(cx, |_, cx| cx.emit(crate::history::HistoryEvent::Insert(sql)));
+            return Some(Ok(()));
+        }
         if id == "database.console.keys" {
             let Some(console) = console else { return Some(Err("No console is shown.".into())) };
             console.update(cx, |it, cx| it.toggle_keys(window, cx));
@@ -783,4 +878,80 @@ pub fn result_text(columns: &[String], rows: &[Vec<Option<String>>]) -> String {
         lines.push(format!("… {} more", rows.len() - ROWS_SHOWN));
     }
     lines.join("\n")
+}
+
+/// A field's name in an id: its variant's, in small letters (`database.sheet.name`).
+fn text_name(which: crate::form::Text) -> String {
+    format!("{which:?}").to_lowercase()
+}
+
+fn secret_name(kind: overterm_database::store::SecretKind) -> String {
+    format!("{kind:?}").to_lowercase()
+}
+
+fn flag_name(flag: crate::form::Flag) -> String {
+    format!("{flag:?}").to_lowercase()
+}
+
+/// The form as a scenario reads it: its kind, each field with what is in it,
+/// a secret's as dots (never the secret), each switch, what it says is wrong.
+pub(crate) fn sheet_nodes(sheet: &crate::sheet::ConnectionSheet, cx: &App) -> Vec<Described> {
+    use crate::form::Row;
+    let mut nodes =
+        vec![Described::new("field").id("database.sheet.kind").text(sheet.draft.kind.raw())];
+    for row in crate::form::rows(&sheet.draft, &sheet.saved) {
+        match row {
+            Row::Text { which, label, .. } => {
+                let text = sheet.fields.get(&which).map(|it| it.read(cx).text().to_owned());
+                let id = format!("database.sheet.{}", text_name(which));
+                let mut node = Described::new("field").id(&id).text(&text.unwrap_or_default());
+                node = node.child(Described::new("label").text(&label));
+                nodes.push(node);
+            }
+            Row::Secret { kind, label } => {
+                let typed = sheet.secrets.get(&kind).is_some_and(|it| !it.read(cx).is_empty());
+                let id = format!("database.sheet.secret.{}", secret_name(kind));
+                let node =
+                    Described::new("field").id(&id).text(if typed { "••••" } else { "" });
+                nodes.push(node.child(Described::new("label").text(&label)));
+            }
+            Row::Flag { which, label, .. } => {
+                let id = format!("database.sheet.flag.{}", flag_name(which));
+                let mut node = Described::new("switch").id(&id).text(&label);
+                if crate::form::is_on(&sheet.draft, which) {
+                    node = node.state("on");
+                }
+                nodes.push(node);
+            }
+            Row::Pick { .. } | Row::Note(_) => {}
+        }
+    }
+    if let Some(problem) = &sheet.problem {
+        nodes.push(
+            Described::new("said").id("database.sheet.problem").text(problem).state("problem"),
+        );
+    }
+    nodes.push(Described::new("button").id("database.sheet.save").text("Save"));
+    nodes
+}
+
+/// The history in the console's place: its search, and each statement as
+/// `who · statement · what it came to`, newest first.
+fn history_node(history: &crate::history::HistoryView, cx: &App) -> Described {
+    use overterm_database::history::words;
+    let search = history.search.read(cx).text().to_owned();
+    let mut node = Described::new("history")
+        .id("database.history")
+        .text(&format!("History — {}", history.connection_name()))
+        .child(Described::new("field").id("database.history.search").text(&search));
+    for (at, item) in history.items(cx).iter().enumerate() {
+        let words = format!(
+            "{} · {} · {}",
+            words::who(item),
+            item.sql.replace('\n', " "),
+            words::outcome(item)
+        );
+        node = node.child(Described::new("row").id(&format!("database.history.{at}")).text(&words));
+    }
+    node
 }

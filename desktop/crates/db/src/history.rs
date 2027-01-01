@@ -88,6 +88,10 @@ impl HistoryView {
             .collect()
     }
 
+    pub fn connection_name(&self) -> &str {
+        &self.connection.name
+    }
+
     pub fn set_who(&mut self, who: Who, cx: &mut Context<Self>) {
         self.who = who;
         cx.notify();

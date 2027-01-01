@@ -556,7 +556,15 @@ impl DatabasePage {
             });
         let first = sheet.focus_handle(cx);
         let view = sheet.clone();
-        let _ = self.window.update(cx, |it, cx| it.show_sheet(view, first, window, cx));
+        let read = sheet.downgrade();
+        let _ = self.window.update(cx, |it, cx| {
+            it.show_sheet(view, first, window, cx);
+            it.describe_sheet(move |cx| {
+                read.upgrade()
+                    .map(|it| crate::described::sheet_nodes(it.read(cx), cx))
+                    .unwrap_or_default()
+            });
+        });
         self.sheet = Some((sheet, hears));
     }
 
