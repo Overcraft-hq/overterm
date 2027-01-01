@@ -2917,9 +2917,14 @@ into files, its rows side by side, its file list and filter are `overterm-git`'s
   view, told what is on screen each time that its files are read, and `None` once it isn't.
   Terraform's is one, put together in the app (`terraform/reviewed.rs`).
 
-Still to come: the pull request's header (title, author, checks), replies to a
-thread, unified layout, the dividers dragged and kept, `?`'s sheet, agents'
-`ui_open_review`.
+- **Laid out** (`layout`): Split or Unified in the head — unified a line a row, both
+  numbers beside it, `n`/`p` at each run of changed lines; the file list's edge and the
+  line between the sides dragged (180–640 pt; 15–85 %), twice pressed for the usual
+  width or half each. What was chosen is kept in the window's looks (`review`:
+  `layout`, `listWidth`, `split`) for every review after, as Swift keeps them in its
+  defaults.
+
+Still to come: `?`'s sheet, agents' `ui_open_review`.
 
 ### What it costs
 
