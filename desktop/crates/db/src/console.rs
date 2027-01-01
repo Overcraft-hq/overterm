@@ -141,6 +141,9 @@ pub struct Console {
     pub values: HashMap<String, String>,
     /// Whether what ran here left a transaction open.
     pub transaction: transactions::State,
+    /// Where the last statement failed, as its server said: kept with its
+    /// word while the statement stands in the text, gone once it is edited.
+    pub error_mark: Option<ErrorMark>,
     /// A write's rows being counted; it runs to its ROLLBACK even when stopped.
     counting: Option<Task<()>>,
     count_stopped: bool,
@@ -207,6 +210,7 @@ impl Console {
             cx.subscribe(&editor, |this, _, event, cx| {
                 if let EditorEvent::Changed = event {
                     this.keep(cx);
+                    this.move_error_mark(cx);
                 }
             }),
             cx.observe(&session, Self::session_changed),
@@ -250,6 +254,7 @@ impl Console {
             asking: None,
             values: HashMap::new(),
             transaction: transactions::State::default(),
+            error_mark: None,
             counting: None,
             count_stopped: false,
             hub,
@@ -955,6 +960,7 @@ impl Console {
         }
         match ran {
             Ran::Answered(result) => {
+                self.error_mark = None;
                 self.status = Some((grid::words(&result), false));
                 if self.connection.kind == Kind::Kafka {
                     self.begin_tail(&statement, cx);
@@ -978,10 +984,34 @@ impl Console {
             }
             Ran::Failed(error) => {
                 self.pending.clear();
+                self.error_mark = ErrorMark::of(&error, &statement, &self.text(cx));
                 self.status = Some((error.to_string(), true));
             }
         }
         cx.notify();
+    }
+
+    /// Text written before the failed statement moves its mark with it; the
+    /// statement itself edited, the mark goes.
+    fn move_error_mark(&mut self, cx: &mut Context<Self>) {
+        if self.error_mark.is_none() {
+            return;
+        }
+        let text = self.text(cx);
+        let Some(mark) = &mut self.error_mark else { return };
+        match text.find(&mark.statement) {
+            Some(at) => mark.at = at,
+            None => self.error_mark = None,
+        }
+        cx.notify();
+    }
+
+    /// Go to the Statement's Error: the caret on its word.
+    pub fn go_to_error(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mark) = &self.error_mark else { return };
+        let range = mark.range();
+        self.editor.update(cx, |it, cx| it.select(&[range], cx));
+        window.focus(&self.editor.focus_handle(cx), cx);
     }
 
     /// What the query gave back, drawn once the window is at hand (its log's
@@ -2048,6 +2078,33 @@ impl Render for Console {
             .children(naming)
             .children(asking)
             .child(div().h(px(220.0)).flex_none().child(self.editor.clone()))
+            .children(self.error_mark.as_ref().map(|mark| {
+                let (line, column) = mark.place(&self.text(cx));
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(10.0))
+                    .py(px(3.0))
+                    .text_color(theme.orange_text)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .child(format!("Line {line}, column {column}: {}", mark.words)),
+                    )
+                    .child(
+                        push("Go to Error", false, &theme)
+                            .debug_selector(|| "go to error".into())
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.go_to_error(window, cx)),
+                            ),
+                    )
+            }))
             .child(div().h(px(1.0)).flex_none().bg(theme.border))
             .children(status.map(|it| div().flex().flex_none().px(px(10.0)).py(px(4.0)).child(it)))
             .children(edits)
@@ -2060,4 +2117,87 @@ fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |it| it.as_secs_f64())
+}
+
+/// Where a statement failed in the console's text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ErrorMark {
+    /// The statement as it was sent, and where it starts in the text (bytes).
+    pub statement: String,
+    pub at: usize,
+    /// Its word, in bytes of the statement.
+    pub word: std::ops::Range<usize>,
+    /// The server's words.
+    pub words: String,
+}
+
+impl ErrorMark {
+    /// From a failure whose server said where: `None` when it didn't, or the
+    /// statement isn't in the text as it was sent.
+    fn of(
+        error: &overterm_database::result::DatabaseError,
+        statement: &str,
+        text: &str,
+    ) -> Option<ErrorMark> {
+        let overterm_database::result::DatabaseError::Failed(words, Some(place)) = error else {
+            return None;
+        };
+        let byte = |utf16: usize| {
+            let mut units = 0;
+            for (at, ch) in statement.char_indices() {
+                if units >= utf16 {
+                    return at;
+                }
+                units += ch.len_utf16();
+            }
+            statement.len()
+        };
+        let word = byte(place.start)..byte(place.end);
+        Some(ErrorMark {
+            statement: statement.to_owned(),
+            at: text.find(statement)?,
+            word,
+            words: words.clone(),
+        })
+    }
+
+    /// Its word in the text, in bytes.
+    pub fn range(&self) -> std::ops::Range<usize> {
+        self.at + self.word.start..self.at + self.word.end
+    }
+
+    /// `line L, column C` of its word, from 1.
+    pub fn place(&self, text: &str) -> (usize, usize) {
+        let before = &text[..self.range().start.min(text.len())];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rsplit('\n').next().map_or(0, |it| it.chars().count()) + 1;
+        (line, column)
+    }
+}
+
+#[cfg(test)]
+mod error_mark_tests {
+    use overterm_database::result::DatabaseError;
+
+    use super::ErrorMark;
+
+    #[test]
+    fn a_mark_is_where_its_server_said_in_the_text() {
+        let error = DatabaseError::Failed("no such column: nope".into(), Some(7..11));
+        let text = "SELECT 1;\nSELECT nope FROM t;";
+        let mark = ErrorMark::of(&error, "SELECT nope FROM t", text).unwrap();
+        assert_eq!(&text[mark.range()], "nope");
+        assert_eq!(mark.place(text), (2, 8));
+        let unplaced = DatabaseError::Failed("syntax".into(), None);
+        assert!(ErrorMark::of(&unplaced, "SELECT nope FROM t", text).is_none());
+        assert!(ErrorMark::of(&error, "SELECT gone", text).is_none());
+    }
+
+    #[test]
+    fn utf16_places_are_read_as_bytes() {
+        let error = DatabaseError::Failed("no such column".into(), Some(12..16));
+        let statement = "SELECT 'é', nope";
+        let mark = ErrorMark::of(&error, statement, statement).unwrap();
+        assert_eq!(&statement[mark.range()], "nope");
+    }
 }
