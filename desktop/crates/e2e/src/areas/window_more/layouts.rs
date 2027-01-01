@@ -2,7 +2,8 @@
 //! ⌘K's Save Layout… asks a name over the window, an empty one is said, a named one is kept in
 //! `layouts.json` in the support folder; ⌘K then lists it, Open Layout opens it in a window of
 //! its own as an island called by its name; Delete Layout asks, then forgets it. Where the
-//! shell says what it runs, the pane's running command is kept as its startup command. Relative
+//! shell says what it runs, the pane's running command is its startup command, listed on the
+//! sheet beside the pane's folder and edited there before it is kept. Relative
 //! folders, splits and agents back and forth are `overterm-saved-layouts`' and the app's own
 //! tests.
 
@@ -46,6 +47,22 @@ fn steps(run: &mut Run<'_>) {
     let asked = run.eventually(SOON, |drive| drive.view().find("layout.name").is_some());
     let view = run.view();
     run.check("Save Layout… asks its name over the window", asked, || view.to_string());
+    if says_commands {
+        // The sheet lists the pane with its command, which is the person's to change.
+        let listed = view.find("layout.command.0.0").is_some_and(|it| it.text.contains("sleep 120"));
+        run.check("the sheet lists each pane with its startup command", listed, || {
+            view.to_string()
+        });
+        let _ = run.drive().press("layout.command.0.0");
+        let _ = run.drive().key("end");
+        run.drive().type_text("0");
+        let edited = run.eventually(SOON, |drive| {
+            drive.view().find("layout.command.0.0").is_some_and(|it| it.text.contains("sleep 1200"))
+        });
+        let view = run.view();
+        run.check("a pane's startup command is edited on the sheet", edited, || view.to_string());
+        let _ = run.drive().press("layout.name");
+    }
     // Emptied, it is said; named, it is kept.
     for _ in 0..40 {
         let _ = run.drive().key("backspace");
@@ -66,8 +83,8 @@ fn steps(run: &mut Run<'_>) {
     run.check("and the question goes", gone, || view.to_string());
     if says_commands {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
-        let command = text.contains("\"command\"") && text.contains("sleep 120");
-        run.check("what the pane runs is its startup command", command, || text.clone());
+        let command = text.contains("\"command\"") && text.contains("sleep 1200");
+        run.check("the startup command is kept as the sheet had it", command, || text.clone());
     }
 
     palette(run, "Open Layout: Morning");

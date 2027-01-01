@@ -3,7 +3,8 @@
 //! alone — kept by name in `layouts.json` (`overterm-saved-layouts`), its tabs as they were
 //! split, each pane's folder relative to its checkout and its agent; opened again from ⌘K
 //! as an island of its own in a window of its own, its folders under the checkout in front,
-//! each agent started anew. A pane's running command is kept as its startup command, and its
+//! each agent started anew. A pane's running command is its startup command — listed on the
+//! save sheet beside its folder, the person's to change before it is kept —, and its
 //! Kubernetes pin by name: opened, the pin is made again by that name — or said lost — and
 //! the command typed once the shell waits, run, but left for the person's Return where the
 //! pane goes to production or its pin was lost.
@@ -170,14 +171,42 @@ fn tab_of(tab: &SavedTab, root: &str, running: &[Option<String>]) -> Tab {
     Tab { title: tab.custom_title.clone(), color: tab.color.clone(), panes, focused_pane: focused }
 }
 
-fn save(editing: &Editing, name: &str, workspace: &Workspace, cx: &App) -> Result<String, String> {
-    let layout =
-        layout_of(name, workspace, &editing.agents, cx).ok_or("There is no tab to save.")?;
-    let file = file(editing);
-    let saved = layout.name.clone();
+/// Kept under its name in `layouts.json`: the name it was kept by, or why it wasn't.
+fn keep(editing: &Editing, layout: &SavedLayout) -> Result<String, String> {
+    let name = SavedLayout::clean_name(&layout.name).ok_or("A layout needs a name.")?.to_owned();
+    let layout = SavedLayout { name: name.clone(), ..layout.clone() };
     // A small file: written before the sheet goes, so a failure is said.
-    saved::save(&layout, &file).map_err(|it| format!("layouts.json couldn’t be written: {it}"))?;
-    Ok(saved)
+    saved::save(&layout, &file(editing))
+        .map_err(|it| format!("layouts.json couldn’t be written: {it}"))?;
+    Ok(name)
+}
+
+/// The draft with the sheet's name and, for each pane without an agent, its command as
+/// edited (`commands` by tab, then by pane in its tab's order); an emptied one is none.
+pub fn edited(draft: &SavedLayout, name: &str, commands: &[Vec<String>]) -> SavedLayout {
+    let tabs = draft
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(t, tab)| {
+            let panes = tab.panes.map_leaves(&mut |p, leaf| {
+                let typed = commands.get(t).and_then(|it| it.get(p));
+                match (leaf.agent, typed) {
+                    (None, Some(typed)) => Leaf::new(
+                        leaf.folder.clone(),
+                        None,
+                        Some(typed.trim().to_owned()),
+                        leaf.kube_context.clone(),
+                        leaf.kube_namespace.clone(),
+                        None,
+                    ),
+                    _ => leaf.clone(),
+                }
+            });
+            Tab { panes, ..tab.clone() }
+        })
+        .collect();
+    SavedLayout { name: name.to_owned(), color: draft.color.clone(), tabs }
 }
 
 fn tell(words: String, window: &mut Window, cx: &mut App) {
@@ -358,15 +387,31 @@ fn ask_delete(editing: &Editing, name: &str, window: &mut Window, cx: &mut App) 
     });
 }
 
-// The name.
+// The sheet.
 
-/// Save Layout…'s one question: its name, over the window.
+/// One pane of the draft, as the sheet lists it.
+struct PaneRow {
+    /// Its tab and its place in it, in reading order.
+    tab: usize,
+    pane: usize,
+    folder: String,
+    pin: Option<String>,
+    /// What starts it: an agent's name, else its startup command, edited here.
+    agent: Option<&'static str>,
+    command: Option<Entity<Field>>,
+}
+
+/// Save Layout…: its name, and each pane's startup command, over the window (Swift's
+/// `SaveLayoutView`). A pane with an agent starts its agent; the others' lines are the
+/// person's to change before it is kept.
 pub struct NameSheet {
     editing: Editing,
+    draft: SavedLayout,
     field: Entity<Field>,
+    rows: Vec<PaneRow>,
     theme: ChromeTheme,
     said: Option<String>,
-    _hearing: Subscription,
+    _hearing: Vec<Subscription>,
 }
 
 impl EventEmitter<DismissEvent> for NameSheet {}
@@ -377,40 +422,88 @@ impl Focusable for NameSheet {
     }
 }
 
+/// What an agent's pane says it starts.
+fn agent_words(agent: SavedAgentName) -> &'static str {
+    match agent {
+        SavedAgentName::Claude => "Claude Code",
+        SavedAgentName::Codex => "Codex",
+        SavedAgentName::Opencode => "opencode",
+        SavedAgentName::Pi => "pi",
+        SavedAgentName::Gemini => "Gemini CLI",
+    }
+}
+
 fn ask_name(editing: &Editing, window: &mut Window, cx: &mut App) {
     let Some(workspace) = window.root::<Workspace>().flatten() else { return };
     let editing = editing.clone();
+    let here = workspace.read(cx);
+    let suggested = here.tabs().selected().map(|tab| {
+        tab.group()
+            .and_then(|g| here.tabs().group(g))
+            .map_or_else(|| tab.title().to_owned(), |g| g.name.clone())
+    });
+    let named = suggested.clone().filter(|it| SavedLayout::clean_name(it).is_some());
+    let draft = layout_of(named.as_deref().unwrap_or("Layout"), here, &editing.agents, cx);
+    let Some(draft) = draft else {
+        return tell("There is no tab to save.".into(), window, cx);
+    };
     workspace.update(cx, |it, cx| {
         let theme = *it.theme();
-        let suggested = it.tabs().selected().map(|tab| {
-            tab.group()
-                .and_then(|g| it.tabs().group(g))
-                .map_or_else(|| tab.title().to_owned(), |g| g.name.clone())
-        });
+        let colors = FieldColors {
+            text: theme.text,
+            dim: theme.text3,
+            selection: theme.accent.opacity(0.4),
+        };
         let view = cx.new(|cx| {
-            let field = cx.new(|cx| Field::new("The layout’s name", cx));
-            let colors = FieldColors {
-                text: theme.text,
-                dim: theme.text3,
-                selection: theme.accent.opacity(0.4),
-            };
+            let field = cx.new(|cx| Field::new("The layout’s name", cx).stops());
             field.update(cx, |it, cx| {
                 it.colors = colors;
-                if let Some(name) = suggested {
-                    it.set_text(&name, cx);
+                if let Some(name) = &suggested {
+                    it.set_text(name, cx);
                 }
             });
-            let hearing = here::subscribe(
-                &field,
-                window,
-                cx,
-                |this: &mut NameSheet, _, event, window, cx| match event {
-                    FieldEvent::Entered(_) => this.done(window, cx),
-                    FieldEvent::Escaped => cx.emit(DismissEvent),
-                    _ => {}
-                },
-            );
-            NameSheet { editing, field, theme, said: None, _hearing: hearing }
+            let mut rows = Vec::new();
+            for (t, tab) in draft.tabs.iter().enumerate() {
+                for (p, leaf) in tab.panes.leaves().into_iter().enumerate() {
+                    let command = leaf.agent.is_none().then(|| {
+                        let field = cx.new(|cx| Field::new("nothing — a shell", cx).stops());
+                        field.update(cx, |it, cx| {
+                            it.colors = colors;
+                            it.set_text(leaf.command.as_deref().unwrap_or_default(), cx);
+                        });
+                        field
+                    });
+                    rows.push(PaneRow {
+                        tab: t,
+                        pane: p,
+                        folder: if leaf.folder.is_empty() {
+                            "./".into()
+                        } else {
+                            leaf.folder.clone()
+                        },
+                        pin: leaf.kube_context.clone(),
+                        agent: leaf.agent.map(agent_words),
+                        command,
+                    });
+                }
+            }
+            let fields = std::iter::once(field.clone())
+                .chain(rows.iter().filter_map(|it| it.command.clone()));
+            let hearing = fields
+                .map(|field| {
+                    here::subscribe(
+                        &field,
+                        window,
+                        cx,
+                        |this: &mut NameSheet, _, event, window, cx| match event {
+                            FieldEvent::Entered(_) => this.done(window, cx),
+                            FieldEvent::Escaped => cx.emit(DismissEvent),
+                            _ => {}
+                        },
+                    )
+                })
+                .collect();
+            NameSheet { editing, draft, field, rows, theme, said: None, _hearing: hearing }
         });
         it.lay_over(&view, window, cx);
         let described = view.downgrade();
@@ -420,49 +513,163 @@ fn ask_name(editing: &Editing, window: &mut Window, cx: &mut App) {
                 |it| it.read(cx).describe(cx),
             )
         });
+        let pressed = view.downgrade();
+        it.press_over(move |id, window, cx| {
+            let sheet = pressed.upgrade()?;
+            let field = sheet.read(cx).field_of(id)?;
+            window.focus(&field.focus_handle(cx), cx);
+            Some(Ok(()))
+        });
     });
 }
 
 impl NameSheet {
+    /// The field a scenario's id names: the name's, or a pane's command.
+    fn field_of(&self, id: &str) -> Option<Entity<Field>> {
+        if id == "layout.name" {
+            return Some(self.field.clone());
+        }
+        self.rows.iter().find(|it| id == command_id(it)).and_then(|it| it.command.clone())
+    }
+
+    /// Each tab's panes' commands as typed, in reading order.
+    fn commands(&self, cx: &App) -> Vec<Vec<String>> {
+        let mut commands: Vec<Vec<String>> = vec![Vec::new(); self.draft.tabs.len()];
+        for row in &self.rows {
+            let typed = row.command.as_ref().map(|it| it.read(cx).text().to_owned());
+            if let Some(tab) = commands.get_mut(row.tab) {
+                tab.push(typed.unwrap_or_default());
+            }
+        }
+        commands
+    }
+
     fn done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.field.read(cx).text().to_owned();
         if SavedLayout::clean_name(&name).is_none() {
             self.said = Some("A layout needs a name.".into());
             return cx.notify();
         }
-        let editing = self.editing.clone();
+        let layout = edited(&self.draft, &name, &self.commands(cx));
+        let words = match keep(&self.editing, &layout) {
+            Ok(name) => format!("“{name}” is kept. ⌘K’s Open Layout opens it in any checkout."),
+            Err(why) => {
+                self.said = Some(why);
+                return cx.notify();
+            }
+        };
         cx.emit(DismissEvent);
-        window.defer(cx, move |window, cx| {
-            let Some(workspace) = window.root::<Workspace>().flatten() else { return };
-            let saved = save(&editing, &name, workspace.read(cx), cx);
-            let words = match saved {
-                Ok(name) => format!("“{name}” is kept. ⌘K’s Open Layout opens it in any checkout."),
-                Err(why) => why,
-            };
-            tell(words, window, cx);
-        });
+        window.defer(cx, move |window, cx| tell(words, window, cx));
     }
 
     fn describe(&self, cx: &App) -> Node {
         let field = Node::new("field").id("layout.name").text(self.field.read(cx).text());
         let mut node = Node::new("layout").id("layout.save").text("Save Layout").child(field);
+        for row in &self.rows {
+            let id = format!("layout.pane.{}.{}", row.tab, row.pane);
+            let mut pane = Node::new("row").id(&id).text(&row.folder);
+            if let Some(pin) = &row.pin {
+                pane = pane.child(Node::new("text").text(&format!("⎈ {pin}")));
+            }
+            pane = match (row.agent, &row.command) {
+                (Some(agent), _) => pane.child(Node::new("text").text(&format!("starts {agent}"))),
+                (None, Some(field)) => {
+                    pane.child(Node::new("field").id(&command_id(row)).text(field.read(cx).text()))
+                }
+                (None, None) => pane,
+            };
+            node = node.child(pane);
+        }
         if let Some(said) = &self.said {
             node = node.child(Node::new("note").id("layout.note").text(said));
         }
         node
     }
+
+    fn key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "tab" if event.keystroke.modifiers.shift => window.focus_prev(cx),
+            "tab" => window.focus_next(cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+}
+
+fn command_id(row: &PaneRow) -> String {
+    format!("layout.command.{}.{}", row.tab, row.pane)
 }
 
 impl Render for NameSheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let note =
-            self.said.clone().map(|it| div().px(px(14.0)).text_color(theme.orange_text).child(it));
-        let card = over_card("Save Layout", (px(460.0), px(130.0)), window, &theme)
+        let small = |words: String| div().text_size(px(11.0)).text_color(theme.text3).child(words);
+        let mut list = div()
+            .id("layout.panes")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap(px(6.0))
+            .px(px(14.0))
+            .py(px(8.0));
+        let mut tab_at = None;
+        for row in &self.rows {
+            if tab_at != Some(row.tab) {
+                tab_at = Some(row.tab);
+                let title = self.draft.tabs.get(row.tab).and_then(|it| it.title.clone());
+                let title = title.unwrap_or_else(|| format!("Tab {}", row.tab + 1));
+                list = list.child(div().pt(px(4.0)).text_color(theme.text2).child(title));
+            }
+            let folder = div().w(px(110.0)).flex_none().truncate().text_color(theme.text3);
+            let starts = match (row.agent, &row.command) {
+                (Some(agent), _) => div().child(format!("starts {agent}")),
+                (None, Some(field)) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(8.0))
+                    .py(px(3.0))
+                    .rounded(px(5.0))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.card)
+                    .child(field.clone()),
+                (None, None) => div(),
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(folder.child(row.folder.clone()))
+                    .children(row.pin.clone().map(|it| small(format!("⎈ {it}"))))
+                    .child(starts),
+            );
+        }
+        let note = self.said.clone().map(|it| div().text_color(theme.orange_text).child(it));
+        let high = px(170.0 + 30.0 * self.rows.len().min(8) as f32);
+        let card = over_card("Save Layout", (px(480.0), high), window, &theme)
+            .tab_group()
+            .on_key_down(cx.listener(Self::key))
             .text_size(px(12.5))
             .child(div().px(px(14.0)).pt(px(10.0)).child("Save the island as a layout"))
             .child(over_field(&self.field, &theme))
-            .children(note);
+            .child(list)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .px(px(14.0))
+                    .pb(px(10.0))
+                    .child(small(
+                        "A pane pinned to a production context gets its command typed; Return \
+                         is yours."
+                            .into(),
+                    ))
+                    .children(note),
+            );
         let ground =
             over_ground(card).on_any_mouse_down(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)));
         deferred(ground).with_priority(1)
@@ -591,6 +798,29 @@ mod tests {
         );
         assert_eq!(outside.panes.leaves()[0].folder, "/elsewhere");
         assert_eq!(outside.panes.leaves()[0].command.as_deref(), Some("make serve"));
+    }
+
+    #[test]
+    fn the_sheets_commands_replace_the_shells_and_leave_agents_be() {
+        let mut draft = layout();
+        let pinned =
+            Leaf::new("", None, Some("kubectl get pods".into()), Some("prod".into()), None, None);
+        draft.tabs[1].panes = Pane::Pane(pinned);
+        let commands =
+            vec![vec!["ignored for an agent".into(), "  make serve  ".into()], vec!["".into()]];
+        let kept = edited(&draft, "Evening", &commands);
+        assert_eq!(kept.name, "Evening");
+        assert_eq!(kept.color.as_deref(), Some("green"));
+        let first = kept.tabs[0].panes.leaves();
+        assert_eq!(first[0].agent, Some(SavedAgentName::Claude));
+        assert_eq!(first[0].command, None, "an agent's pane starts its agent");
+        assert_eq!(first[0].isolation, Some(saved::Isolation::Sandbox));
+        assert_eq!(first[1].command.as_deref(), Some("make serve"));
+        assert_eq!(first[1].folder, "api");
+        let second = kept.tabs[1].panes.leaves();
+        assert_eq!(second[0].command, None, "emptied: a shell");
+        assert_eq!(second[0].kube_context.as_deref(), Some("prod"), "its pin stays");
+        assert_eq!(kept.tabs[0].focused_pane, Some(1));
     }
 
     fn pin(context: &str, namespace: Option<&str>) -> SavedPin {
