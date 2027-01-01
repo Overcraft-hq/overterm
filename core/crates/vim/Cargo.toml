@@ -10,6 +10,7 @@ publish.workspace = true
 overterm-text = { path = "../text" }
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
 proptest.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

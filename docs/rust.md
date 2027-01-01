@@ -1378,6 +1378,10 @@ overterm-vim --open` says; what comes of it is under What people see.
   answered (`cargo test -p overterm-vim --test cases -- --ignored` asks the one
   installed again). Where the Swift engine isn't as Vim is, this one is, but for
   the groups named "not as Vim does"; each group says why.
+- **Swift's own answers to the same keys** are `Tests/Answers/vim` (written by
+  `VimAnswerTests`, docs/rust-answers.md), checked by `tests/answers.rs`; the
+  503 where this engine is as Vim is and Swift's isn't are written beside them
+  with the group's reason.
 - `tests/random.rs` presses any keys on any text (`PROPTEST_CASES=300000 cargo
   test --release -p overterm-vim --test random` for a long run).
 

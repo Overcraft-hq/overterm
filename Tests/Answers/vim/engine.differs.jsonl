@@ -1,0 +1,4 @@
+{"input":{"clipboard":null,"keys":"ci{x<esc>","text":"{\n    fo|o\n}"},"rust":{"after":"{\n    |x\n}","copied":"    foo\n"},"why":"testTextObjects: Vim: the line that takes the place of a block's has their indentation (:help 'autoindent')."}
+{"input":{"clipboard":null,"keys":"ci\"X<esc>","text":"a \"b\" |c \"d\""},"rust":{"after":"a \"b\"|X\"d\"","copied":" c "},"why":"testTextObjects: Vim: the strings of a line are counted from its start, so this is one (:help iquote)."}
+{"input":{"clipboard":null,"keys":"ox<cr>y<esc>u","text":"|ab"},"rust":{"after":"|ab","copied":null},"why":"testUndoRedo: Vim: the cursor goes back to where the command began (:help undo)."}
+{"input":{"clipboard":null,"keys":":%s/a/x\\ny/<cr>","text":"|a\nb"},"rust":{"after":"x\n|y\nb","copied":null},"why":"testExCommands: Vim: the cursor goes to the last line put in (:help :s)."}
