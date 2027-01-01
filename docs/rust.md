@@ -2736,6 +2736,23 @@ Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
   person's app keeps WebKit's own store for the app.
 - **Off a Mac** no page is laid in the window yet; the column says so and what
   is typed opens in the person's browser. WebView2 and WebKitGTK are to come.
+- **What a site may use** (`permissions`, `site`): the camera, the microphone,
+  screen sharing, notifications and the location, each asked on the page's own
+  question (the band over it), the answer kept per site and profile in
+  `browser-site-permissions.json` (Swift's file), listed in Settings ▸ Browser ▸
+  Site Permissions and in the site menu (the globe beside the address). A Don't
+  Allow is kept and holds; a page an agent drives is refused whatever was
+  decided. Notifications: WebKit gives an app's page none, so a shim in the
+  page's world (`permissions::page_script`, Swift's) defines `Notification`;
+  a post reaches the app's notifier (`Told::tell_page`) only while the site is
+  allowed and no agent drives the page, checked at every post, and is recorded
+  instead in an isolated run or a test. Screen sharing is asked each time — its
+  Allow is never kept — and the system's picker asks again; WebKit in an app
+  offers pages no `getDisplayMedia` today, so a page is told it isn't supported.
+  The location: WebKit of macOS 27 asks (`requestGeolocationPermissionForOrigin`),
+  earlier ones refuse without a question; a grant reaches the engine only where
+  `Platform::shares_location` says, never in an isolated run or a test.
+  Off a Mac there is no page to ask.
 
 - **Agents** (`agents`, given through the bridge as the feature Browser, on
   with `browser.enabled` and `browser.agentControl`, only where a page can be
@@ -2757,7 +2774,7 @@ network, evaluate, dialogs, cookies, storage), the
 page's own navigation held to the allowed hosts while an agent's call runs, the
 driving band (Take Over, Give Back, Stop), the console,
 network and storage drawer and the status line's counts, the new page's
-servers, full size (⌥⌘L), the site menu, private pages, profiles, passwords,
+servers, full size (⌥⌘L), the site menu's connection, zoom and site data, private pages, profiles, passwords,
 extensions, the inspector's commands, Device Mode, history and downloads.
 
 ### The files beside it (`overterm-files`)

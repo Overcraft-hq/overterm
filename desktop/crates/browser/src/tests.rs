@@ -773,3 +773,173 @@ fn the_shield_turns_a_sites_lists_off_and_on(cx: &mut TestAppContext) {
     stage.keys("enter");
     assert!(stage.cx.update(|_, cx| column.update(cx, |it, cx| it.shield_button(cx).is_none())));
 }
+
+#[gpui::test]
+fn notifications_location_and_screen_sharing_are_asked_and_kept(cx: &mut TestAppContext) {
+    use futures::channel::oneshot;
+    use overterm_browser::permissions::{Decision, Kind, PageNotice};
+    use overterm_browser::status_line::Tab;
+    use overterm_webview::{Event, Permission};
+
+    use crate::agents::Ask;
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab =
+        stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap().unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    let _ = ask(&mut stage, Ask::Load("https://ci.example/".into()));
+    let site = "https://ci.example";
+    let request = |id, kind| Permission {
+        id,
+        kinds: vec![kind],
+        site: site.into(),
+        host: "ci.example".into(),
+    };
+    let tell = |stage: &mut Stage, event: Event| {
+        let column = column.clone();
+        stage
+            .cx
+            .update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, event, window, cx)));
+    };
+    let asking = |stage: &mut Stage| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.read(cx).asking())
+    };
+    let decision = |stage: &mut Stage, kind| {
+        stage.cx.update(|_, cx| crate::permissions::decision(kind, site, "default", cx))
+    };
+    let answer = |stage: &mut Stage, grant| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| column.update(cx, |it, cx| it.answer_permission(grant, cx)));
+    };
+    let recorded = |stage: &mut Stage| {
+        let column = column.clone();
+        stage.cx.update(|_, cx| {
+            column.read(cx).recorded.iter().map(|it| it.title.clone()).collect::<Vec<_>>()
+        })
+    };
+    let notice = |id, title: &str| Event::Notification {
+        id,
+        notice: PageNotice::new(site, title, "all green", ""),
+    };
+
+    // Notifications: asked once, the question named; the page asking again meanwhile
+    // gets the same answer.
+    tell(&mut stage, Event::Permission(request(1, Kind::Notifications)));
+    tell(&mut stage, Event::Permission(request(2, Kind::Notifications)));
+    let question = stage.cx.update(|_, cx| column.read(cx).question());
+    assert_eq!(question.as_deref(), Some("Allow “ci.example” to send notifications?"));
+    answer(&mut stage, true);
+    assert_eq!(asking(&mut stage), 0, "both answered at once");
+    assert_eq!(decision(&mut stage, Kind::Notifications), Decision::Allow);
+    // Posted while allowed: recorded, as nothing may be shown here.
+    tell(&mut stage, notice(3, "Build finished"));
+    assert_eq!(recorded(&mut stage), ["Build finished"]);
+    // Blocked from Settings: nothing more, whatever the page's script says.
+    stage.cx.update(|_, cx| {
+        crate::permissions::set(Decision::Block, Kind::Notifications, site, "default", cx);
+    });
+    tell(&mut stage, notice(4, "sneaky"));
+    assert_eq!(recorded(&mut stage), ["Build finished"]);
+    tell(&mut stage, Event::Permission(request(5, Kind::Notifications)));
+    assert_eq!(asking(&mut stage), 0, "a denied one stays denied");
+
+    // Screen sharing: asked every time, an Allow never kept; a Don't Allow is.
+    tell(&mut stage, Event::Permission(request(6, Kind::Screen)));
+    assert_eq!(asking(&mut stage), 1);
+    answer(&mut stage, true);
+    assert_eq!(decision(&mut stage, Kind::Screen), Decision::Ask, "never granted silently");
+    tell(&mut stage, Event::Permission(request(7, Kind::Screen)));
+    assert_eq!(asking(&mut stage), 1, "asked again");
+    answer(&mut stage, false);
+    assert_eq!(decision(&mut stage, Kind::Screen), Decision::Block);
+    tell(&mut stage, Event::Permission(request(8, Kind::Screen)));
+    assert_eq!(asking(&mut stage), 0);
+
+    // The location: asked and kept, but this run never shares it — said in the console.
+    tell(&mut stage, Event::Permission(request(9, Kind::Location)));
+    assert_eq!(asking(&mut stage), 1);
+    answer(&mut stage, true);
+    assert_eq!(decision(&mut stage, Kind::Location), Decision::Allow);
+    let console = stage.cx.update(|_, cx| column.read(cx).drawer_lines(Tab::Console, cx));
+    assert!(
+        console.last().is_some_and(|it| it.0.contains("never shares the computer’s location")),
+        "{console:?}"
+    );
+
+    // An agent drives the page: refused without a question, nothing posted.
+    stage.cx.update(|_, cx| {
+        crate::permissions::set(Decision::Allow, Kind::Notifications, site, "default", cx);
+        crate::permissions::forget(site, "default", cx);
+    });
+    let _ = ask(&mut stage, Ask::Begin("Codex".into()));
+    tell(&mut stage, Event::Permission(request(10, Kind::Notifications)));
+    assert_eq!(asking(&mut stage), 0);
+    assert_eq!(decision(&mut stage, Kind::Notifications), Decision::Ask, "nothing kept");
+    stage.cx.update(|_, cx| {
+        crate::permissions::set(Decision::Allow, Kind::Notifications, site, "default", cx);
+    });
+    tell(&mut stage, notice(11, "from an agent's page"));
+    assert_eq!(recorded(&mut stage), ["Build finished"]);
+}
+
+#[gpui::test]
+fn the_site_menu_says_and_changes_a_sites_decisions(cx: &mut TestAppContext) {
+    use overterm_browser::permissions::{Decision, Kind};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    stage.cx.update(|_, cx| {
+        crate::permissions::set(
+            Decision::Allow,
+            Kind::Notifications,
+            "https://maps.example",
+            "default",
+            cx,
+        );
+    });
+    let press = |stage: &mut Stage, id: &str| {
+        let column = column.clone();
+        let id = id.to_owned();
+        stage.cx.update(move |window, cx| column.update(cx, |it, cx| it.press(&id, window, cx)))
+    };
+    assert!(press(&mut stage, "browser.site").is_none(), "no page, no site");
+    let _ = press(&mut stage, "browser.newPage");
+    stage.cx.update(|window, cx| {
+        column.update(cx, |it, cx| it.open("https://maps.example/", window, cx));
+    });
+    assert_eq!(press(&mut stage, "browser.site"), Some(Ok(())));
+    let text = |stage: &mut Stage, id: &str| {
+        let nodes = stage.cx.update(|_, cx| column.read(cx).nodes(cx));
+        let mut all = Vec::new();
+        for node in nodes {
+            all.extend(node.children.clone());
+            all.push(node);
+        }
+        all.into_iter().find(|it| it.id == id).map(|it| it.text.clone())
+    };
+    assert_eq!(
+        text(&mut stage, "browser.site.notifications").as_deref(),
+        Some("Notifications: Allow")
+    );
+    assert_eq!(text(&mut stage, "browser.site.screen").as_deref(), Some("Screen Sharing: Ask"));
+    assert_eq!(press(&mut stage, "browser.site.location.block"), Some(Ok(())));
+    assert_eq!(text(&mut stage, "browser.site.location").as_deref(), Some("Location: Block"));
+    assert!(
+        matches!(press(&mut stage, "browser.site.screen.allow"), Some(Err(_))),
+        "screen sharing is never allowed ahead"
+    );
+    let kept = stage.cx.update(|_, cx| {
+        crate::permissions::decision(Kind::Location, "https://maps.example", "default", cx)
+    });
+    assert_eq!(kept, Decision::Block);
+}

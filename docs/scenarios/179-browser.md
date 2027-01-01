@@ -39,7 +39,7 @@ Sorted: kept 901 · kept (window) 18 · unit 36 · unit, to write 0 · dropped 1
 | `browserPanelChecks` (E2ERunner+BrowserPanel) | 45 | kept | `browser::browser` |
 | `browserPortsChecks` (E2ERunner+BrowserUX) | 7 | kept | `browser::browser` |
 | `browserProfileChecks` (E2ERunner+BrowserProfiles) | 14 | kept | `browser::browser` |
-| `browserSitePermissionsChecks` (E2ERunner+BrowserSitePermissions) | 19 | kept | `browser::browser` |
+| `browserSitePermissionsChecks` (E2ERunner+BrowserSitePermissions) | 19 | kept | the menu's decisions, a Block kept in the file: `browser::pages`; the notification shim asked, posted and told a change: `overterm-webview tests/page.rs`; asked once, recorded, refused under an agent: `overterm-browser-column src/tests.rs::notifications_location_and_screen_sharing_are_asked_and_kept`; the rest (connection, zoom, site data, Site Settings…): `browser::browser` |
 | `browserSizeCaptureChecks` (E2ERunner+BrowserSizeCapture) | 31 | kept | `browser::browser` |
 | `browserStorageChecks` (E2ERunner+BrowserStorage) | 26 | kept | `browser::browser` |
 | `browserTabMenuChecks` (E2ERunner+BrowserUX) | 9 | kept | `browser::browser` |

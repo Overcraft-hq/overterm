@@ -11,16 +11,24 @@
 //! status #browser.shields "on"
 //! row #browser.download.<id> "report.pdf — Downloaded"
 //! status #browser.elsewhere "Pages can’t be shown inside the window…"
+//! button #browser.site "Site Permissions"
+//! list #browser.site.menu
+//!   status #browser.site.camera "Camera: Ask"
+//! status #browser.permission "Allow “ci.example” to send notifications?"
+//! row #browser.notice.0 "https://ci.example — Build finished"
 //! ```
 //!
 //! Pressed: `browser.newPage`, `browser.history`, `browser.history.<id>`
 //! (opens it), `browser.history.clear.<hour|today|all>`, `browser.device`
 //! (on or off), `browser.device.rotate`, `browser.device.<preset>`,
-//! `browser.page.<at>`, `browser.shields` (the site off or on again).
+//! `browser.page.<at>`, `browser.shields` (the site off or on again),
+//! `browser.site` (its menu shown or put away), `browser.site.<kind>.<ask|allow|block>`,
+//! `browser.permission.<allow|deny>` (the page's question answered).
 
 use gpui::{App, Context, Window};
 use overterm_browser::device::PRESETS;
 use overterm_browser::history::Range;
+use overterm_browser::permissions::{Decision, Kind};
 use overterm_window::Node;
 
 use crate::column::{Column, ELSEWHERE};
@@ -74,6 +82,28 @@ impl Column {
                 "off"
             }));
         }
+        if self.site_here().is_some() {
+            let site = Node::new("button").id("browser.site").text("Site Permissions");
+            nodes.push(if self.site_menu { site.state("selected") } else { site });
+        }
+        if self.site_menu {
+            let mut menu = Node::new("list").id("browser.site.menu");
+            for (kind, decision) in self.site_decisions(cx) {
+                menu = menu.child(
+                    Node::new("status")
+                        .id(&format!("browser.site.{}", kind.name()))
+                        .text(&overterm_browser::permissions::menu_title(kind, decision)),
+                );
+            }
+            nodes.push(menu);
+        }
+        if let Some(question) = self.question() {
+            nodes.push(Node::new("status").id("browser.permission").text(&question));
+        }
+        for (at, notice) in self.recorded.iter().enumerate() {
+            let words = format!("{} — {}", notice.site, notice.title);
+            nodes.push(Node::new("row").id(&format!("browser.notice.{at}")).text(&words));
+        }
         for item in self.downloads.items() {
             let words = format!("{} — {}", item.name, item.status());
             nodes.push(Node::new("row").id(&format!("browser.download.{}", item.id)).text(&words));
@@ -95,6 +125,14 @@ impl Column {
             "device" => self.toggle_device(cx),
             "device.rotate" => self.press_device(|it| it.rotate(), cx)?,
             "shields" => self.toggle_site_shields(cx),
+            "site" => {
+                self.site_here()?;
+                self.site_menu = !self.site_menu;
+            }
+            "permission.allow" | "permission.deny" => {
+                self.question()?;
+                self.answer_permission(rest == "permission.allow", cx);
+            }
             _ => {
                 if let Some(range) = rest.strip_prefix("history.clear.") {
                     let range = match range {
@@ -111,6 +149,14 @@ impl Column {
                         .find(|it| it.id.to_string() == entry)
                         .map(|it| it.url.clone())?;
                     self.open_from_history_now(&url, window, cx);
+                } else if let Some(choice) = rest.strip_prefix("site.") {
+                    let (kind, decision) = choice.split_once('.')?;
+                    let kind = Kind::from_name(kind)?;
+                    let decision = Decision::from_name(decision)?;
+                    if self.site_here().is_none() || !kind.decisions().contains(&decision) {
+                        return Some(Err(format!("nothing is {id}")));
+                    }
+                    self.decide_here(kind, decision, cx);
                 } else if let Some(at) = rest.strip_prefix("page.") {
                     let at: usize = at.parse().ok()?;
                     if self.pages().is_none_or(|it| at >= it.list().len()) {

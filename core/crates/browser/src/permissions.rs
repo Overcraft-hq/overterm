@@ -289,3 +289,131 @@ pub fn notification_state(decision: Decision) -> &'static str {
         Decision::Block => "denied",
     }
 }
+
+/// What a page's request for these kinds gets, each with its site's
+/// decision: [`outcome`], but screen sharing is never granted by a decision —
+/// each share is asked, and the system's own picker asks again — so its Allow
+/// counts as Ask. A Block holds.
+pub fn outcome_of(asked: &[(Kind, Decision)], agent_driving: bool) -> Outcome {
+    let decisions: Vec<Decision> = asked
+        .iter()
+        .map(|(kind, decision)| match (kind, decision) {
+            (Kind::Screen, Decision::Allow) => Decision::Ask,
+            (_, decision) => *decision,
+        })
+        .collect();
+    outcome(&decisions, agent_driving)
+}
+
+impl Kind {
+    /// Whether the person's Allow is kept for the site: not screen sharing,
+    /// asked every time. A Don't Allow is kept for every kind.
+    pub fn keeps_allow(self) -> bool {
+        self != Kind::Screen
+    }
+
+    /// The decisions Settings offers for it.
+    pub fn decisions(self) -> &'static [Decision] {
+        if self.keeps_allow() { &Decision::ALL } else { &[Decision::Ask, Decision::Block] }
+    }
+}
+
+/// The band's question for a page's request (Swift's `BrowserPageDialog`'s title).
+pub fn question(kinds: &[Kind], host: &str) -> String {
+    let who = if host.is_empty() { "This page".to_owned() } else { format!("“{host}”") };
+    match kinds {
+        [Kind::Notifications] => format!("Allow {who} to send notifications?"),
+        [Kind::Screen] => format!("Allow {who} to share your screen? The system asks which next."),
+        kinds => {
+            let nouns: Vec<&str> = kinds.iter().map(|it| it.noun()).collect();
+            format!("Allow {who} to use your {}?", nouns.join(" and "))
+        }
+    }
+}
+
+/// A site's decision as the site menu says it: `Camera: Block`.
+pub fn menu_title(kind: Kind, decision: Decision) -> String {
+    format!("{}: {}", kind.title(), decision.title())
+}
+
+/// The page world's handler the shim posts to (Swift's `BrowserWebNotifications.handler`).
+pub const NOTIFY_HANDLER: &str = "overtermNotify";
+
+/// What a page's `Notification` posts, capped as Swift caps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageNotice {
+    pub site: String,
+    pub title: String,
+    pub body: String,
+    pub tag: String,
+}
+
+impl PageNotice {
+    pub fn new(site: &str, title: &str, body: &str, tag: &str) -> Self {
+        let cut = |text: &str, most: usize| text.chars().take(most).collect::<String>();
+        Self {
+            site: site.to_owned(),
+            title: cut(title, 200),
+            body: cut(body, 1000),
+            tag: cut(tag, 100),
+        }
+    }
+}
+
+/// The shim at document start in the page's world (Swift's
+/// `BrowserWebNotifications.script`): WebKit gives an app's page no
+/// notifications of its own, so this defines `Notification` — its
+/// permission from `states` (the profile's decided sites, "granted" or
+/// "denied"; any other "default"), `requestPermission` asking the app, a
+/// notification posted to the app, which checks the decision at every post
+/// whatever the script says. And `getDisplayMedia`, where the engine has it,
+/// asks the app first: refused unless the person allows this share.
+pub fn page_script(states: &std::collections::BTreeMap<String, &'static str>) -> String {
+    let states = serde_json::to_string(states).unwrap_or_else(|_| "{}".to_owned());
+    format!(
+        r#"(() => {{
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.{NOTIFY_HANDLER};
+  if (!h) return;
+  const post = h.postMessage.bind(h);
+  const md = navigator.mediaDevices;
+  if (md && md.getDisplayMedia) {{
+    const own = md.getDisplayMedia.bind(md);
+    Object.defineProperty(md, 'getDisplayMedia', {{ value: (options) => post({{ type: 'screen' }}).then(
+      (ok) => ok ? own(options) : Promise.reject(new DOMException('Screen sharing was not allowed for this site', 'NotAllowedError')),
+      () => Promise.reject(new DOMException('Screen sharing was not allowed for this site', 'NotAllowedError'))), configurable: true }});
+  }}
+  let state = ({states})[location.origin] || 'default';
+  class Notification extends EventTarget {{
+    constructor(title, options) {{
+      super();
+      options = options || {{}};
+      this.title = String(title);
+      this.body = options.body ? String(options.body) : '';
+      this.tag = options.tag ? String(options.tag) : '';
+      this.onclick = null; this.onshow = null; this.onerror = null; this.onclose = null;
+      const fire = (ok) => {{ const e = new Event(ok ? 'show' : 'error'); this.dispatchEvent(e); const f = ok ? this.onshow : this.onerror; if (typeof f === 'function') f.call(this, e); }};
+      if (state !== 'granted') {{ setTimeout(() => fire(false), 0); return; }}
+      post({{ type: 'show', title: this.title, body: this.body, tag: this.tag }}).then(fire, () => fire(false));
+    }}
+    close() {{}}
+    static get permission() {{ return state; }}
+    static requestPermission(callback) {{
+      const p = state !== 'default' ? Promise.resolve(state) : post({{ type: 'request' }}).then((s) => {{ state = s; return s; }}, () => state);
+      if (typeof callback === 'function') p.then(callback);
+      return p;
+    }}
+  }}
+  Object.defineProperty(window, 'Notification', {{ value: Notification, writable: true, configurable: true }});
+  Object.defineProperty(window, '__overtermNotificationState', {{ value: (s) => {{ state = s; }}, configurable: false }});
+}})();"#
+    )
+}
+
+/// The script that tells an open page its notifications' state changed, so
+/// `Notification.permission` says it without a reload.
+pub fn state_script(decision: Decision) -> String {
+    format!(
+        "window.__overtermNotificationState && window.__overtermNotificationState('{}')",
+        notification_state(decision)
+    )
+}

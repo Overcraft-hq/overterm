@@ -4,7 +4,10 @@
 //! tab; History lists the visits Overterm's own file holds, opens one and
 //! clears them; Device Mode is on, turned, another device, off; Shields are
 //! on for a site and its shield turns them off for it, written to
-//! `browser.shieldsOff`. A page itself is `browser::live`'s, in a real window.
+//! `browser.shieldsOff`; the site menu says what a site may use, as the
+//! permissions' file written before the app opened holds it, and a Block
+//! from it is kept there (Swift's `browserSitePermissionsChecks`, its
+//! menu's part). A page itself is `browser::live`'s, in a real window.
 
 use std::time::Duration;
 
@@ -14,14 +17,29 @@ use overterm_platform::Folder;
 use crate::{Drive, Given, Run, Scenario, System, View};
 
 pub fn scenario() -> Scenario {
-    Scenario::new("Pages, History, Device Mode and Shields in the browser column", steps)
+    Scenario::new("Pages, History, Device Mode, Shields and site permissions in the browser column", steps)
         // Elsewhere a typed address opens in the person's own browser.
         .only(&[System::Mac])
         .given(given)
 }
 
-/// Two visits in the history's file, where the app keeps it.
+/// Where the app keeps what sites may use.
+fn permissions_file(folders: &overterm_platform::Folders) -> std::path::PathBuf {
+    folders.path(Folder::Support).join("browser-site-permissions.json")
+}
+
+/// Two visits in the history's file, where the app keeps it; a site's
+/// notifications allowed and its location blocked, in Swift's format.
 fn given(given: &mut Given) -> Result<(), String> {
+    let mut book = overterm_browser::permissions::Book::default();
+    use overterm_browser::permissions::{Decision, Kind};
+    book.set(Decision::Allow, Kind::Notifications, "https://maps.example", "default");
+    book.set(Decision::Block, Kind::Location, "https://maps.example", "default");
+    let file = permissions_file(given.platform().folders());
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    overterm_platform::kept::write(&file, book.to_json().as_bytes()).map_err(|error| error.to_string())?;
     let file = given.platform().folders().path(Folder::Support).join("BrowserHistory.sqlite");
     let store = HistoryStore::open(&file);
     if !store.is_open() {
@@ -137,4 +155,37 @@ fn steps(run: &mut Run<'_>) {
     run.drive().type_text("localhost:3000\r");
     let view = run.view();
     run.check("a local server has none", view.find("browser.shields").is_none(), || view.to_string());
+
+    // The site menu: what the file holds for the site, Ask for the rest.
+    let _ = run.drive().press("browser.newPage");
+    run.drive().type_text("https://maps.example/\r");
+    let _ = run.drive().press("browser.site");
+    let said = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        text(&view, "browser.site.notifications").as_deref() == Some("Notifications: Allow")
+            && text(&view, "browser.site.location").as_deref() == Some("Location: Block")
+    });
+    let view = run.view();
+    run.check("the site menu says what the file holds for the site", said, || view.to_string());
+    run.check(
+        "screen sharing is asked",
+        text(&view, "browser.site.screen").as_deref() == Some("Screen Sharing: Ask"),
+        || view.to_string(),
+    );
+    let ahead = run.drive().press("browser.site.screen.allow");
+    run.check("screen sharing is never allowed ahead", ahead.is_err(), || format!("{ahead:?}"));
+    let _ = run.drive().press("browser.site.screen.block");
+    let file = permissions_file(run.drive().platform().folders());
+    let kept = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let written = std::fs::read_to_string(&file).unwrap_or_default();
+        let book = overterm_browser::permissions::Book::from_json(&written).unwrap_or_default();
+        use overterm_browser::permissions::{Decision, Kind};
+        text(&drive.view(), "browser.site.screen").as_deref() == Some("Screen Sharing: Block")
+            && book.decision(Kind::Screen, "https://maps.example", "default") == Decision::Block
+            && book.decision(Kind::Notifications, "https://maps.example", "default") == Decision::Allow
+    });
+    let view = run.view();
+    run.check("a Block from it is kept in the file, the rest with it", kept, || {
+        format!("{view}\n{}", std::fs::read_to_string(&file).unwrap_or_default())
+    });
 }

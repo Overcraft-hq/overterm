@@ -22,6 +22,7 @@ mod keys;
 mod pages;
 mod permissions;
 mod shields;
+mod site;
 #[cfg(test)]
 mod tests;
 
@@ -84,6 +85,21 @@ pub struct Server {
     pub place: String,
     pub port: u16,
     pub url: String,
+}
+
+/// A notification a page posts, shown by the app's notifier: whether its
+/// page is in sight now.
+pub type Notices = Rc<dyn Fn(&overterm_browser::permissions::PageNotice, bool, &mut App)>;
+
+/// What pages reach outside the app, as the app's platform allows.
+#[derive(Clone, Default)]
+pub struct System {
+    /// The app's notifier; none records them instead (a test, an isolated
+    /// run: nothing is shown).
+    pub notices: Option<Notices>,
+    /// `Platform::shares_location`: a page the person allowed gets the
+    /// computer's location from its engine. Never in a test or an isolated run.
+    pub shares_location: bool,
 }
 
 /// A setting written by the column itself, as the person's own edit.
@@ -227,6 +243,12 @@ impl BrowserPanel {
     /// Shields) through `writes`.
     pub fn with_writes(self, writes: Writes, cx: &mut App) -> Self {
         self.0.update(cx, |it, _| it.writes = Some(writes));
+        self
+    }
+
+    /// The same, its pages' notifications and location reaching what `system` says.
+    pub fn with_system(self, system: System, cx: &mut App) -> Self {
+        self.0.update(cx, |it, _| it.system = system);
         self
     }
 

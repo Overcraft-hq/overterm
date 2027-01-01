@@ -19,7 +19,7 @@ use overterm_browser::device;
 use overterm_browser::driving;
 use overterm_browser::links::url_from_typed;
 use overterm_browser::network::{Console, NetworkLog};
-use overterm_browser::permissions::{self, Decision, Outcome as Granted};
+use overterm_browser::permissions::{self, Decision, Kind, Outcome as Granted};
 use overterm_browser::status_line::{self, Facts, Mode, Tab};
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
@@ -156,6 +156,13 @@ pub(crate) struct Column {
     /// What Shields went by when last laid; how the column writes a setting.
     pub(crate) shields_wanted: crate::shields::Wanted,
     pub(crate) writes: Option<crate::Writes>,
+    /// What pages' notifications and the location reach outside the app.
+    pub(crate) system: crate::System,
+    /// The notifications posted this run, where they weren't shown
+    /// (recorded: a test, an isolated run).
+    pub(crate) recorded: Vec<permissions::PageNotice>,
+    /// The site menu shows, under the toolbar.
+    pub(crate) site_menu: bool,
     reading: Option<Task<()>>,
     _heard: Vec<Subscription>,
 }
@@ -230,6 +237,9 @@ impl Column {
             device_scale: Rc::default(),
             shields_wanted: Default::default(),
             writes: None,
+            system: crate::System::default(),
+            recorded: Vec::new(),
+            site_menu: false,
             reading: None,
             _heard: vec![field, left],
         }
@@ -341,6 +351,11 @@ impl Column {
         }
     }
 
+    /// Every tab's pages.
+    pub(crate) fn tabs_pages(&self) -> impl Iterator<Item = &Pages> {
+        self.tabs.values()
+    }
+
     pub(crate) fn pages(&self) -> Option<&Pages> {
         self.tabs.get(&self.front?)
     }
@@ -429,7 +444,9 @@ impl Column {
                 }
             });
             let profile = overterm_browser::profiles::profile(Some(&profile), &list);
+            let notifications = crate::permissions::book(cx).notification_states(&profile.id);
             let config = Config {
+                permissions: Some(overterm_webview::Permissions { notifications }),
                 store: self.store,
                 user_agent: device::fallback(wishes.user_agent, &wishes.user_agent_custom),
                 application_name: device::application_name(wishes.user_agent, &self.safari),
@@ -507,6 +524,7 @@ impl Column {
                 cx.notify();
             }
             Event::Permission(asked) => self.requested(id, asked, cx),
+            Event::Notification { id: asked, notice } => self.notified(id, asked, notice, cx),
             Event::Download(event) => self.downloaded(id, event, window, cx),
             Event::Dialog(_) => {
                 let said = "The page opened a dialog: its script waits on it.";
@@ -1164,14 +1182,17 @@ impl Column {
             .and_then(|tab| self.drives.get(&tab))
             .is_some_and(|it| it.state.is_some());
         let profile = self.profile_of(id);
-        let decisions: Vec<Decision> = asked
+        let decisions: Vec<(Kind, Decision)> = asked
             .kinds
             .iter()
-            .map(|kind| crate::permissions::decision(*kind, &asked.site, &profile, cx))
+            .map(|kind| (*kind, crate::permissions::decision(*kind, &asked.site, &profile, cx)))
             .collect();
         let view = self.views.get(&id).and_then(|it| it.view.clone());
-        match permissions::outcome(&decisions, driving) {
-            Granted::Grant => view.iter().for_each(|it| it.answer_permission(asked.id, true)),
+        match permissions::outcome_of(&decisions, driving) {
+            Granted::Grant => {
+                let grant = self.may_grant(id, &asked);
+                view.iter().for_each(|it| it.answer_permission(asked.id, grant));
+            }
             Granted::Deny => view.iter().for_each(|it| it.answer_permission(asked.id, false)),
             Granted::RefusedForAgent => {
                 view.iter().for_each(|it| it.answer_permission(asked.id, false));
@@ -1194,7 +1215,9 @@ impl Column {
         page.map_or_else(|| PROFILE.to_owned(), |it| it.profile.clone())
     }
 
-    /// The person answers the page's request: kept for its site.
+    /// The person answers the page's request: kept for its site — a Don't
+    /// Allow always, an Allow but for screen sharing, asked each time. The
+    /// same request the page made again meanwhile gets the same answer.
     pub(crate) fn answer_permission(&mut self, grant: bool, cx: &mut Context<Self>) {
         let Some(id) = self.pages().and_then(|it| it.active()).map(|it| it.id) else { return };
         let Some(at) = self.asking.iter().position(|it| it.0 == id) else { return };
@@ -1202,10 +1225,27 @@ impl Column {
         let decision = if grant { Decision::Allow } else { Decision::Block };
         let profile = self.profile_of(id);
         for kind in &asked.kinds {
+            if grant && !kind.keeps_allow() {
+                continue;
+            }
             crate::permissions::set(decision, *kind, &asked.site, &profile, cx);
         }
+        let same = |it: &(u64, overterm_webview::Permission)| {
+            it.0 == id && it.1.site == asked.site && it.1.kinds == asked.kinds
+        };
+        let mut answered = vec![asked.id];
+        self.asking.retain(|it| {
+            let is_same = same(it);
+            if is_same {
+                answered.push(it.1.id);
+            }
+            !is_same
+        });
+        let engine_grant = grant && self.may_grant(id, &asked);
         if let Some(view) = self.views.get(&id).and_then(|it| it.view.clone()) {
-            view.answer_permission(asked.id, grant);
+            for number in answered {
+                view.answer_permission(number, engine_grant);
+            }
         }
         cx.notify();
     }
@@ -1215,8 +1255,7 @@ impl Column {
         let id = self.pages()?.active()?.id;
         let (_, asked) = self.asking.iter().find(|it| it.0 == id)?;
         let theme = &self.theme;
-        let nouns: Vec<&str> = asked.kinds.iter().map(|it| it.noun()).collect();
-        let words = format!("{} wants to use your {}.", asked.host, nouns.join(" and "));
+        let words = permissions::question(&asked.kinds, &asked.host);
         let pill = |label: &'static str| {
             div()
                 .px(px(10.0))
@@ -1249,6 +1288,13 @@ impl Column {
                     .on_click(cx.listener(|this, _, _, cx| this.answer_permission(true, cx))),
             );
         Some(band.into_any_element())
+    }
+
+    /// The question the page in sight waits on the person for.
+    pub(crate) fn question(&self) -> Option<String> {
+        let id = self.pages()?.active()?.id;
+        let (_, asked) = self.asking.iter().find(|it| it.0 == id)?;
+        Some(permissions::question(&asked.kinds, &asked.host))
     }
 
     /// The requests the person is asked about now.
@@ -1625,6 +1671,7 @@ impl Column {
             .child(dim(forward, state.can_go_forward))
             .child(again)
             .child(address)
+            .children(self.site_button(cx))
             .children(access)
             .children(profile)
             .children(self.shield_button(cx))
@@ -2144,6 +2191,7 @@ impl Render for Column {
             .text_color(theme.text)
             .child(self.toolbar(&state, cx))
             .children(self.profile_strip(cx))
+            .children(self.site_strip(cx))
             .children(self.chips(cx))
             .children(self.device_bar(cx))
             .children(self.driving_band(cx))

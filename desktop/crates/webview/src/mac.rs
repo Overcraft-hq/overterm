@@ -24,9 +24,9 @@ use objc2_web_kit::{
     WKContentWorld, WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
     WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
     WKNavigationResponsePolicy, WKNavigationType, WKPermissionDecision, WKScriptMessage,
-    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKUserContentController, WKUserScript,
-    WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
-    WKWindowFeatures,
+    WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKSecurityOrigin, WKUIDelegate,
+    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -44,6 +44,39 @@ use crate::{
 
 /// How a device's request is answered: WebKit's handler, kept until then.
 type Decides = block2::RcBlock<dyn Fn(WKPermissionDecision)>;
+
+/// How the page's shim is answered: its promise's handler, kept until then.
+type Replies = block2::RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
+
+/// A request waiting on the app, by what answers it.
+enum Waits {
+    /// The engine's own: a device, the location.
+    Engine(Decides),
+    /// The shim's `Notification.requestPermission`: answered with the state.
+    Notifications(Replies),
+    /// The shim's `getDisplayMedia` or a notification to show: yes or no.
+    Script(Replies),
+}
+
+impl Waits {
+    fn answer(self, grant: bool) {
+        match self {
+            Waits::Engine(done) => done.call((if grant {
+                WKPermissionDecision::Grant
+            } else {
+                WKPermissionDecision::Deny
+            },)),
+            Waits::Notifications(reply) => {
+                let state = NSString::from_str(if grant { "granted" } else { "denied" });
+                reply.call((Retained::as_ptr(&state).cast_mut().cast(), std::ptr::null_mut()));
+            }
+            Waits::Script(reply) => {
+                let said = NSNumber::new_bool(grant);
+                reply.call((Retained::as_ptr(&said).cast_mut().cast(), std::ptr::null_mut()));
+            }
+        }
+    }
+}
 
 /// How a dialog is answered: WebKit's handler, kept until then.
 enum Waiting {
@@ -68,7 +101,7 @@ pub struct Told {
     /// The dialogs the page waits on, first first.
     dialogs: RefCell<Vec<(Dialog, Waiting)>>,
     /// The devices' requests waiting on an answer, by number.
-    asks: RefCell<Vec<(u64, Decides)>>,
+    asks: RefCell<Vec<(u64, Waits)>>,
     next_ask: Cell<u64>,
     /// The app's own pages: where they go, instead of all of the above.
     goes: Option<Goes>,
@@ -84,6 +117,35 @@ pub struct Told {
 }
 
 type Goes = std::rc::Rc<dyn Fn(&crate::Going) -> bool>;
+
+impl Told {
+    /// A request kept until the app answers it by its number, and told.
+    fn ask(
+        &self,
+        waits: Waits,
+        kinds: Vec<overterm_browser::permissions::Kind>,
+        site: String,
+        host: String,
+    ) {
+        let id = self.number();
+        self.asks.borrow_mut().push((id, waits));
+        let _ = self.tell.unbounded_send(Event::Permission(Permission { id, kinds, site, host }));
+    }
+
+    fn number(&self) -> u64 {
+        let id = self.next_ask.get() + 1;
+        self.next_ask.set(id);
+        id
+    }
+}
+
+/// An origin's site as decisions are kept, and its host.
+fn site_of(origin: &WKSecurityOrigin) -> (String, String) {
+    // SAFETY: the origin's properties, read on the main thread.
+    let (scheme, host, port) =
+        unsafe { (origin.protocol().to_string(), origin.host().to_string(), origin.port()) };
+    (overterm_browser::permissions::site(&scheme, &host, port as i64), host)
+}
 
 define_class!(
     // SAFETY: NSObject asks nothing of who comes from it, and this has no `Drop`.
@@ -219,12 +281,7 @@ define_class!(
                 (origin.protocol().to_string(), origin.host().to_string(), origin.port())
             };
             let site = permissions::site(&scheme, &host, port as i64);
-            let told = self.ivars();
-            let id = told.next_ask.get() + 1;
-            told.next_ask.set(id);
-            told.asks.borrow_mut().push((id, decision.copy()));
-            let _ =
-                told.tell.unbounded_send(Event::Permission(Permission { id, kinds, site, host }));
+            self.ivars().ask(Waits::Engine(decision.copy()), kinds, site, host);
         }
 
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
@@ -260,6 +317,23 @@ define_class!(
         ) {
             let waiting = Waiting::Prompt(done.copy());
             self.dialog(DialogKind::Prompt, message, default_text, frame, waiting);
+        }
+    }
+
+    // WebKit of macOS 27 and later asks it; earlier, a page's location is
+    // refused without a question.
+    impl Delegate {
+        #[unsafe(method(webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:))]
+        fn location(
+            &self,
+            _: &WKWebView,
+            origin: &WKSecurityOrigin,
+            _: &WKFrameInfo,
+            decision: &block2::DynBlock<dyn Fn(WKPermissionDecision)>,
+        ) {
+            use overterm_browser::permissions::Kind;
+            let (site, host) = site_of(origin);
+            self.ivars().ask(Waits::Engine(decision.copy()), vec![Kind::Location], site, host);
         }
     }
 );
@@ -303,6 +377,86 @@ define_class!(
 impl Console {
     fn new(tell: UnboundedSender<Event>, main: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(main).set_ivars(Heard { tell });
+        // SAFETY: NSObject's own initialiser.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+/// What the page's permissions shim posts: the page's delegate, whose
+/// requests it keeps. Weak: the delegate holds the scripts' controller, which
+/// holds this.
+pub struct Asking {
+    delegate: objc2::rc::Weak<Delegate>,
+}
+
+define_class!(
+    // SAFETY: NSObject asks nothing of who comes from it, and this has no `Drop`.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Asking]
+    struct Notify;
+
+    unsafe impl NSObjectProtocol for Notify {}
+
+    // WebKit calls it on the main thread, with the message alive for the
+    // call; the reply is copied, kept and called once.
+    unsafe impl WKScriptMessageHandlerWithReply for Notify {
+        #[unsafe(method(userContentController:didReceiveScriptMessage:replyHandler:))]
+        fn received(
+            &self,
+            _: &WKUserContentController,
+            message: &WKScriptMessage,
+            reply: &block2::DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>,
+        ) {
+            let refuse = || {
+                let why = NSString::from_str("refused");
+                reply.call((std::ptr::null_mut(), Retained::as_ptr(&why).cast_mut()));
+            };
+            let Some(delegate) = self.ivars().delegate.load() else { return refuse() };
+            // SAFETY: the message's body and frame, read on the main thread.
+            let (body, origin) = unsafe { (message.body(), message.frameInfo().securityOrigin()) };
+            let Some(body) = body.downcast_ref::<NSDictionary>() else { return refuse() };
+            let text = |key: &str| {
+                let value = body.objectForKey(&NSString::from_str(key));
+                value.and_then(|it| it.downcast_ref::<NSString>().map(NSString::to_string))
+            };
+            let (site, host) = site_of(&origin);
+            let told = delegate.ivars();
+            use overterm_browser::permissions::{Kind, PageNotice};
+            match text("type").as_deref() {
+                Some("request") => {
+                    told.ask(
+                        Waits::Notifications(reply.copy()),
+                        vec![Kind::Notifications],
+                        site,
+                        host,
+                    );
+                }
+                Some("screen") => {
+                    told.ask(Waits::Script(reply.copy()), vec![Kind::Screen], site, host);
+                }
+                Some("show") => {
+                    let (title, words, tag) = (text("title"), text("body"), text("tag"));
+                    let notice = PageNotice::new(
+                        &site,
+                        title.as_deref().unwrap_or_default(),
+                        words.as_deref().unwrap_or_default(),
+                        tag.as_deref().unwrap_or_default(),
+                    );
+                    let id = told.number();
+                    told.asks.borrow_mut().push((id, Waits::Script(reply.copy())));
+                    let _ = told.tell.unbounded_send(Event::Notification { id, notice });
+                }
+                _ => refuse(),
+            }
+        }
+    }
+);
+
+impl Notify {
+    fn new(delegate: &Retained<Delegate>, main: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(main)
+            .set_ivars(Asking { delegate: objc2::rc::Weak::from_retained(delegate) });
         // SAFETY: NSObject's own initialiser.
         unsafe { msg_send![super(this), init] }
     }
@@ -743,6 +897,8 @@ pub struct Page {
     scripts: Retained<WKUserContentController>,
     /// WebKit holds it weakly: this keeps it; none where WebKit has no such delegate.
     network: Option<Retained<Network>>,
+    /// Its sites' notifications and screen sharing ask the app.
+    asking: bool,
     main: MainThreadMarker,
 }
 
@@ -807,6 +963,29 @@ impl Page {
         };
         let delegate = Delegate::new(tell, None, main);
         delegate.ivars().controller.replace(Some(scripts.clone()));
+        let asking = config.permissions.as_ref().map(|it| {
+            let source = overterm_browser::permissions::page_script(&it.notifications);
+            let notify = Notify::new(&delegate, main);
+            // SAFETY: WebKit's classes, on the main thread: the shim in the
+            // page's own world, every frame, its handler there.
+            unsafe {
+                let script =
+                    WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                        WKUserScript::alloc(main),
+                        &NSString::from_str(&source),
+                        WKUserScriptInjectionTime::AtDocumentStart,
+                        false,
+                        &WKContentWorld::pageWorld(main),
+                    );
+                scripts.addUserScript(&script);
+                scripts.addScriptMessageHandlerWithReply_contentWorld_name(
+                    ProtocolObject::from_ref(&*notify),
+                    &WKContentWorld::pageWorld(main),
+                    &NSString::from_str(overterm_browser::permissions::NOTIFY_HANDLER),
+                );
+            }
+        });
+        let asking = asking.is_some();
         // SAFETY: the delegates are held as long as the view, and taken off it first.
         unsafe {
             view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -823,7 +1002,7 @@ impl Page {
         view.setHidden(true);
         host.addSubview(&view);
         let console = Some(console);
-        Some(Self { view, host, delegate, console, own: None, scripts, network, main })
+        Some(Self { view, host, delegate, console, own: None, scripts, network, asking, main })
     }
 
     pub fn load(&self, address: &str, personal: bool) {
@@ -952,12 +1131,8 @@ impl Page {
             let at = asks.iter().position(|it| it.0 == id);
             at.map(|at| asks.remove(at).1)
         };
-        if let Some(done) = waiting {
-            done.call((if grant {
-                WKPermissionDecision::Grant
-            } else {
-                WKPermissionDecision::Deny
-            },));
+        if let Some(waits) = waiting {
+            waits.answer(grant);
         }
     }
 
@@ -1192,8 +1367,8 @@ impl Drop for Page {
             downloads.end_all();
         }
         let asks = std::mem::take(&mut *self.delegate.ivars().asks.borrow_mut());
-        for (_, done) in asks {
-            done.call((WKPermissionDecision::Deny,));
+        for (_, waits) in asks {
+            waits.answer(false);
         }
         // SAFETY: on the main thread. WebKit may keep the view a while; it must
         // not call a delegate that is gone.
@@ -1210,6 +1385,12 @@ impl Drop for Page {
                 &NSString::from_str(hears),
                 &WKContentWorld::pageWorld(self.main),
             );
+            if self.asking {
+                self.scripts.removeScriptMessageHandlerForName_contentWorld(
+                    &NSString::from_str(overterm_browser::permissions::NOTIFY_HANDLER),
+                    &WKContentWorld::pageWorld(self.main),
+                );
+            }
         }
         let _ = &self.console;
         if let Some(own) = &self.own {

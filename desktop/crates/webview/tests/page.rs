@@ -422,6 +422,83 @@ mod mac {
         assert_eq!(wait("denied", page.evaluate("window.said")), Ok("\"NotAllowedError\"".into()));
     }
 
+    /// What its site may use, asked of the app: the page's `Notification`
+    /// asks and posts through it, its `getDisplayMedia` (where WebKit has one)
+    /// asks first — denied here, so nothing is shared. The location is never
+    /// asked here: a test never reaches it.
+    fn permissions(host: &Host, address: &str) {
+        use overterm_browser::permissions::{Decision, Kind};
+        let (tell, mut told) = mpsc::unbounded();
+        let permissions = overterm_webview::Permissions::default();
+        let config =
+            Config { store: Store::Memory, permissions: Some(permissions), ..Config::default() };
+        let page = WebView::new(host, &config, tell).expect("a page");
+        page.load(address);
+        pump_until("the page", || page.state().address == address && !page.state().is_loading);
+        let now = || wait("its permission", page.evaluate("Notification.permission"));
+        assert_eq!(now(), Ok("\"default\"".into()));
+        let asked = page.call("return await Notification.requestPermission();", World::Page);
+        let mut request = None;
+        pump_until("the question", || {
+            for event in heard(&mut told) {
+                if let Event::Permission(it) = event {
+                    request = Some(it);
+                }
+            }
+            request.is_some()
+        });
+        let request = request.expect("asked");
+        assert_eq!(request.kinds, [Kind::Notifications]);
+        assert_eq!(request.site, address.trim_end_matches('/'));
+        page.answer_permission(request.id, true);
+        assert_eq!(wait("granted", asked), Ok("granted".into()));
+        let shown = page.call(
+            "return await new Promise(r => { const n = new Notification('Build finished', {body: 'all green'}); n.onshow = () => r('shown'); n.onerror = () => r('refused'); });",
+            World::Page,
+        );
+        let mut posted = None;
+        pump_until("the notification", || {
+            for event in heard(&mut told) {
+                if let Event::Notification { id, notice } = event {
+                    posted = Some((id, notice));
+                }
+            }
+            posted.is_some()
+        });
+        let (id, notice) = posted.expect("posted");
+        assert_eq!((notice.title.as_str(), notice.body.as_str()), ("Build finished", "all green"));
+        page.answer_permission(id, false);
+        assert_eq!(wait("refused by the app", shown), Ok("refused".into()));
+        page.tell_notifications(Decision::Block);
+        pump_until("told", || now() == Ok("\"denied\"".into()));
+
+        let has = wait(
+            "screen sharing",
+            page.evaluate("!!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)"),
+        );
+        if has != Ok("true".into()) {
+            println!("page: no screen sharing in this web view; not asked");
+            return;
+        }
+        let shared = page.call(
+            "try { await navigator.mediaDevices.getDisplayMedia({video: true}); return 'shared'; } catch (e) { return e.name; }",
+            World::Page,
+        );
+        let mut request = None;
+        pump_until("the screen's question", || {
+            for event in heard(&mut told) {
+                if let Event::Permission(it) = event {
+                    request = Some(it);
+                }
+            }
+            request.is_some()
+        });
+        let request = request.expect("asked");
+        assert_eq!(request.kinds, [Kind::Screen]);
+        page.answer_permission(request.id, false);
+        assert_eq!(wait("not shared", shared), Ok("NotAllowedError".into()));
+    }
+
     fn download_events(
         told: &mut mpsc::UnboundedReceiver<Event>,
         what: &str,
@@ -622,6 +699,7 @@ mod mac {
         downloads(&page, &mut told, &address);
         device(&page, &address);
         shields(&page, &address);
+        permissions(&host, &address);
 
         // A port of the test's own, closed again: refused at once. Port 1 may
         // be filtered on a CI runner, where the load waits out its timeout.
