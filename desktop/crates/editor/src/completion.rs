@@ -17,6 +17,7 @@ use overterm_text::{Change, Edit, Kind, Rope, Splice};
 
 use crate::bridge::{Since, moved};
 use crate::keys;
+use crate::knowing::Knower;
 use crate::matching::{self, LONGEST_QUERY, Matcher, is_name};
 use crate::note::Listed;
 use crate::pane::EditorPane;
@@ -290,6 +291,11 @@ impl EditorPane {
             self.complete(false, Some(typed), cx);
             return;
         }
+        let knows = self.options.knower.as_ref().filter(|_| self.service.server.is_none());
+        if knows.is_some_and(|knower| knower.0.opens(typed)) {
+            self.complete(true, Some(typed), cx);
+            return;
+        }
         if !self.options.completions || !is_name(typed) {
             return;
         }
@@ -298,6 +304,15 @@ impl EditorPane {
         if start.is_some_and(|start| self.text().slice(start..caret).chars().nth(1).is_some()) {
             self.complete(false, None, cx);
         }
+    }
+
+    /// Who knows the text's words where no server does: set as the pane goes on, when what
+    /// it knows comes later than the pane or is another's — a console's connection. What
+    /// the last one offered goes with it.
+    pub fn set_knower(&mut self, knower: Option<Knower>, cx: &mut Context<Self>) {
+        self.options.knower = knower;
+        self.hover = None;
+        self.dismiss_completion(cx);
     }
 
     pub(crate) fn show_completions(
@@ -356,9 +371,10 @@ impl EditorPane {
             && let Some(knower) = self.options.knower.clone()
         {
             let offers = knower.0.offers(self.text(), caret, cx);
+            let is_incomplete = knower.0.is_incomplete();
             let task = cx.spawn(async move |pane, cx| {
                 let items = offers.await;
-                let answer = Ok(Completions { items, is_incomplete: false });
+                let answer = Ok(Completions { items, is_incomplete });
                 let _ = pane.update(cx, |pane, cx| pane.completions_came(answer, cx));
             });
             completing.asking = Some((Since::default(), task));
