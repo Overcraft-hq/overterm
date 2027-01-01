@@ -1583,14 +1583,23 @@ what is changed in it, and how it goes to a newer version).
     (`tests/real.rs`): what a word is, a mistake made and gone, a name completed,
     what a call takes, the definition and every place in the other file, the
     symbols, a new name in both files and the server hearing of the one that
-    isn't open, the whole text formatted, Restart, and nothing left running. On
-    macOS 27 clangd (Xcode's), gopls 0.24 and sourcekit-lsp (Xcode's) do all of
-    it, a server's answers in 3 to 60 ms once it has read the project. What
-    differs: gopls gives the word in the function's comment the new name too;
-    sourcekit-lsp needs 3 s for its first problems and 1 s to start; clangd
-    needs a `compile_commands.json` to know the files that aren't open.
-    rust-analyzer, and the servers of the other languages, weren't installed
-    and are untried here.
+    isn't open, the whole text formatted, Restart, and nothing left running.
+    Where a language has none on the `PATH`, the servers Zed downloaded for
+    itself are taken from the person's own home (gopls, vtsls, basedpyright),
+    and run in the bench's. On macOS 27 clangd (Xcode's), gopls 0.23 and 0.24
+    and sourcekit-lsp (Xcode's) do all of it, a server's answers in 3 to 60 ms
+    once it has read the project; vtsls (TypeScript) and basedpyright (Python)
+    all but what a completion is, which they say only of an item that is
+    resolved, and neither app asks (the Swift one neither), and basedpyright
+    has no formatter. What differs: gopls gives the word in the function's
+    comment the new name too; sourcekit-lsp needs 3 s for its first problems
+    and 1 s to start; clangd needs a `compile_commands.json` to know the files
+    that aren't open; vtsls and basedpyright need 13 s to start, and tsserver
+    says `(loading...)` of a word until it has read the project; a function
+    TypeScript imports is renamed at a call as an alias in that file
+    (`typescript.preferences.useAliasesForRenames`), so its case is two
+    scripts. rust-analyzer, and the servers of the other languages, weren't
+    installed and are untried here.
 - **Find and replace** (`search.rs`, `replacing.rs`: ⌘F, and ⌥⇧⌘F for the second
   row, since ⌥⌘F and ⇧⌘H are the app's on a Mac; Ctrl-F and Ctrl-H elsewhere,
   where Vim's keys keep theirs in the text). Return in the second row replaces
