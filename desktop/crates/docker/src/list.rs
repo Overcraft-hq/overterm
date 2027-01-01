@@ -3,7 +3,7 @@
 
 use gpui::{Context, FocusHandle, FontWeight, Hsla, Pixels, Point, Window, div, prelude::*, px};
 use overterm_resource_list::{Cell, Listing, Lists, Look};
-use overterm_window::{ChromeTheme, Entry, color, status};
+use overterm_window::{ChromeTheme, Entry, color, status, status_dot};
 
 use crate::page::DockerPage;
 use crate::rows::{Col, Made, Name, Row, Tone};
@@ -15,6 +15,12 @@ pub fn tone_color(tone: Tone, theme: &ChromeTheme) -> Hsla {
         Tone::Failed => color(status::FAILED),
         Tone::Stopped => theme.text3,
     }
+}
+
+/// The tone's status dot: its colour, and a shape besides where the theme asks
+/// (Settings ▸ Accessibility ▸ Status shapes).
+pub fn tone_dot(tone: Tone, theme: &ChromeTheme) -> gpui::Div {
+    status_dot(tone.dot_kind(), tone_color(tone, theme), px(7.0), theme)
 }
 
 /// A dot of the tone, and words.
@@ -30,7 +36,7 @@ pub fn dotted(
         .min_w_0()
         .items_center()
         .gap(px(6.0))
-        .child(div().flex_none().size(px(7.0)).rounded_full().bg(tone_color(tone, theme)))
+        .child(tone_dot(tone, theme))
         .child(div().min_w_0().truncate().font_weight(weight).text_color(ink).child(words.into()))
 }
 
