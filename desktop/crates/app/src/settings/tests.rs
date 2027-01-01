@@ -937,6 +937,27 @@ fn less_moves_where_the_person_or_the_system_says_so(cx: &mut TestAppContext) {
     }
 }
 
+#[gpui::test]
+fn the_chrome_is_drawn_as_the_person_or_the_system_says(cx: &mut TestAppContext) {
+    let contrast =
+        [("system", [false, false, true]), ("high", [true; 3]), ("standard", [false; 3])];
+    for (word, wanted) in contrast {
+        let bench = Bench::new(&format!(r#"{{ "accessibility.contrast": "{word}" }}"#), cx);
+        let of = |system| bench.settings.read_with(cx, |it, _| it.access_of(system, None));
+        assert_eq!(
+            [None, Some(false), Some(true)].map(|it| of(it).high_contrast),
+            wanted,
+            "{word}"
+        );
+    }
+    let shapes = [("system", [false, false, true]), ("always", [true; 3])];
+    for (word, wanted) in shapes {
+        let bench = Bench::new(&format!(r#"{{ "accessibility.statusShapes": "{word}" }}"#), cx);
+        let of = |system| bench.settings.read_with(cx, |it, _| it.access_of(None, system));
+        assert_eq!([None, Some(false), Some(true)].map(|it| of(it).shapes), wanted, "{word}");
+    }
+}
+
 /// Paler than Ghostty has one, and over all of the pane.
 #[gpui::test]
 fn a_picture_behind_the_text_is_as_the_settings_say(cx: &mut TestAppContext) {

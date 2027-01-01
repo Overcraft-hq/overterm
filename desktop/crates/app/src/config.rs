@@ -17,6 +17,7 @@ use overterm_platform::{Folder, Platform};
 use overterm_settings::schema::spec;
 use overterm_settings::value::Value;
 use overterm_terminal::TerminalSettings;
+use overterm_window::Access;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,10 @@ pub struct Configuration {
     keys: Keys,
     /// Secure Keyboard Entry by hand, which Ghostty's files don't have.
     is_secure: bool,
+    /// The chrome's contrast and status shapes, the system's answer folded in: the app's
+    /// own too.
+    access: Access,
+    platform: Platform,
     loaded: Loaded,
     settings: TerminalSettings,
     appearance: Appearance,
@@ -45,6 +50,9 @@ const QUIT: &str = if cfg!(target_os = "macos") { "cmd+q=quit" } else { "ctrl+sh
 
 /// The setting that keeps what is typed from other apps, whatever runs.
 pub const SECURE: &str = "terminal.secureKeyboardEntry";
+
+/// The settings the chrome's [`Access`] is made of.
+const ACCESS: [&str; 2] = ["accessibility.contrast", "accessibility.statusShapes"];
 
 /// What a key can ask for: of the pane it is pressed in, or of its window.
 fn performs(action: &Action) -> bool {
@@ -99,6 +107,8 @@ impl Configuration {
                 settings: TerminalSettings::default(),
                 keys: own.read(cx).keys().clone(),
                 is_secure: own.read(cx).is_on(SECURE),
+                access: own.read(cx).access(platform),
+                platform: platform.clone(),
                 layout,
                 _layouts: layouts,
                 reader,
@@ -119,6 +129,10 @@ impl Configuration {
             cx.subscribe(own, |configuration, own, Changed(keys), cx| {
                 if keys.contains(SECURE) {
                     configuration.is_secure = own.read(cx).is_on(SECURE);
+                    configuration.settle(cx);
+                }
+                if ACCESS.iter().any(|it| keys.contains(*it)) {
+                    configuration.access = own.read(cx).access(&configuration.platform);
                     configuration.settle(cx);
                 }
                 let is_ghosttys = |key: &&str| spec(key).is_some_and(|it| it.ghostty.is_some());
@@ -172,6 +186,8 @@ impl Configuration {
         let mut settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
         self.keys.over(&mut settings.keybinds, performs);
         settings.secure_input = self.is_secure;
+        settings.high_contrast = self.access.high_contrast;
+        settings.status_shapes = self.access.shapes;
         settings
     }
 

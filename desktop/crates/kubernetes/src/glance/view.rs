@@ -14,7 +14,9 @@ use overterm_kube_prometheus::span::Range;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::overview::{Application, Count, PHASES, Trouble, Warning};
 use overterm_kube_rows::time;
-use overterm_window::{Entry, Icon, MenuItem, color, icon, push, status, tip};
+use overterm_window::{
+    Entry, Icon, MenuItem, StatusDotKind, color, icon, push, status, status_dot, tip,
+};
 
 use super::Glance;
 use crate::clusters::wall;
@@ -81,7 +83,13 @@ impl Glance {
     }
 
     fn dot(&self, tone: Tone) -> Div {
-        div().flex_none().size(px(7.0)).rounded_full().bg(self.fill(tone))
+        let kind = match tone {
+            Tone::Failed => StatusDotKind::Failed,
+            Tone::Waiting => StatusDotKind::Pending,
+            Tone::Good => StatusDotKind::Good,
+            Tone::Done => StatusDotKind::Idle,
+        };
+        status_dot(kind, self.fill(tone), px(7.0), &self.theme)
     }
 
     pub(super) fn card(&self) -> Div {

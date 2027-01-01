@@ -12,7 +12,9 @@ use overterm_kube_detail::overview::{Item, Overview, Section, Tone};
 use overterm_kube_detail::rollout::{Rollout, State};
 use overterm_kube_detail::tree::{Health, Node, Relation, Tree};
 use overterm_kube_rows::health;
-use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, push, status, tip};
+use overterm_window::{
+    ChromeTheme, Entry, Icon, MenuItem, StatusDotKind, button, color, push, status, status_dot, tip,
+};
 
 use super::Tab;
 use super::view::caption;
@@ -39,8 +41,27 @@ fn ink(tone: Tone, theme: &ChromeTheme) -> Hsla {
     }
 }
 
-fn dot(ink: Hsla) -> Div {
-    div().flex_none().size(px(7.0)).rounded_full().bg(ink)
+/// A status dot: with a shape besides its colour where the theme asks (`status_dot`).
+fn dot(kind: StatusDotKind, ink: Hsla, theme: &ChromeTheme) -> Div {
+    status_dot(kind, ink, px(7.0), theme)
+}
+
+fn health_kind(health: Health) -> StatusDotKind {
+    match health {
+        Health::Good => StatusDotKind::Good,
+        Health::Waiting => StatusDotKind::Pending,
+        Health::Bad | Health::Missing => StatusDotKind::Failed,
+        Health::Unknown | Health::Dim => StatusDotKind::Idle,
+    }
+}
+
+fn pod_kind(tone: Option<health::Tone>) -> StatusDotKind {
+    match tone {
+        Some(health::Tone::Good) => StatusDotKind::Good,
+        Some(health::Tone::Waiting) => StatusDotKind::Pending,
+        Some(health::Tone::Failed) => StatusDotKind::Failed,
+        Some(health::Tone::Done) | None => StatusDotKind::Idle,
+    }
 }
 
 fn health_color(health: Health, theme: &ChromeTheme) -> Hsla {
@@ -246,7 +267,7 @@ impl Page {
             .when(node.relation != Relation::Root, |row| {
                 row.child(small().w(px(52.0)).child(node.relation.word()))
             })
-            .child(dot(health_color(node.health, theme)))
+            .child(dot(health_kind(node.health), health_color(node.health, theme), theme))
             .child(small().child(node.kind.clone()))
             .child(name)
             .children(node.how.clone().map(|how| {
@@ -332,7 +353,7 @@ impl Page {
                     .gap(px(6.0))
                     .h(px(20.0))
                     .text_size(px(12.0))
-                    .child(dot(pod_color(pod.tone, theme)))
+                    .child(dot(pod_kind(pod.tone), pod_color(pod.tone, theme), theme))
                     .child(self.link(format!("pod {at}"), pod.name, link, cx).truncate())
                     .child(quiet(pod.status).flex_none())
             })
@@ -347,25 +368,27 @@ impl Page {
 
     fn rollout(&self, it: &Rollout) -> Option<Div> {
         let theme = &self.theme;
-        let ink = match it.state {
+        let (kind, ink) = match it.state {
             State::Complete => return None,
-            State::Stuck => color(status::FAILED),
-            State::Progressing | State::WaitingForSpec | State::Paused => color(status::WAITING),
-            State::NotTracked => theme.text3,
+            State::Stuck => (StatusDotKind::Failed, color(status::FAILED)),
+            State::Progressing | State::WaitingForSpec | State::Paused => {
+                (StatusDotKind::Pending, color(status::WAITING))
+            }
+            State::NotTracked => (StatusDotKind::Idle, theme.text3),
         };
         let words = div().flex_1().min_w_0().child(it.words.clone());
         let row = div().flex().items_center().gap(px(8.0)).p(px(8.0)).rounded(px(6.0));
-        Some(row.bg(ink.opacity(0.12)).child(dot(ink)).child(words))
+        Some(row.bg(ink.opacity(0.12)).child(dot(kind, ink, theme)).child(words))
     }
 
     /// How an object of Argo CD's or Flux's stands, and all that has to do with it.
     fn deploys_drawn(&self, it: &Header, cx: &mut Context<Self>) -> Div {
         let theme = &self.theme;
-        let mark = match it.tone {
-            Tone::Good => color(status::DONE),
-            Tone::Waiting => color(status::WAITING),
-            Tone::Bad => color(status::FAILED),
-            Tone::Plain | Tone::Dim => theme.text3,
+        let (kind, mark) = match it.tone {
+            Tone::Good => (StatusDotKind::Good, color(status::DONE)),
+            Tone::Waiting => (StatusDotKind::Pending, color(status::WAITING)),
+            Tone::Bad => (StatusDotKind::Failed, color(status::FAILED)),
+            Tone::Plain | Tone::Dim => (StatusDotKind::Idle, theme.text3),
         };
         let words = div().flex_1().min_w_0().child(it.sentence.clone());
         let row = div().flex().items_center().gap(px(8.0)).p(px(8.0)).rounded(px(6.0));
@@ -381,7 +404,7 @@ impl Page {
             .flex()
             .flex_col()
             .gap(px(14.0))
-            .child(row.bg(mark.opacity(0.12)).child(dot(mark)).child(words))
+            .child(row.bg(mark.opacity(0.12)).child(dot(kind, mark, theme)).child(words))
             .children(tags)
             .child(div().flex().flex_col().gap(px(5.0)).children(facts))
             .children(sections)

@@ -3286,8 +3286,15 @@ and a follow of changes kept only while the page is on screen.
   holds (`overterm_settings::follow`, `Hands::follows`). The system is asked
   through `Platform::reduces_motion`, `increases_contrast` (Increase Contrast; a
   contrast theme on Windows) and `differentiates_without_colour` (macOS alone);
-  Linux reads none, and an isolated run none. Contrast and the status shapes
-  aren't drawn yet: the rows say what they will follow.
+  Linux reads none, and an isolated run none. The chrome follows them
+  (`Settings::access`, `overterm_window::Access`, carried to every window in
+  `TerminalSettings` as the secure entry is): high contrast floors its labels at
+  7:1 and 4.5:1 and draws hairlines and the selection heavier
+  (`ChromeTheme::of_with`, Swift's `highContrast`); status shapes turn a status
+  dot into a check, a cross or a ring (`overterm_window::status_dot`, the logs'
+  Following, Kubernetes' detail and glance). Motion goes to GPUI's own
+  `set_reduce_motion`. The window's node says `high contrast` and `status
+  shapes` when they hold.
 - **The security settings' history** ends General (Swift's SET-N3): every change
   to a security setting — an outside edit kept or reverted from the question, or
   a change made in the app and where: the page's row, its JSON view, anything

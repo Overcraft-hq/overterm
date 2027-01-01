@@ -5,7 +5,11 @@
 //! the cards; `card` is a panel; `term` is the terminal's background.
 //! Everything else is text, a hairline, or a tint over one of the three.
 
-use gpui::{Hsla, Rgba};
+use gpui::{Div, Hsla, Rgba, div, prelude::*};
+use overterm_settings::status_dot::Shape;
+pub use overterm_settings::status_dot::StatusDotKind;
+
+use crate::icons::{Icon, icon};
 
 /// An opaque colour, 0 to 1 each.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,10 +142,35 @@ pub struct ChromeTheme {
     pub green_text: Hsla,
     pub accent: Hsla,
     pub accent_text: Hsla,
+
+    /// Drawn at high contrast (`accessibility.contrast`, else the system's Increase
+    /// Contrast): labels floored at 7:1 and 4.5:1, hairlines and the selection heavier.
+    pub high_contrast: bool,
+    /// Status dots take shapes besides their colour (`accessibility.statusShapes`, else the
+    /// system's Differentiate Without Colour): [`status_dot`].
+    pub shapes: bool,
+}
+
+/// Whether the chrome is drawn for more contrast, and whether colour may say a status
+/// alone: the app's accessibility settings as they stand, the system's answer folded in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Access {
+    pub high_contrast: bool,
+    pub shapes: bool,
 }
 
 impl ChromeTheme {
     pub fn of(background: Tone, foreground: Tone) -> Self {
+        Self::of_with(background, foreground, Access::default())
+    }
+
+    /// The same, drawn as `access` asks (Swift's `ChromeTheme.apply(highContrast:)`).
+    pub fn of_with(background: Tone, foreground: Tone, access: Access) -> Self {
+        let high = access.high_contrast;
+        // A hairline's or an edge's alpha: heavier at high contrast.
+        let edge = |alpha: f64| if high { (alpha * 3.0).min(1.0) } else { alpha };
+        // What labels must read at on every ground (A11Y-U1).
+        let (second, third) = if high { (7.0, 4.5) } else { (4.5, 3.0) };
         // As people call a colour bright: by its strongest part.
         let is_dark = background.0.max(background.1).max(background.2) < 0.5;
         let by = |dark: f64, light: f64| if is_dark { dark } else { light };
@@ -168,28 +197,30 @@ impl ChromeTheme {
         Self {
             is_dark,
             win: win.alpha(1.0),
-            win_edge: veil(0.10),
+            win_edge: veil(edge(0.10)),
             card: card.alpha(1.0),
             term: background.alpha(1.0),
-            border: veil(0.08),
-            divider: foreground.alpha(0.18),
+            border: veil(edge(0.08)),
+            divider: foreground.alpha(if high { 0.36 } else { 0.18 }),
             card_shadow: black.alpha(by(0.0, 0.10)),
             text: foreground.alpha(1.0),
-            text2: text(0.62, 4.5),
-            text3: text(0.54, 3.0),
+            text2: text(0.62, second),
+            text3: text(0.54, third),
             icon: veil(by(0.08, 0.06)),
-            row_selected: veil(by(0.08, 0.06)),
+            row_selected: veil(if high { by(0.16, 0.12) } else { by(0.08, 0.06) }),
             row_hovered: veil(by(0.05, 0.04)),
             tab: background.mixed(by(0.10, 0.0), white).alpha(1.0),
-            tab_edge: veil(by(0.12, 0.10)),
+            tab_edge: veil(edge(by(0.12, 0.10))),
             tab_shadow: black.alpha(by(0.40, 0.12)),
             menu: menu.mixed(0.02, white).alpha(1.0),
-            menu_edge: veil(by(0.18, 0.15)),
+            menu_edge: veil(edge(by(0.18, 0.15))),
             idle: veil(by(0.28, 0.22)),
             orange_text: tone(Tone(1.00, 0.70, 0.25), Tone(0.60, 0.29, 0.00)),
             green_text: tone(Tone(0.36, 0.84, 0.48), Tone(0.10, 0.50, 0.22)),
             accent: Tone(0.04, 0.52, 1.00).alpha(1.0),
             accent_text: tone(Tone(0.39, 0.82, 1.00), Tone(0.04, 0.38, 0.79)),
+            high_contrast: high,
+            shapes: access.shapes,
         }
     }
 
@@ -206,7 +237,9 @@ impl ChromeTheme {
     /// Of the terminal's colours as they are configured, not as a program
     /// sets them for itself.
     pub fn of_terminal(settings: &overterm_terminal::TerminalSettings) -> Self {
-        Self::of(settings.colors.background.into(), settings.colors.foreground.into())
+        let access =
+            Access { high_contrast: settings.high_contrast, shapes: settings.status_shapes };
+        Self::of_with(settings.colors.background.into(), settings.colors.foreground.into(), access)
     }
 }
 
@@ -220,6 +253,23 @@ impl Default for ChromeTheme {
 /// A colour that is the same in every theme.
 pub fn color(tone: impl Into<Tone>) -> Hsla {
     tone.into().alpha(1.0)
+}
+
+/// A status dot (Swift's `StatusDot`): a plain dot in `ink`, or — where the theme says
+/// colour mustn't carry it alone — a check for good, a cross for failed, a ring for on its
+/// way, still a dot at rest. What it means is its caller's to say beside it.
+pub fn status_dot(kind: StatusDotKind, ink: Hsla, side: gpui::Pixels, theme: &ChromeTheme) -> Div {
+    let it = div().flex_none().size(side);
+    match kind.shape(theme.shapes) {
+        Shape::Dot => it.rounded_full().bg(ink),
+        Shape::Ring => it.rounded_full().border(side * 0.22).border_color(ink),
+        Shape::Symbol(_) => {
+            let picture = if kind == StatusDotKind::Failed { Icon::FAILED } else { Icon::DONE };
+            // A little larger than the dot: the glyph inside has to read.
+            let grown = side * (9.0 / 7.0);
+            it.size(grown).child(icon(picture, grown, ink))
+        }
+    }
 }
 
 /// What a tab is doing, in one hue each.
@@ -283,6 +333,46 @@ mod tests {
             // The selected tab is told from the strip.
             assert!(light(theme.tab) > light(theme.card));
         }
+    }
+
+    /// High contrast: labels floored at 7:1 and 4.5:1, hairlines three times as heavy.
+    #[test]
+    fn high_contrast_raises_the_labels_and_the_hairlines() {
+        let high = Access { high_contrast: true, shapes: false };
+        for (background, text) in [DARK, LIGHT] {
+            let (standard, raised) =
+                (ChromeTheme::of(background, text), ChromeTheme::of_with(background, text, high));
+            assert!(raised.high_contrast && !standard.high_contrast);
+            let grounds = [raised.win, raised.card, raised.term].map(|it| tone(it).0);
+            for (color, floor) in [(raised.text2, 7.0), (raised.text3, 4.5)] {
+                let (color, alpha) = tone(color);
+                for ground in grounds {
+                    let read = ratio(color.over(ground, alpha), ground);
+                    assert!(read >= floor - 0.03, "{background:?}: {read} under {floor}");
+                }
+            }
+            for (was, now) in [
+                (standard.border, raised.border),
+                (standard.win_edge, raised.win_edge),
+                (standard.menu_edge, raised.menu_edge),
+                (standard.row_selected, raised.row_selected),
+            ] {
+                assert!(tone(now).1 > tone(was).1, "{was:?} → {now:?}");
+            }
+            assert_eq!(raised.text, standard.text, "the text itself is the terminal's");
+        }
+    }
+
+    #[test]
+    fn the_terminals_settings_say_the_access() {
+        let settings = overterm_terminal::TerminalSettings {
+            high_contrast: true,
+            status_shapes: true,
+            ..overterm_terminal::TerminalSettings::default()
+        };
+        let theme = ChromeTheme::of_terminal(&settings);
+        assert!(theme.high_contrast && theme.shapes);
+        assert!(!ChromeTheme::default().shapes, "colour alone unless asked");
     }
 
     #[test]

@@ -25,6 +25,13 @@ impl Workspace {
     pub fn describe(&self, window: &Window, cx: &gpui::App) -> View {
         let title = self.tabs.selected().map_or("Overterm", |it| it.title());
         let mut root = Node::new("window").id("window").text(title);
+        // How the chrome is drawn, where the accessibility settings change it.
+        if self.theme.high_contrast {
+            root = root.state("high contrast");
+        }
+        if self.theme.shapes {
+            root = root.state("status shapes");
+        }
         root = root.child(self.strip_node(cx));
         // The rail: every panel's icon, the sidebar's, the pages' and the views'.
         let mut rail = Node::new("rail").id("rail");

@@ -320,6 +320,45 @@ fn accessibility(run: &mut Run<'_>) {
     run.check("and nothing is overridden", keys.iter().all(|it| view.find(it).is_some_and(|it| !it.is("set"))), || {
         view.to_string()
     });
+    // Set in the file, the chrome follows them: higher contrast, and status dots with shapes.
+    let drawn = |view: &View, state: &str| {
+        view.nodes().iter().any(|it| it.role == "window" && it.is("front") && it.is(state))
+    };
+    let view = run.view();
+    let front = view.nodes().iter().any(|it| it.role == "window" && it.is("front"));
+    let plain = front && !drawn(&view, "high contrast") && !drawn(&view, "status shapes");
+    run.check("untouched in an isolated run, the chrome is drawn standard", plain, || view.to_string());
+    let asked = [("accessibility.contrast", "high"), ("accessibility.statusShapes", "always")];
+    set_in_file(run, &asked.map(|(key, value)| (key, Some(value))));
+    let followed = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        drawn(&view, "high contrast") && drawn(&view, "status shapes")
+    });
+    let view = run.view();
+    run.check("High contrast and Always shapes change how the chrome is drawn", followed, || view.to_string());
+    set_in_file(run, &asked.map(|(key, _)| (key, None)));
+    let back = run.eventually(Duration::from_secs(5), |drive: &mut dyn Drive| {
+        let view = drive.view();
+        !drawn(&view, "high contrast") && !drawn(&view, "status shapes")
+    });
+    let view = run.view();
+    run.check("and taken out again, it is standard again", back, || view.to_string());
+}
+
+/// Keys written into settings.json as a person would, the rest of it kept; None takes one out.
+fn set_in_file(run: &mut Run<'_>, keys: &[(&str, Option<&str>)]) {
+    let folder = run.drive().platform().folders().path(Folder::Settings).to_owned();
+    let path = folder.join("settings.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut all: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
+    for (key, value) in keys {
+        match value {
+            Some(value) => all.insert((*key).to_owned(), serde_json::Value::from(*value)),
+            None => all.remove(*key),
+        };
+    }
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = std::fs::write(&path, serde_json::Value::Object(all).to_string());
 }
 
 /// Swift's `securityHistoryChecks`, the part the page reaches: a security
