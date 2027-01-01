@@ -1,10 +1,12 @@
 //! Swift's `dockerScenario` beyond `docker::engine`, and the parts of it the
 //! app has (docs/scenarios/169-docker.md): the page, the list
-//! by the keyboard, a container's detail — its log, its Inspect with its
+//! by the keyboard, a container's detail — its log, let go as the tab
+//! leaves it, its Inspect with its
 //! secrets hidden, its Events —, CPU and memory read only while Containers
 //! shows, the filter bar and the `:` command bar, Images, Volumes and
 //! Networks from the engine, New Volume… refusing a taken name before the
-//! engine and making a free one through it, Kill asked first and sent as SIGKILL, greyed
+//! engine and making a free one through it, New Network… refusing a name
+//! Docker wouldn't take and making a good one, Kill asked first and sent as SIGKILL, greyed
 //! for what doesn't run, a removal asked first and nothing removed on
 //! Cancel. All against the fake engine the scenario starts for the app.
 
@@ -35,7 +37,12 @@ fn containers() -> Vec<FakeContainer> {
 }
 
 fn given(given: &mut Given) -> Result<(), String> {
-    engine(given, containers())
+    engine(given, containers())?;
+    // A followed log stays open, as an engine's does: whether it is let go shows.
+    if let Some(engine) = given.fake::<FakeEngine>() {
+        engine.hold_logs();
+    }
+    Ok(())
 }
 
 /// The ids of the rows listed, in order.
@@ -123,6 +130,8 @@ fn steps(run: &mut Run<'_>) {
     run.check("l shows its log, read from the engine", logged, || view.to_string());
     let followed = sent(engine, "GET", "/containers/r1/logs");
     run.check("followed through the engine", followed, String::new);
+    let held = run.eventually(SOON, |_| engine.log_streams() > 0);
+    run.check("its log stays followed while Logs shows", held, String::new);
     run.drive().type_text("y");
     let inspected = run.eventually(SOON, |drive: &mut dyn Drive| {
         let view = drive.view();
@@ -131,6 +140,10 @@ fn steps(run: &mut Run<'_>) {
     });
     let view = run.view();
     run.check("y shows its Inspect", inspected, || view.to_string());
+    let let_go = run.eventually(SOON, |_| engine.log_streams() == 0);
+    run.check("and its log is let go once the tab leaves Logs", let_go, || {
+        format!("{} log streams open", engine.log_streams())
+    });
     let hidden = text(&view, "docker.inspect").is_some_and(|it| !it.contains("hunter2"));
     run.check("its env's secrets hidden", hidden, || text(&view, "docker.inspect").unwrap_or_default());
     let kept = text(&view, "docker.inspect").is_some_and(|it| it.contains("MODE=lru"));
@@ -234,6 +247,47 @@ fn steps(run: &mut Run<'_>) {
     });
     let view = run.view();
     run.check("4 its networks", networks, || view.to_string());
+    // New Network… (n on Networks): a name Docker wouldn't take refused before
+    // the engine, a good one made through it.
+    run.drive().type_text("n");
+    let asked = run.eventually(SOON, |drive: &mut dyn Drive| {
+        text(&drive.view(), "docker.ask").is_some_and(|it| it.starts_with("New Network"))
+    });
+    let view = run.view();
+    run.check("n on Networks asks a new network's name", asked, || view.to_string());
+    let bad = "-bad name";
+    run.drive().type_text(bad);
+    let refused = run.eventually(SOON, |drive: &mut dyn Drive| {
+        let view = drive.view();
+        view.find("docker.ask.done").is_some_and(|it| it.is("disabled"))
+            && text(&view, "docker.ask").is_some_and(|it| it.contains("isn't a network name"))
+    });
+    let view = run.view();
+    let unsent = !sent(engine, "POST", "/networks/create");
+    run.check("a name Docker wouldn't take is refused before the engine", refused && unsent, || {
+        view.to_string()
+    });
+    for _ in 0..bad.len() {
+        let _ = run.drive().key("backspace");
+    }
+    run.drive().type_text("scratchnet");
+    let ready = run.eventually(SOON, |drive: &mut dyn Drive| {
+        let view = drive.view();
+        text(&view, "docker.ask.field.0").as_deref() == Some("scratchnet")
+            && view.find("docker.ask.done").is_some_and(|it| !it.is("disabled"))
+    });
+    let _ = run.drive().press("docker.ask.done");
+    let made = ready
+        && run.eventually(SOON, |drive: &mut dyn Drive| {
+            let asked = engine.requests().into_iter().any(|it| {
+                it.method == "POST"
+                    && it.path.contains("/networks/create")
+                    && String::from_utf8_lossy(&it.body).contains("scratchnet")
+            });
+            asked && drive.view().find("docker.ask").is_none()
+        });
+    let view = run.view();
+    run.check("a good one is made through the engine", made, || view.to_string());
 
     // Kill: asked first, SIGKILL; greyed for what doesn't run.
     run.drive().type_text("1");

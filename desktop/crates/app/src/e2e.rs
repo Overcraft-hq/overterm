@@ -223,6 +223,14 @@ impl Drive for Headless {
         Ok(())
     }
 
+    fn screen(&mut self) -> Option<String> {
+        self.follow_front();
+        let read = self.front.read_with(&self.cx, |it, cx| {
+            it.front_terminal().map(|terminal| terminal.read(cx).text())
+        });
+        read.ok().flatten()
+    }
+
     fn settle(&mut self, most: Duration) {
         // The app's timers go by the test's clock: it goes as fast as the
         // real one meanwhile, so that what waits a second waits one.

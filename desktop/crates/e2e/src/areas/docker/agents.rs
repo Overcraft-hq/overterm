@@ -2,7 +2,9 @@
 //! of the app reaches Docker's tools through the bridge, against the fake
 //! engine — the containers with their ports, an inspect with its secret
 //! masked; a write asked over its pane first, nothing done when declined,
-//! done when allowed; `docker_update` and `docker_exec` through the engine;
+//! done when allowed; `docker_update`, `docker_exec` and a kill through the
+//! engine; `docker_compose` typing its line into a new tab, not run; a call
+//! that isn't JSON answered with the protocol's Parse error;
 //! with writes switched off, no write offered nor done. An agent is known
 //! by what its pane's shell was given, read by `env`: not on Windows.
 
@@ -52,6 +54,11 @@ fn steps(run: &mut Run<'_>) {
     let agent = Agent::of(&std::fs::read_to_string(&made).unwrap_or_default());
     run.check("a tab to ask from", is_there && agent.is_some(), String::new);
     let Some(agent) = agent else { return };
+
+    // A call that isn't JSON: the protocol's own error, nothing done.
+    let said = agent.raw("{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": ").unwrap_or_default();
+    let parse = said["error"]["code"] == json!(-32700);
+    run.check("a call that isn't JSON is answered -32700, Parse error", parse, || said.to_string());
 
     let offered = agent.tools();
     let tools = ["docker_containers", "docker_inspect", "docker_action", "docker_update", "docker_exec"];
@@ -112,6 +119,45 @@ fn steps(run: &mut Run<'_>) {
     let exec = said.contains("exit") && sent(engine, "POST", "/containers/r1/exec");
     run.check("docker_exec runs in the container and says the exit code", exec, || said.clone());
 
+    // docker_action's kill, asked first, sent to the engine.
+    let killing = agent.calls("docker_action", json!({"container": "cache", "action": "kill"}));
+    let asked = soon(run, |it| words(it, "card").contains("cache"));
+    let unsent = !sent(engine, "POST", "/containers/r1/kill");
+    let card = words(&run.view(), "card");
+    run.check("an agent's kill is asked first", asked && unsent, || card.clone());
+    if asked {
+        choose(run, true);
+    }
+    let said = answer(run, killing);
+    let killed = sent(engine, "POST", "/containers/r1/kill");
+    run.check("and, allowed, sent through the engine", killed, || said.clone());
+
+    // docker_compose's up: typed into a new tab for the person, not run.
+    let tabs = |view: &View| view.all("tab").len();
+    let before = tabs(&run.view());
+    let first = run.view().all("tab").first().map(|it| it.id.clone());
+    let composing = agent.calls("docker_compose", json!({"project": "shop", "action": "up"}));
+    let asked = soon(run, |it| words(it, "card").contains("shop"));
+    let view = run.view();
+    run.check("docker_compose is asked first", asked, || view.to_string());
+    if asked {
+        choose(run, true);
+    }
+    let said = answer(run, composing);
+    let typed = run.eventually(LONG, |drive| {
+        tabs(&drive.view()) > before
+            && drive.screen().is_some_and(|it| last_line(&it).ends_with("up -d"))
+    });
+    let screen = run.drive().screen().unwrap_or_default();
+    let told = said.contains("in a terminal tab") && said.contains("compose");
+    run.check("and types its line into a new tab, not run", typed && told, || {
+        format!("{said}\n{screen}")
+    });
+    // Back to the agent's tab, over whose pane it is asked.
+    if let Some(first) = first {
+        let _ = run.drive().press(&first);
+    }
+
     // Writes switched off where the person switches things.
     set(run, false);
     let held = soon(run, |it| words(it, "question").contains("Security settings"));
@@ -127,6 +173,11 @@ fn steps(run: &mut Run<'_>) {
     let asked = run.view().find("card").is_some();
     let nothing = !asked && posts(engine) == before;
     run.check("nor done", nothing, || said.clone());
+}
+
+/// The screen's last line with something on it.
+fn last_line(screen: &str) -> String {
+    screen.lines().rev().map(str::trim_end).find(|it| !it.is_empty()).unwrap_or("").to_owned()
 }
 
 /// The settings as somebody writes them into their file.
@@ -206,9 +257,13 @@ impl Agent {
     }
 
     fn asks(&self, method: &str, params: &Value) -> Option<Value> {
-        let (host, path) = self.address.strip_prefix("http://")?.split_once('/')?;
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
-        let body = body.to_string();
+        self.raw(&body.to_string())
+    }
+
+    /// `body` posted as it is, JSON or not; the answer read as JSON.
+    fn raw(&self, body: &str) -> Option<Value> {
+        let (host, path) = self.address.strip_prefix("http://")?.split_once('/')?;
         let mut stream = TcpStream::connect(host).ok()?;
         stream.set_read_timeout(Some(Duration::from_secs(60))).ok()?;
         let (key, length) = (&self.key, body.len());

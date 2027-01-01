@@ -230,9 +230,15 @@ struct State {
     api_version: String,
     /// `/events` held open, its lines sent as they are emitted (`hold_events`).
     holding: bool,
-    feeds: Vec<Sender<String>>,
+    feeds: Vec<Sender<Vec<u8>>>,
+    /// A container's followed logs held open once its lines are sent, as an
+    /// engine's are (`hold_logs`): the streams, by container.
+    holding_logs: bool,
+    log_feeds: Vec<(String, bool, Sender<Vec<u8>>)>,
     /// The volumes `GET /volumes/{name}` finds.
     volumes: Vec<String>,
+    /// Compose's volumes `/system/df` says besides its three: name, project, size.
+    compose_volumes: Vec<(String, String, i64)>,
     /// Containers made by `POST /containers/create` so far.
     created: usize,
     /// Whose next removal answers 409, as when another is on its way; the
@@ -316,7 +322,10 @@ impl FakeEngine {
             api_version: "1.44".to_owned(),
             holding: false,
             feeds: Vec::new(),
+            holding_logs: false,
+            log_feeds: Vec::new(),
             volumes: vec!["data".to_owned(), "cache".to_owned()],
+            compose_volumes: Vec::new(),
             created: 0,
             conflicting: Vec::new(),
             removing: Vec::new(),
@@ -429,16 +438,46 @@ impl FakeEngine {
         lock(&self.state).emit(kind, action, id);
     }
 
+    /// The same with attributes of its own besides, as a kill's `signal`.
+    pub fn emit_with(&self, kind: &str, action: &str, id: &str, attributes: &[(&str, &str)]) {
+        lock(&self.state).emit_with(kind, action, id, attributes);
+    }
+
     /// The event streams held open now.
     pub fn event_streams(&self) -> usize {
         let mut state = lock(&self.state);
-        state.feeds.retain(|it| it.send(String::new()).is_ok());
+        state.feeds.retain(|it| it.send(b"\n".to_vec()).is_ok());
         state.feeds.len()
+    }
+
+    /// A followed log (`follow=1`) held open after its lines, as an engine's
+    /// is, until the client lets it go; until then it ends after them.
+    pub fn hold_logs(&self) {
+        lock(&self.state).holding_logs = true;
+    }
+
+    /// The followed logs held open now: those the client still reads. A
+    /// stream let go is seen on the next look or the one after, once writing
+    /// to it failed.
+    pub fn log_streams(&self) -> usize {
+        let mut state = lock(&self.state);
+        // An empty frame asks whether a stream is still read: no line to a
+        // reader. A TTY's plain bytes have no such thing.
+        state.log_feeds.retain(|(_, tty, it)| *tty || it.send(frame(false, "")).is_ok());
+        state.log_feeds.len()
     }
 
     /// One more volume `GET /volumes/{name}` finds (`data` and `cache` are).
     pub fn add_volume(&self, name: &str) {
         lock(&self.state).volumes.push(name.to_owned());
+    }
+
+    /// A volume of compose project `project`, `size` bytes as `/system/df`
+    /// says it, which `GET /volumes/{name}` finds too.
+    pub fn add_compose_volume(&self, name: &str, project: &str, size: i64) {
+        let mut state = lock(&self.state);
+        state.volumes.push(name.to_owned());
+        state.compose_volumes.push((name.to_owned(), project.to_owned(), size));
     }
 
     /// A volume gone, as a prune leaves it.
@@ -468,6 +507,10 @@ impl State {
     /// As an engine says it: a container's labels, name and image among
     /// the actor's attributes.
     fn emit(&mut self, kind: &str, action: &str, id: &str) {
+        self.emit_with(kind, action, id, &[]);
+    }
+
+    fn emit_with(&mut self, kind: &str, action: &str, id: &str, own: &[(&str, &str)]) {
         let mut attributes = serde_json::Map::new();
         if let Some(container) = self.containers.iter().find(|it| it.id == id) {
             for (name, value) in &container.labels {
@@ -476,8 +519,12 @@ impl State {
             attributes.insert("name".into(), container.name.clone().into());
             attributes.insert("image".into(), container.image.clone().into());
         }
+        for (name, value) in own {
+            attributes.insert((*name).into(), (*value).into());
+        }
         let actor = json!({"ID": id, "Attributes": attributes});
         let line = json!({"Type": kind, "Action": action, "Actor": actor}).to_string();
+        let line = format!("{line}\n").into_bytes();
         self.feeds.retain(|it| it.send(line.clone()).is_ok());
     }
 }
@@ -485,7 +532,10 @@ impl State {
 impl Drop for FakeEngine {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
-        lock(&self.state).feeds.clear();
+        let mut state = lock(&self.state);
+        state.feeds.clear();
+        state.log_feeds.clear();
+        drop(state);
         // Wake the listener, which then sees it stopped.
         match &self.listening {
             #[cfg(unix)]
@@ -507,7 +557,7 @@ struct Answer {
     /// Sent chunked, a piece at a time, when there are several.
     pieces: Vec<Vec<u8>>,
     /// Lines sent chunked as they come, after the pieces, until it closes.
-    feed: Option<Receiver<String>>,
+    feed: Option<Receiver<Vec<u8>>>,
     /// Not answered while this container's stats say never.
     hangs: Option<String>,
 }
@@ -632,12 +682,12 @@ fn serve<S: Read + Write>(connection: S, state: &Mutex<State>) {
         }
     }
     if let Some(feed) = answer.feed {
-        // An empty line only asks whether the stream is still read.
-        for line in feed {
-            let piece = format!("{line}\n");
+        // An empty line (an empty frame, for a log) only asks whether the
+        // stream is still read.
+        for piece in feed {
             let written = out
                 .write_all(format!("{:x}\r\n", piece.len()).as_bytes())
-                .and_then(|()| out.write_all(piece.as_bytes()))
+                .and_then(|()| out.write_all(&piece))
                 .and_then(|()| out.write_all(b"\r\n"))
                 .and_then(|()| out.flush());
             if written.is_err() {
@@ -784,20 +834,31 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
             ),
             None => Answer::error(404, &format!("No such image: {id}")),
         },
-        ("GET", ["system", "df"]) => Answer::json(
-            200,
-            &json!({
-                "LayersSize": 1000 * state.images.len(),
-                "Images": state.images.iter().map(FakeImage::summary).collect::<Vec<_>>(),
-                "Containers": [],
-                "Volumes": [
-                    {"Name": "data", "Driver": "local", "Mountpoint": "/fake/data", "UsageData": {"Size": 2048, "RefCount": 1}},
-                    {"Name": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "Driver": "local", "Mountpoint": "/fake/anon", "Labels": {"com.docker.volume.anonymous": ""}},
-                    {"Name": "cache", "Driver": "local", "Mountpoint": "/fake/cache"}
-                ],
-                "BuildCache": []
-            }),
-        ),
+        ("GET", ["system", "df"]) => {
+            let mut volumes = vec![
+                json!({"Name": "data", "Driver": "local", "Mountpoint": "/fake/data", "UsageData": {"Size": 2048, "RefCount": 1}}),
+                json!({"Name": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "Driver": "local", "Mountpoint": "/fake/anon", "Labels": {"com.docker.volume.anonymous": ""}}),
+                json!({"Name": "cache", "Driver": "local", "Mountpoint": "/fake/cache"}),
+            ];
+            for (name, project, size) in &state.compose_volumes {
+                if state.volumes.contains(name) {
+                    volumes.push(json!({"Name": name, "Driver": "local",
+                        "Mountpoint": format!("/fake/{name}"),
+                        "Labels": {"com.docker.compose.project": project},
+                        "UsageData": {"Size": size, "RefCount": 1}}));
+                }
+            }
+            Answer::json(
+                200,
+                &json!({
+                    "LayersSize": 1000 * state.images.len(),
+                    "Images": state.images.iter().map(FakeImage::summary).collect::<Vec<_>>(),
+                    "Containers": [],
+                    "Volumes": volumes,
+                    "BuildCache": []
+                }),
+            )
+        }
         ("GET", ["volumes"]) => Answer::json(
             200,
             &json!({"Volumes": [{"Name": "data", "Driver": "local", "Mountpoint": "/fake/data"}]}),
@@ -1058,7 +1119,15 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                     if cut.len() == 1 {
                         cut.push(Vec::new());
                     }
-                    Answer::stream(cut, "application/vnd.docker.multiplexed-stream")
+                    let (id, tty) = (container.id.clone(), container.tty);
+                    let mut answer =
+                        Answer::stream(cut, "application/vnd.docker.multiplexed-stream");
+                    if state.holding_logs && query_value(query, "follow") == Some("1") {
+                        let (sender, receiver) = channel();
+                        state.log_feeds.push((id, tty, sender));
+                        answer.feed = Some(receiver);
+                    }
+                    answer
                 }
                 ("GET", "stats") if query_value(query, "stream") == Some("false") => {
                     match container.stats {

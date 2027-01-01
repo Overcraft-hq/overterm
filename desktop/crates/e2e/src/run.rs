@@ -48,6 +48,13 @@ pub trait Drive {
     fn open_link(&mut self, _link: &str) -> Result<(), String> {
         Err("this app opens no link".into())
     }
+
+    /// The text on the screen of the terminal in front — the focused pane of
+    /// the tab in front —, as it is drawn: what was typed there and not run
+    /// shows on its last line. None where no terminal is in front.
+    fn screen(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// One scenario's run: its checks said as they are made, in the Swift
