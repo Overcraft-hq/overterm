@@ -6,6 +6,14 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 
 ## `database` — 290 checks
 
+Where it stands (#174): `databases::database`, `database_agents`, `database_console` and
+`database_schema` ask what SQLite can answer without a server — the rows below say which.
+Left: what needs a server or a fake of it (a lost connection, Kafka's registry, TAIL,
+Connect and ksqlDB, the compose origin, Docker's found databases beyond `databases::found`),
+what the Rust page doesn't have yet (Import, a table's structure and Copy DDL, a schema that
+couldn't be read, F12 and ⌘K's Go to Table…, the grid's filter bar and sort by the server),
+and the accessibility audit.
+
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `databaseScenario` (E2ERunner+Database) | 7 | unit | its secret not in the file: `overterm-database tests/connection_answers.rs::no_secret_is_ever_in_the_file`; the statement at the caret: `overterm-database tests/sql_answers.rs::the_statement_at_the_caret`; FROM's tables and an alias's columns: `overterm-database tests/completion_answers.rs::what_a_completion_offers`; a DELETE's rows counted: `overterm-database tests/row_count_answers.rs::a_count`; a DELETE without WHERE refused: `overterm-database tests/sql_answers.rs::what_a_statement_says_and_does`; a read-only connection refuses a write: `overterm-database-sqlite tests/driver.rs::a_read_only_file_is_read_only_at_its_own_level` (checks 3, 13, 14, 16–18, 21) |
@@ -18,12 +26,12 @@ Sorted: kept 462 · kept (window) 1 · unit 76 · unit, to write 5 · dropped 2
 | `databaseKeyboardChecks` (E2ERunner+DatabaseKeyboard) | 3 | unit | where a failed statement is marked and the server's words: `overterm-database tests/error_place.rs::sqlite_counts_bytes`, `overterm-database tests/error_place.rs::each_engines_words_as_swift_reads_them`; the table an alias stands for: `overterm-database tests/target_answers.rs::what_a_name_stands_for` (checks 2, 3, 13) |
 | `databaseKeyboardChecks` (E2ERunner+DatabaseKeyboard) | 26 | kept | `databases::database_console`: a failed statement marked where its server said, in its words, Go to the Statement's Error taking the caret to its word, the statement edited and the mark gone (text written before moves it with its statement: `overterm-database-page src/console.rs` tests the mark); to come: F12 and ⌘-click opening a table in the panel, ⌘K's Go to Table… and a console on each connection |
 | `databaseLostChecks` (E2ERunner+DatabaseUX) | 6 | kept | `databases::database`: a lost connection — a read asked again on a new one, a write never sent again, the dot, Reconnect |
-| `databaseProductionChecks` (E2ERunner+DatabaseProduction) | 11 | kept | `databases::database`: production only as marked, its row's words and its console's label (and one not marked without), a DROP asking for the connection's name typed with the yes held, Cancel dropping nothing, the name typed dropping it; to come: a wrong name typed, a local one asked as before, marking one at once from the form |
+| `databaseProductionChecks` (E2ERunner+DatabaseProduction) | 11 | kept | `databases::database`: production only as marked, its row's words and its console's label (and one not marked without), a DROP asking for the connection's name typed with the yes held, a wrong name dropping nothing, Cancel dropping nothing, the name typed dropping it, a local one's DROP asked as before with no name to type; to come: marking one at once from the form |
 | `databaseSavedQueryChecks` (E2ERunner+DatabaseUX) | 4 | kept | `databases::database`: a saved query listed under its connection, put in its console unrun, the keyboard in the editor; to come: listed in ⌘K — `databases::observability` asks that of a Prometheus query already (put in its console unrun, listed in ⌘K and put in by it) |
 | `databaseSchemaChangeChecks` (E2ERunner+DatabaseSchemaChange) | 1 | unit | a row written changes no catalog: `overterm-database tests/schema_change_answers.rs::what_a_statement_changes` (check 7) |
 | `databaseSchemaChangeChecks` (E2ERunner+DatabaseSchemaChange) | 8 | kept | `databases::database_schema`: an agent's CREATE and DROP TABLE, asked and allowed, seen by the tree without a refresh, completion offering the new table, the history keeping it as the agent's |
 | `databaseStopChecks` (E2ERunner+DatabaseUX) | 3 | kept | `databases::database_console`: Stop on a long statement says the server was asked to stop it, which is free again |
-| `databaseTreeKeyChecks` (E2ERunner+DatabaseUX) | 9 | kept | `databases::database_console`: the page takes the keyboard, ↓ onto a schema, → reading its tables and stepping into it, m's menu, ← up to the schema and closing it; to come: Esc back to the terminal |
+| `databaseTreeKeyChecks` (E2ERunner+DatabaseUX) | 9 | kept | `databases::database_console`: the page takes the keyboard, ↓ onto a schema, → reading its tables and stepping into it, m's menu, ← up to the schema and closing it; to come: Esc back to the terminal — a page can't give the keyboard back yet (the window's `set_page` is its own) |
 | `databaseUnreadChecks` (E2ERunner+DatabaseUnread) | 11 | kept | `databases::database`: a schema that couldn't be read has its row with the server's words, not taken for empty, Retry and Refresh |
 | `duckdbChecks` (E2ERunner+DuckDB) | 4 | unit | a file made and opened, a LIST as duckdb prints it, a CSV beside it read: `overterm-database-duckdb tests/driver.rs::files_and_memory`, `overterm-database-duckdb tests/driver.rs::statements_and_values` |
 | `kafkaChecks` (E2ERunner+Kafka) | 6 | unit | Fetch's flexible version: `overterm-database tests/kafka_wire_answers.rs::versions`; topics and groups: `overterm-database-kafka tests/standin.rs::the_catalog_is_topics_and_groups`; publish: `overterm-database-kafka tests/standin.rs::publish_writes_one_record_to_the_leader`; PEEK: `overterm-database-kafka tests/standin.rs::peek_reads_by_offset_the_newest_first_and_opens_gzip` (checks 2–7) |
