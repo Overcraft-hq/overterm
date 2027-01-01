@@ -1811,6 +1811,20 @@ below the first number and all below the second:
 | `:%s/e/E/g`; taken back with `u` | 74; 57 | 37; 36 | — |
 | The same on the other thread | 5600; 2000 | 600; 270 | — |
 | Replace All of 535,000 `e`; taken back | — | 30; 25 | — |
+
+Measured again on an M3 Pro (macOS 27, release, the same tests: `measure`,
+`measure_keys`, `measure_servers`), with 7.9 MB of Rust in its colours, while
+other builds kept the machine busy (a load of about 430): half of the keys
+below the first number, all below the second. The slowest, up to 150 ms, were
+in the first test alone, and came and went with the load.
+
+| | 7.9 MB in its colours, M3 Pro |
+|---|---|
+| A key and its frame | 2.3, 4.2 |
+| The same in Vim's insert mode | 1.2, 7.0 |
+| The same with a language server | 2.8, 12 |
+| A letter with 1,500 completions, and with 10,000 | 2.3; 8.8 |
+| Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 0.6 to 3.9 |
 | The same on the other thread | — | 80 | — |
 | Its lines compared with the last commit's, on the other thread | — | 82 | — |
 
