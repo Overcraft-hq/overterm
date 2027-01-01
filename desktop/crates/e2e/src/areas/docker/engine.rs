@@ -66,6 +66,17 @@ pub fn emitted(
     most: Duration,
     seen: impl Fn(&View) -> bool,
 ) -> bool {
+    emitted_with(run, engine, (action, id, &[]), most, seen)
+}
+
+/// [`emitted`], the event with attributes of its own: a kill's `signal`.
+pub fn emitted_with(
+    run: &mut Run<'_>,
+    engine: &FakeEngine,
+    (action, id, attributes): (&str, &str, &[(&str, &str)]),
+    most: Duration,
+    seen: impl Fn(&View) -> bool,
+) -> bool {
     let mut said: Option<std::time::Instant> = None;
     run.eventually(most, |drive: &mut dyn Drive| {
         if seen(&drive.view()) {
@@ -73,7 +84,7 @@ pub fn emitted(
         }
         let due = said.is_none_or(|it| it.elapsed() > Duration::from_secs(2));
         if due && engine.event_streams() > 0 {
-            engine.emit("container", action, id);
+            engine.emit_with("container", action, id, attributes);
             said = Some(std::time::Instant::now());
         }
         false

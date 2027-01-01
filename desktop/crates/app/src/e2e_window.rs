@@ -372,6 +372,12 @@ impl Drive for Real {
         self.caught_up();
         done.and_then(|it| it)
     }
+
+    fn screen(&mut self) -> Option<String> {
+        let read =
+            self.on_front(|it, _, cx| it.front_terminal().map(|terminal| terminal.read(cx).text()));
+        read.ok().flatten()
+    }
 }
 
 /// The app's part of every window, for a link a scenario hands it: set by the app as it starts.
