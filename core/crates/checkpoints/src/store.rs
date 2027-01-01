@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use overterm_git::program::{Git, answer};
 use overterm_platform::kept;
@@ -46,6 +46,9 @@ pub(crate) struct Runs {
 const LONG: Duration = Duration::from_secs(10 * 60);
 /// A hundred thousand paths, and long ones.
 const NAMES: usize = 128 << 20;
+/// How long a lock of the person's git may stand before it is his git at work: the one a
+/// `git diff` takes is gone in milliseconds.
+const BUSY_FOR: Duration = Duration::from_secs(1);
 
 impl Runs {
     pub(crate) fn new(processes: &Processes, environment: &Environment) -> Option<Self> {
@@ -186,9 +189,20 @@ impl Place {
         Ok(())
     }
 
-    /// The person's git is at work here.
-    pub(crate) fn is_busy(&self) -> bool {
-        ["index.lock", "HEAD.lock"].iter().any(|lock| self.git_folder.join(lock).exists())
+    /// The person's git is at work here, and still after a moment: a `git diff` writes
+    /// the index back, under its lock, when a file's times changed and its bytes didn't
+    /// (a restore leaves such a file), even asked to take no optional lock.
+    pub(crate) fn is_busy(&self, cancel: &Cancel) -> bool {
+        let is_locked =
+            || ["index.lock", "HEAD.lock"].iter().any(|lock| self.git_folder.join(lock).exists());
+        let begun = Instant::now();
+        while is_locked() {
+            if begun.elapsed() >= BUSY_FOR || cancel.is_cancelled() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
     }
 
     /// Runs git on the store, with the checkout as its folder.
@@ -258,7 +272,7 @@ impl Place {
         limits: &Limits,
         cancel: &Cancel,
     ) -> Result<String, Trouble> {
-        if self.is_busy() {
+        if self.is_busy(cancel) {
             return Err(Trouble::Skipped("Not taken: git is busy in this checkout".to_owned()));
         }
         // What will be read, each weighed before any is.

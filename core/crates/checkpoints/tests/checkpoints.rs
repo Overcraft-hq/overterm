@@ -215,6 +215,20 @@ fn what_the_person_ignores_is_left_out() {
     assert_eq!(kept(&it.take(2)), ["by-place", "seen"]);
 }
 
+/// As a `git diff` holds it while it writes the index back: for a moment.
+#[test]
+fn a_lock_of_a_moment_is_waited_for() {
+    let it = Bench::new();
+    let lock = it.path.join(".git/index.lock");
+    fs::write(&lock, "").unwrap();
+    let goes = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        fs::remove_file(lock).unwrap();
+    });
+    it.take(1);
+    goes.join().unwrap();
+}
+
 #[test]
 fn what_is_too_much_or_in_somebodys_hands_is_not_taken() {
     let mut it = Bench::new();
