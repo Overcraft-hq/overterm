@@ -11,6 +11,7 @@ pub mod checkouts;
 mod collation;
 pub mod completion;
 pub mod connection;
+pub mod connection_url;
 pub mod console;
 pub mod dialect;
 pub mod driver;
