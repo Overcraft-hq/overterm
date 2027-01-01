@@ -352,11 +352,14 @@ impl RequestView {
                     let text = form::text_of(&self.file, &block);
                     let language = form::language_in(&self.file, &block)
                         .and_then(overterm_syntax::Language::named);
+                    let knower = (block == "body:graphql")
+                        .then(|| crate::completing::knower(cx.entity().downgrade()));
                     let options = Options {
                         name: block.clone().into(),
                         language,
                         line_numbers: false,
                         breadcrumb: false,
+                        knower,
                         ..Options::default()
                     };
                     let is_docs = block == form::DOCS;

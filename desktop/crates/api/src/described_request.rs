@@ -1,7 +1,7 @@
 //! The request shown, as a scenario reads and presses it (`ApiPage::nodes`,
 //! `overterm-e2e`): its kind, address and tabs, what is undefined, a
 //! WebSocket's transcript, a gRPC call's replies or stream, a GraphQL
-//! schema, the response's text — never a secret. A press does what a click
+//! schema, a text part's completions, the response's text — never a secret. A press does what a click
 //! on it does.
 
 use gpui::{Context, Focusable as _, Window};
@@ -151,7 +151,16 @@ impl RequestView {
                         nodes.push(node.text("•••• in the keychain"));
                     }
                 }
-                Shown::Text { .. } => {}
+                Shown::Text { block, editor } => {
+                    // By its block alone: a body may hold a credential.
+                    let mut node = Node::new("editor").id(&format!("api.text.{block}"));
+                    let offered = editor.read(cx).shown_completions();
+                    if !offered.is_empty() {
+                        let list = Node::new("list").id(&format!("api.text.{block}.completions"));
+                        node = node.child(list.text(&offered.join("\n")));
+                    }
+                    nodes.push(node);
+                }
             }
         }
         if self.tab == Tab::Settings {
@@ -243,6 +252,15 @@ impl RequestView {
         if let Some(title) = id.strip_prefix("api.tab.") {
             let tab = Tab::of(self.kind, &self.file).into_iter().find(|it| it.title() == title)?;
             self.show_tab(tab, window, cx);
+            return Some(Ok(()));
+        }
+        if let Some(block) = id.strip_prefix("api.text.") {
+            let editor = self.shown.iter().find_map(|shown| match shown {
+                Shown::Text { block: it, editor } if it == block => Some(editor.clone()),
+                _ => None,
+            })?;
+            let handle = editor.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
             return Some(Ok(()));
         }
         if let Some(rest) = id.strip_prefix("api.rows.") {

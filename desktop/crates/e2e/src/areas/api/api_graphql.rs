@@ -1,8 +1,8 @@
-//! Swift's `apiGraphQLScenario`, its kept checks but completion's (#178;
-//! docs/scenarios/176-api.md): New GraphQL Request opens as a draft of
-//! Bruno's GraphQL request, with a Schema tab; a GraphQL request's schema is
-//! read by introspection from its own URL, and its query sent as GraphQL's
-//! JSON, the answer read.
+//! Swift's `apiGraphQLScenario`, its kept checks (docs/scenarios/176-api.md):
+//! New GraphQL Request opens as a draft of Bruno's GraphQL request, with a
+//! Schema tab; a GraphQL request's schema is read by introspection from its
+//! own URL, its query sent as GraphQL's JSON and the answer read, and a query
+//! completes from the schema (a type's fields, a field's arguments).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -106,4 +106,33 @@ fn steps(run: &mut Run<'_>) {
     );
     let answer = text(&view, "api.response");
     run.check("and the answer is read", answer.contains("\"Ada\""), || answer.clone());
+    completes(run);
+}
+
+/// What the query's list shows, once it shows `wanted`.
+fn offers(run: &mut Run<'_>, wanted: &'static [&'static str]) -> bool {
+    run.eventually(Duration::from_secs(10), move |drive: &mut dyn Drive| {
+        text(&drive.view(), "api.text.body:graphql.completions").lines().collect::<Vec<_>>() == wanted
+    })
+}
+
+/// The query typed over, once it has been sent, and completed from the schema.
+fn completes(run: &mut Run<'_>) {
+    let _ = run.drive().press("api.tab.Body");
+    let _ = run.drive().press("api.text.body:graphql");
+    let _ = run.drive().key("secondary-a");
+    run.drive().type_text("{ user { ");
+    let _ = run.drive().key("ctrl-space");
+    let fields = offers(run, &["name", "posts"]);
+    let view = run.view();
+    run.check("the query completes from it: a type's fields", fields, || view.to_string());
+    let _ = run.drive().key("escape");
+
+    let _ = run.drive().key("secondary-a");
+    run.drive().type_text("{ user(");
+    let _ = run.drive().key("ctrl-space");
+    let arguments = offers(run, &["id"]);
+    let view = run.view();
+    run.check("…and a field's arguments", arguments, || view.to_string());
+    let _ = run.drive().key("escape");
 }

@@ -4325,7 +4325,11 @@ open.
   would make, POST, the introspection query as its JSON body), kept by that URL for the
   session — read once, again on Refresh, a failure tried again —, shown as GraphQL's own
   language writes types (`graphql::text`, pure, the schema's own `__` types left out). Its
-  query goes as GraphQL's JSON (the core's plan).
+  query goes as GraphQL's JSON (the core's plan). The query completes from that schema
+  (`completing`, the editor's source where no server is: `overterm_api::graphql::complete`) —
+  a type's fields inside its selection set, a field's arguments inside its parentheses, a
+  type's name after `on` or a variable's colon, the document's words at its start; a schema
+  not read yet is read, the list waiting for it up to 3 s.
 - **A new request** (a tree line's menu: New Request, New GraphQL Request, New gRPC Request,
   New WebSocket Request; `drafts::Draft`) opens at once as a draft in Overterm's folder, Bruno's
   file of its kind, and lands in its folder named when it is saved. In the address, Return is
@@ -4335,7 +4339,9 @@ open.
 - **As a scenario reads it** (`described`, `described_request`): the tree's lines, the requests
   open (`api.open.<n>`, `.close`), the one shown — its kind, address and tabs, what is
   undefined, a WebSocket's state and transcript (`api.ws.*`), a gRPC call's status and replies
-  or its stream (`api.grpc.*`), a GraphQL schema, the response's text, the environment chip
+  or its stream (`api.grpc.*`), a GraphQL schema, a text part by its block alone
+  (`api.text.<block>`, pressed it takes the keyboard) and what its list offers
+  (`api.text.<block>.completions`), the response's text, the environment chip
   and where the last response went, the tab's mode, its rows by name (`api.rows.<block>.<n>`,
   a value may be a credential) and an environment's secrets by name, the secret offer, the
   Settings tab — never a secret. What the last thing done said (`said`) lasts until the next
