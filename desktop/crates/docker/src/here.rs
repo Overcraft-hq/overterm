@@ -133,3 +133,10 @@ pub fn show_container(name: String, window: &mut Window, cx: &mut App) {
         }
     });
 }
+
+/// The page, with that compose project's heading chosen.
+pub fn show_project(name: String, window: &mut Window, cx: &mut App) {
+    crate::panel::on_page(window, cx, move |page, window, cx| {
+        page.reveal(Name::Group(format!("project:{name}")), window, cx);
+    });
+}

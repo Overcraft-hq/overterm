@@ -268,6 +268,19 @@ impl Apis {
         cx.notify();
     }
 
+    /// The environment picked for a collection inside `top` — the first by its root where
+    /// several are —: what a checkout's working set keeps of the API client.
+    pub fn picked_within(&self, top: &Path) -> Option<String> {
+        let mut inside: Vec<(&PathBuf, &String)> = self
+            .picked
+            .iter()
+            .filter(|(root, _)| root.starts_with(top))
+            .filter_map(|(root, name)| Some((root, name.as_ref()?)))
+            .collect();
+        inside.sort();
+        inside.first().map(|(_, name)| (*name).clone())
+    }
+
     pub fn pick(&mut self, root: &Path, name: Option<String>, cx: &mut Context<Self>) {
         self.picked.insert(root.to_owned(), name);
         cx.notify();

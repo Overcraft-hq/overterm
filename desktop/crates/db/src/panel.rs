@@ -29,6 +29,24 @@ pub fn open_found(found: overterm_database::guess::Guess, window: &mut Window, c
     });
 }
 
+/// The connection the page's keyboard is on in `workspace` — a connection, or a part of
+/// one —: what a checkout's working set keeps of the databases.
+pub fn chosen_connection(workspace: &Workspace, cx: &App) -> Option<String> {
+    let page = workspace.view_of(DATABASE.id)?.downcast::<DatabasePage>().ok()?;
+    page.read(cx).chosen()?.connection().map(str::to_owned)
+}
+
+/// The page shown, the saved connection of this id chosen on it — neither connected nor
+/// run.
+pub fn show_connection(id: String, window: &mut Window, cx: &mut App) {
+    on_page(window, cx, move |page, _, cx| {
+        if page.connection(&id, cx).is_some() {
+            page.listing.chosen.one(crate::tree::Node::Connection(id));
+            page.make(cx);
+        }
+    });
+}
+
 /// The page shown in the window, then `then` done on it.
 fn on_page(
     window: &mut Window,
