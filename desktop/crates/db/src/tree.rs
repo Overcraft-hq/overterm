@@ -298,7 +298,6 @@ fn connection_lines(
     }
     for schema in seen.schemas {
         let node = Node::Schema(id.clone(), schema.clone());
-        let is_open = open.contains(&node);
         let tables = seen.tables.get(schema);
         let wanted: Vec<&CatalogTable> = tables
             .map(|all| {
@@ -307,6 +306,8 @@ fn connection_lines(
                     .collect()
             })
             .unwrap_or_default();
+        // A filter that finds a table already read opens the tree to it.
+        let is_open = open.contains(&node) || (!filter.trim().is_empty() && !wanted.is_empty());
         lines.push(Line {
             node,
             depth: depth + 1,

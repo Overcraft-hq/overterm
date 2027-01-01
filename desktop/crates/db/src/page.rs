@@ -428,8 +428,36 @@ impl DatabasePage {
         }
     }
 
-    /// Closes the console; its text stays in its file.
-    pub fn close_console(&mut self, at: usize, cx: &mut Context<Self>) {
+    /// Closes the console; its text stays in its file. A transaction open in
+    /// it is asked about first, and rolled back on a yes.
+    pub fn close_console(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(console) = self.consoles.get(at).cloned() else { return };
+        if !console.read(cx).transaction.open {
+            return self.close_console_now(at, cx);
+        }
+        let name = console.read(cx).connection.name.clone();
+        let asks = Confirmation {
+            title: format!("Close the “{name}” console?").into(),
+            scope: Some(name.into()),
+            lines: vec!["A transaction is open in it: closing rolls it back.".into()],
+            button: "Roll Back and Close".into(),
+            is_destructive: true,
+            ..Confirmation::default()
+        };
+        self.ask(
+            asks,
+            move |it, _, cx| {
+                console.update(cx, |it, cx| it.send(vec!["ROLLBACK".into()], cx));
+                if let Some(at) = it.consoles.iter().position(|it| *it == console) {
+                    it.close_console_now(at, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn close_console_now(&mut self, at: usize, cx: &mut Context<Self>) {
         if at >= self.consoles.len() {
             return;
         }

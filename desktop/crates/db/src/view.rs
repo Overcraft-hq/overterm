@@ -12,6 +12,17 @@ use crate::tree::Node;
 
 impl DatabasePage {
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // What is typed into the filter or a name is the field's: `r` or `d`
+        // there refreshed or disconnected the connection chosen.
+        let typing = self.filter.focus_handle(cx).is_focused(window)
+            || self
+                .renaming
+                .as_ref()
+                .is_some_and(|(_, it, _)| it.focus_handle(cx).is_focused(window));
+        let key = event.keystroke.key.as_str();
+        if typing && (key.chars().count() == 1 || matches!(key, "backspace" | "delete" | "space")) {
+            return;
+        }
         let keys = &event.keystroke;
         if !keys.modifiers.modified() || keys.modifiers == gpui::Modifiers::shift() {
             let chosen = self.chosen().cloned();
@@ -112,7 +123,9 @@ impl DatabasePage {
             let is_shown = self.console == Some(at);
             let close =
                 button(("close console", at), Icon::CLOSE, px(16.0), "Close Console", &theme)
-                    .on_click(cx.listener(move |this, _, _, cx| this.close_console(at, cx)));
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.close_console(at, window, cx)),
+                    );
             div()
                 .id(("console tab", at))
                 .flex()
