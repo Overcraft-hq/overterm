@@ -146,7 +146,7 @@ fn steps(run: &mut Run<'_>) {
     let said = answer(run, composing);
     let typed = run.eventually(LONG, |drive| {
         tabs(&drive.view()) > before
-            && drive.screen().is_some_and(|it| last_line(&it).ends_with("up -d"))
+            && drive.screen().is_some_and(|it| unwrapped(&it).ends_with("up-d"))
     });
     let screen = run.drive().screen().unwrap_or_default();
     let told = said.contains("in a terminal tab") && said.contains("compose");
@@ -175,9 +175,10 @@ fn steps(run: &mut Run<'_>) {
     run.check("nor done", nothing, || said.clone());
 }
 
-/// The screen's last line with something on it.
-fn last_line(screen: &str) -> String {
-    screen.lines().rev().map(str::trim_end).find(|it| !it.is_empty()).unwrap_or("").to_owned()
+/// The screen's text without its spaces and line ends: a long prompt wraps
+/// the line typed at it, where a row ends is no space of its own.
+fn unwrapped(screen: &str) -> String {
+    screen.chars().filter(|it| !it.is_whitespace()).collect()
 }
 
 /// The settings as somebody writes them into their file.
