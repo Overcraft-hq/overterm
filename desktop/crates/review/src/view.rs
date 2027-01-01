@@ -15,12 +15,11 @@ use overterm_window::{ChromeTheme, Icon, button, color, icon, plain, push, statu
 use overterm_github::pull_request::Overall;
 use overterm_github::review::Event;
 
+use crate::layout::Layout;
 use crate::page::{Laid, Phase, ReviewPage};
 
 /// Every row is this high: only those in sight are drawn.
 pub const HIGH: f32 = 20.0;
-/// The file list's width.
-const LIST: f32 = 290.0;
 
 fn tone(kind: status::Kind, theme: &ChromeTheme) -> Hsla {
     match kind {
@@ -86,6 +85,7 @@ impl ReviewPage {
             .child(self.small().flex_1().min_w_0().truncate().child(self.subtitle()))
             .children(self.pull_line())
             .child(self.small().child(format!("{count}  +{added} −{removed}")))
+            .child(self.layout_switch(cx))
             .child(reload)
     }
 
@@ -256,6 +256,7 @@ impl ReviewPage {
     }
 
     fn side(&self, at: usize, line: Option<&Line>, is_old: bool, cx: &Context<Self>) -> Div {
+        let share = if is_old { Some(self.laying.split()) } else { None };
         let theme = &self.theme;
         let failed = color(tones::FAILED);
         let (number, ground, ink) = match line {
@@ -287,7 +288,8 @@ impl ReviewPage {
                 )
             });
         div()
-            .flex_1()
+            .when_some(share, |it, share| it.flex_none().w(gpui::relative(share)))
+            .when(share.is_none(), |it| it.flex_1())
             .min_w_0()
             .h_full()
             .flex()
@@ -406,12 +408,17 @@ impl ReviewPage {
                 .child(self.side(at, row.right.as_ref(), false, cx))
                 .into_any_element()
         };
+        let line_change = self.change.and_then(|it| sides.line_changes.get(it)).copied();
         let laid = self.laid.get(range.clone()).unwrap_or_default();
         laid.iter()
             .enumerate()
             .map(|(at, laid)| match *laid {
                 Laid::Sides(index) => match sides.rows.get(index) {
                     Some(it) => row(index, it),
+                    None => div().h(px(HIGH)).into_any_element(),
+                },
+                Laid::Line(index) => match sides.lines.get(index) {
+                    Some(line) => self.unified(index, line, line_change == Some(index), cx),
                     None => div().h(px(HIGH)).into_any_element(),
                 },
                 Laid::Comment { thread, comment } => {
@@ -614,10 +621,11 @@ impl Render for ReviewPage {
         let filtered_out = (self.rows.is_empty() && !self.files().is_empty())
             .then(|| self.small().px(px(12.0)).child("No file matches."));
         let list = div()
+            .relative()
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(LIST))
+            .w(px(self.laying.list_width()))
             .h_full()
             .border_r_1()
             .border_color(theme.divider)
@@ -629,7 +637,12 @@ impl Render for ReviewPage {
                     .flex_1()
                     .min_h_0()
                     .px(px(4.0)),
-            );
+            )
+            .child(self.list_edge(cx).right(px(-4.0)));
+        let split_edge = (self.laying.layout == Layout::Split && count > 0).then(|| {
+            let at = self.laying.diff_width.get() * self.laying.split();
+            self.split_edge(cx).left(px(at - 4.0))
+        });
         let diff = div()
             .flex()
             .flex_col()
@@ -638,10 +651,20 @@ impl Render for ReviewPage {
             .h_full()
             .children(note)
             .child(
-                uniform_list("review diff", count, cx.processor(Self::diff_rows))
-                    .track_scroll(&self.diff_scroll)
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
                     .flex_1()
-                    .min_h_0(),
+                    .min_h_0()
+                    .child(self.measure_diff(cx))
+                    .child(
+                        uniform_list("review diff", count, cx.processor(Self::diff_rows))
+                            .track_scroll(&self.diff_scroll)
+                            .flex_1()
+                            .min_h_0(),
+                    )
+                    .children(split_edge),
             )
             .children(cut)
             .children(self.replying(cx))
@@ -669,5 +692,103 @@ impl Render for ReviewPage {
             .child(self.header(cx))
             .children(self.section.as_ref().map(|it| it.view()))
             .child(div().flex().flex_1().min_h_0().child(list).child(diff))
+            .children(self.follow_drag(cx))
+    }
+}
+
+impl ReviewPage {
+    /// Split | Unified.
+    fn layout_switch(&self, cx: &Context<Self>) -> Div {
+        let theme = self.theme;
+        let one = |layout: Layout, words: &'static str, says: &'static str| {
+            let is_on = self.laying.layout == layout;
+            div()
+                .id(words)
+                .debug_selector(move || format!("layout {words}"))
+                .role(Role::RadioButton)
+                .aria_label(words)
+                .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
+                .px(px(8.0))
+                .py(px(1.0))
+                .rounded(px(5.0))
+                .cursor_pointer()
+                .when(is_on, |it| it.bg(theme.row_selected).text_color(theme.text))
+                .when(!is_on, |it| it.text_color(theme.text2))
+                .tooltip(tip(says, &theme))
+                .child(words)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_layout(layout, cx)))
+        };
+        div()
+            .flex()
+            .flex_none()
+            .gap(px(2.0))
+            .p(px(2.0))
+            .rounded(px(7.0))
+            .bg(theme.tab)
+            .text_size(px(11.0))
+            .child(one(Layout::Split, "Split", "The old side at the left, the new at the right"))
+            .child(one(Layout::Unified, "Unified", "One column, removed lines over the added"))
+    }
+
+    /// A line of the unified diff: both numbers, its sign, its text.
+    fn unified(&self, at: usize, line: &Line, is_change: bool, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let base = div().h(px(HIGH)).flex().items_center().font(plain()).text_size(px(11.0));
+        if matches!(line.kind, LineKind::Hunk | LineKind::Meta) {
+            return base
+                .px(px(10.0))
+                .text_color(theme.text3)
+                .bg(theme.tab.opacity(0.6))
+                .child(line.text.clone())
+                .into_any_element();
+        }
+        let failed = color(tones::FAILED);
+        let (sign, ground) = match line.kind {
+            LineKind::Added => ("+", Some(theme.green_text.opacity(0.12))),
+            LineKind::Removed => ("−", Some(failed.opacity(0.12))),
+            _ => (" ", None),
+        };
+        let is_picked = self.picked.as_ref().is_some_and(|it| it.contains(Some(line.id)));
+        let number = |it: Option<i64>| {
+            div()
+                .flex_none()
+                .w(px(40.0))
+                .text_right()
+                .text_color(theme.text3)
+                .child(it.map(|it| it.to_string()).unwrap_or_default())
+        };
+        let id = line.id;
+        let numbers = div()
+            .id(("unified", at))
+            .flex()
+            .flex_none()
+            .gap(px(4.0))
+            .cursor_pointer()
+            .child(number(line.old))
+            .child(number(line.new))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    window.focus(&this.focus, cx);
+                    this.pick(id, event.modifiers.shift, cx);
+                }),
+            );
+        base.gap(px(8.0))
+            .when_some(ground, |it, ground| it.bg(ground))
+            .when(is_picked, |it| it.bg(theme.accent.opacity(0.28)))
+            .when(is_change, |it| it.border_l_2().border_color(theme.accent))
+            .child(numbers)
+            .child(div().flex_none().w(px(8.0)).text_color(theme.text2).child(sign))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_color(if ground.is_some() { theme.text } else { theme.text2 })
+                    .child(line.text.clone()),
+            )
+            .into_any_element()
     }
 }

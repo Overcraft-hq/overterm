@@ -20,6 +20,7 @@ use overterm_github::review::{self, DraftComment, Event, LineSelection, Note};
 use overterm_platform::{Folder, Platform, checkout_of};
 use overterm_window::{ChromeTheme, Confirmation, Workspace};
 
+use crate::layout::{Laying, Layout};
 use crate::load::{Loaded, Loader};
 use crate::section::{Reviewed, Section};
 
@@ -44,6 +45,8 @@ pub struct Sides {
     pub rows: Vec<SplitRow>,
     /// Where each change begins: its row.
     pub changes: Vec<usize>,
+    /// The same, unified: its line.
+    pub line_changes: Vec<usize>,
     pub is_cut: bool,
 }
 
@@ -59,7 +62,15 @@ impl Sides {
             }
         }
         let rows = overterm_git::review::split_rows(&lines);
-        let lines = lines.clone();
+        let mut line_changes = Vec::new();
+        let mut in_change = false;
+        for (at, line) in lines.iter().enumerate() {
+            let changed = matches!(line.kind, LineKind::Added | LineKind::Removed);
+            if changed && !in_change {
+                line_changes.push(at);
+            }
+            in_change = changed;
+        }
         let mut changes = Vec::new();
         let mut in_change = false;
         for (at, row) in rows.iter().enumerate() {
@@ -72,7 +83,7 @@ impl Sides {
             }
             in_change = changed;
         }
-        Self { lines, rows, changes, is_cut }
+        Self { lines, rows, changes, line_changes, is_cut }
     }
 
     /// Lines added and removed.
@@ -135,6 +146,8 @@ pub(crate) struct ReviewPage {
     pub problem: Option<String>,
     posting: Option<Task<()>>,
     pub section: Option<Rc<dyn Section>>,
+    /// Split or unified, and where the dividers are: kept for every review.
+    pub laying: Laying,
     _filter: Subscription,
     _note: Subscription,
     _reply: Subscription,
@@ -145,6 +158,8 @@ pub(crate) struct ReviewPage {
 pub enum Laid {
     /// Its side by side row.
     Sides(usize),
+    /// Unified: its line.
+    Line(usize),
     /// One comment of a thread, under the line it was left on.
     Comment { thread: usize, comment: usize },
 }
@@ -232,6 +247,7 @@ impl ReviewPage {
             problem: None,
             posting: None,
             section: None,
+            laying: Laying::recalled(cx),
             _filter: listening,
             _note: noting,
             _reply: replying,
@@ -497,7 +513,9 @@ impl ReviewPage {
     /// `n`, `p`: the next or previous change in the file; past the last, the
     /// next file's first.
     pub fn move_to_change(&mut self, by: isize, cx: &mut Context<Self>) {
+        let unified = self.laying.layout == Layout::Unified;
         let starts = match self.selected.as_ref().and_then(|it| self.sides.get(it)) {
+            Some(Ok(sides)) if unified => sides.line_changes.clone(),
             Some(Ok(sides)) => sides.changes.clone(),
             _ => Vec::new(),
         };
@@ -509,7 +527,8 @@ impl ReviewPage {
         match next.filter(|it| *it < starts.len()) {
             Some(at) => {
                 self.change = Some(at);
-                let row = self.laid.iter().position(|it| *it == Laid::Sides(starts[at]));
+                let laid = if unified { Laid::Line(starts[at]) } else { Laid::Sides(starts[at]) };
+                let row = self.laid.iter().position(|it| *it == laid);
                 self.diff_scroll.scroll_to_item(row.unwrap_or(starts[at]), ScrollStrategy::Center);
                 cx.notify();
             }
@@ -543,6 +562,19 @@ impl ReviewPage {
         let index =
             |thread: &ReviewThread| self.threads.iter().position(|it| std::ptr::eq(it, thread));
         let mut laid = Vec::with_capacity(sides.rows.len());
+        if self.laying.layout == Layout::Unified {
+            for (at, line) in sides.lines.iter().enumerate() {
+                laid.push(Laid::Line(at));
+                for thread in placed.get(&line.id).into_iter().flatten() {
+                    let Some(thread_at) = index(thread) else { continue };
+                    for comment in 0..thread.comments.len() {
+                        laid.push(Laid::Comment { thread: thread_at, comment });
+                    }
+                }
+            }
+            self.laid = laid;
+            return;
+        }
         for (at, row) in sides.rows.iter().enumerate() {
             laid.push(Laid::Sides(at));
             let mut ids: Vec<usize> =

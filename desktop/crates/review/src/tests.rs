@@ -460,3 +460,53 @@ fn a_section_is_told_what_is_on_screen_and_read(cx: &mut TestAppContext) {
     stage.page.update(stage.cx, |it, cx| it.set_shown(false, cx));
     assert_eq!(last(), Some(None), "it isn't on screen");
 }
+
+#[test]
+fn a_unified_diffs_changes_are_where_each_run_begins() {
+    let diff =
+        "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,6 +1,6 @@\n a\n-b\n+B\n c\n d\n-e\n+E\n f\n";
+    let sides = Sides::of(diff);
+    // The hunk's head, a, then -b +B one run; c, d, then -e +E.
+    assert_eq!(sides.line_changes, [2, 6]);
+}
+
+#[gpui::test]
+fn unified_and_the_dividers_are_kept_for_the_next_review(cx: &mut TestAppContext) {
+    use crate::layout::{LIST_MOST, Laying, Layout};
+    let mut stage = open(cx);
+    stage.keys("j j j");
+    stage.until("its sides", |it| it.sides.contains_key("src/prices.rs"));
+    let split = stage.read(|it| it.laid.len());
+    stage.page.update(stage.cx, |it, cx| it.set_layout(Layout::Unified, cx));
+    stage.cx.run_until_parked();
+    // A line a row: each changed pair is two lines, not one row.
+    let (unified, lines) = stage.read(|it| {
+        let sides = it.sides["src/prices.rs"].as_ref().unwrap();
+        (it.laid.len(), sides.lines.len())
+    });
+    assert_eq!(unified, lines);
+    assert!(unified > split, "{unified} > {split}");
+    stage.keys("n");
+    let at = stage.read(|it| it.change);
+    assert_eq!(at, Some(0));
+    // The list's edge dragged far past its most, the sides' to a third.
+    stage.page.update(stage.cx, |it, cx| {
+        it.laying.drag = Some(crate::layout::Drag::List(px(100.0), 290.0));
+        it.dragged_to(px(2_000.0), cx);
+        it.end_drag(cx);
+        it.laying.diff_width.set(900.0);
+        it.laying.drag = Some(crate::layout::Drag::Split(px(450.0), 0.5));
+        it.dragged_to(px(300.0), cx);
+        it.end_drag(cx);
+    });
+    let (width, share) = stage.read(|it| (it.laying.list_width(), it.laying.split()));
+    assert_eq!(width, LIST_MOST);
+    assert!((share - 1.0 / 3.0).abs() < 0.001, "{share}");
+    // Another review starts as this one was left.
+    let kept = stage.cx.update(|_, cx| Laying::recalled(cx));
+    assert_eq!((kept.layout, kept.list_width(), kept.split()), (Layout::Unified, width, share));
+    // Twice pressed: as it comes again.
+    stage.page.update(stage.cx, |it, cx| it.set_layout(Layout::Split, cx));
+    let kept = stage.cx.update(|_, cx| Laying::recalled(cx));
+    assert_eq!(kept.layout, Layout::Split);
+}

@@ -4,6 +4,7 @@
 //!
 //! | Module | What |
 //! |---|---|
+//! | `layout` | split or unified, the dividers dragged, kept for every review |
 //! | `load` | its files read at once, a file's diff when looked at; git's or `gh pr diff`'s |
 //! | `page` | the review: which file, viewed, the filter, the changes `n` and `p` go to |
 //! | `section` | what another feature shows over the files |
@@ -14,6 +15,7 @@
 //! Nothing is read while the page isn't on screen but what was asked for, and
 //! every run is the runner's.
 
+mod layout;
 mod load;
 mod page;
 mod section;
@@ -28,7 +30,7 @@ use gpui::{AnyView, App, AppContext as _, Context, Entity, FocusHandle, Window};
 use overterm_git::review::Source;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Node, Panel, Stands, Workspace};
 
 pub use load::{Loaded, Loader};
 pub use section::{Reviewed, Section};
@@ -105,5 +107,49 @@ impl Panel for Review {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    /// `review.layout`, Split or Unified as its state, with `.split` and `.unified`; the
+    /// files, `review.file.<path>` (`viewed` when it is), the one shown `selected`; the shown
+    /// file's rows counted, `review.diff`.
+    fn nodes(&self, cx: &App) -> Vec<Node> {
+        let page = self.0.read(cx);
+        let layout = page.laying.layout.name();
+        let button = |id: &str, words: &str| Node::new("button").id(id).text(words);
+        let switch = Node::new("group")
+            .id("review.layout")
+            .state(layout)
+            .child(button("review.layout.split", "Split"))
+            .child(button("review.layout.unified", "Unified"));
+        let mut files = Node::new("list").id("review.files");
+        for file in page.files().iter().take(500) {
+            let mut row =
+                Node::new("row").id(&format!("review.file.{}", file.path)).text(&file.path);
+            if page.viewed.contains(&file.path) {
+                row = row.state("viewed");
+            }
+            if page.selected.as_ref() == Some(&file.path) {
+                row = row.state("selected");
+            }
+            files = files.child(row);
+        }
+        let diff = Node::new("list").id("review.diff").text(&page.laid.len().to_string());
+        vec![switch, files, diff]
+    }
+
+    fn press(&self, id: &str, window: &mut Window, cx: &mut App) -> Option<Result<(), String>> {
+        let layout = match id {
+            "review.layout.split" => layout::Layout::Split,
+            "review.layout.unified" => layout::Layout::Unified,
+            _ => {
+                let path = id.strip_prefix("review.file.")?.to_owned();
+                let page = self.0.clone();
+                window.defer(cx, move |_, cx| page.update(cx, |it, cx| it.select(&path, cx)));
+                return Some(Ok(()));
+            }
+        };
+        let page = self.0.clone();
+        window.defer(cx, move |_, cx| page.update(cx, |it, cx| it.set_layout(layout, cx)));
+        Some(Ok(()))
     }
 }
