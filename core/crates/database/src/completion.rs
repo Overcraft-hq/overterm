@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use crate::connection::{Connection, Kind};
 use crate::sql::{self, CompletionContext};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -254,4 +255,22 @@ pub fn filter(candidates: Vec<Candidate>, prefix: &str) -> Vec<Candidate> {
         candidates.into_iter().partition(|it| starts(it));
     let holds = rest.into_iter().filter(|it| it.label.to_lowercase().contains(&lower));
     first.into_iter().chain(holds).filter(|it| it.label != prefix).collect()
+}
+
+/// The schema a connection starts on: its kind's own, its database, else the
+/// first — Swift's `DatabaseSession.startingSchema` but Redis's, whose console
+/// completes none of it.
+pub fn starting_schema(connection: &Connection, schemas: &[String]) -> Option<String> {
+    if let Some(preferred) = connection.kind.default_schema()
+        && schemas.iter().any(|it| it == preferred)
+    {
+        return Some(preferred.to_owned());
+    }
+    if !connection.database.is_empty() && schemas.contains(&connection.database) {
+        return Some(connection.database.clone());
+    }
+    if connection.kind == Kind::Sqlite {
+        return Some("main".to_owned());
+    }
+    schemas.first().cloned()
 }

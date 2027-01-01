@@ -4415,6 +4415,15 @@ window's: the tree, what is open of it, the form.
   its name typed; what Kafka or Connect names typed), a read-only connection refuses a write
   in its driver and isn't asked. Stop (⌘.) asks the server to stop it where the driver can,
   and its answer isn't waited for. A connection not open is opened first.
+- **Completion** (`completing`) is the editor's source where no language server is
+  (`Knows`): for SQL the catalog's tables after FROM, a table's columns after its alias's or
+  name's dot (which opens the list), else the statement's columns, the keywords in the case
+  typed and the tables (`overterm_database::completion`, Swift's `SQLCompletion`); for
+  Prometheus, Loki and Tempo the catalog's names and the language's words on the caret's
+  line. A schema it needs and hasn't read is read (`Session::read_tables`, `read_columns`),
+  the list waiting for it up to 3 s, and one that failed isn't asked again at every key. It
+  offers only on an open connection; Redis, MongoDB, Kibana's requests and Kafka's languages
+  none yet.
 - **The result** (`grid`) is a `resource-list` list: only the rows in sight are drawn, so
   100,000 scroll as ten do (`database.rowLimit` rows fetched). A header sorts the fetched
   rows here (`export::sorted_indexes`); ⌘C copies the chosen rows (all where none is) as

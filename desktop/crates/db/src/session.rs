@@ -201,6 +201,54 @@ impl Session {
         cx.notify();
     }
 
+    /// Every column of a schema, once — completion's; again after a refresh.
+    pub fn read_columns(&mut self, schema: &str, cx: &mut Context<Self>) {
+        let part = Part::Columns(schema.to_owned());
+        if self.columns.contains_key(schema) || self.reading.contains(&part) {
+            return;
+        }
+        let Some(opened) = self.opened.clone() else { return };
+        self.reading.insert(part.clone());
+        self.gaps.remove(&part);
+        let wanted = schema.to_owned();
+        let read = cx.background_spawn(async move { opened.driver.columns(&wanted).await });
+        let schema = schema.to_owned();
+        self.reads.push(cx.spawn(async move |this, cx| {
+            let answer = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading.remove(&part);
+                match answer {
+                    Ok(columns) => {
+                        this.columns.insert(schema, columns);
+                    }
+                    Err(error) => {
+                        this.gaps.insert(part, error.to_string());
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// Whether a read of the schema failed: completion asks no more of it at
+    /// every key — Retry, its row opened again or a reconnect does.
+    pub fn failed(&self, schema: &str) -> bool {
+        self.gaps.contains_key(&Part::Tables(schema.to_owned()))
+            || self.gaps.contains_key(&Part::Columns(schema.to_owned()))
+    }
+
+    /// Whether the schema's reads have answered, one way or the other.
+    pub fn settled(&self, schema: &str) -> bool {
+        self.failed(schema)
+            || (self.tables.contains_key(schema) && self.columns.contains_key(schema))
+    }
+
+    /// The schema completion and unqualified names are about.
+    pub fn schema(&self) -> Option<String> {
+        overterm_database::completion::starting_schema(&self.connection, &self.schemas)
+    }
+
     /// A Prometheus metric's labels, a Loki label's values, a Tempo tag's
     /// values — read as the panel opens it (Swift's `ObservabilityCatalog`).
     pub fn read_values(&mut self, name: &str, cx: &mut Context<Self>) {

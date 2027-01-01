@@ -100,6 +100,16 @@ fn steps(run: &mut Run<'_>) {
         let view = run.view();
         run.check("a PromQL query graphs its series", ran && graph, || view.to_string());
         windows(run, fake);
+        let _ = run.drive().press("database.console.editor");
+        let _ = run.drive().key("secondary-a");
+        run.drive().type_text("rate(process_c");
+        let offered = run.eventually(Duration::from_secs(10), |drive: &mut dyn Drive| {
+            text(&drive.view(), "database.console.completions")
+                .is_some_and(|it| it.lines().any(|line| line == "process_cpu_seconds_total"))
+        });
+        let view = run.view();
+        run.check("a PromQL console completes a metric of the catalog", offered, || view.to_string());
+        let _ = run.drive().key("escape");
     }
     if saved::opened(run, LOKI, "Logs") {
         let _ = run.drive().press(&format!("database.schema.{LOKI}.labels"));

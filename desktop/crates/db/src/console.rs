@@ -198,6 +198,7 @@ impl Console {
             name: format!("Console of {}", connection.name).into(),
             placeholder: "A statement; ⌘↩ runs it".into(),
             language,
+            knower: crate::completing::knower(session.downgrade(), connection.kind),
             ..Options::default()
         };
         let editor =

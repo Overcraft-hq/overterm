@@ -17,7 +17,7 @@ fn answer(path: &str) -> (u16, String) {
     let route = path.split('?').next().unwrap_or_default();
     let body = match route {
         "/api/v1/status/buildinfo" => r#"{"status":"success","data":{"version":"3.0.0"}}"#,
-        "/api/v1/label/__name__/values" => r#"{"status":"success","data":["up"]}"#,
+        "/api/v1/label/__name__/values" => r#"{"status":"success","data":["up","uptime_seconds"]}"#,
         "/api/v1/query_range" => {
             r#"{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"up","job":"api"},"values":[[1699996400,"1"],[1699996412,"0"]]},{"metric":{"__name__":"up","job":"db"},"values":[[1699996400,"1"]]}]}}"#
         }
@@ -164,4 +164,16 @@ fn a_loki_label_opens_to_its_values_and_one_is_queried(cx: &mut TestAppContext) 
     let console = stage.update(|it, _, _| it.consoles[0].clone());
     let text = stage.cx.update(|_, cx| console.read(cx).statement(cx));
     assert_eq!(text, r#"{app="api"}"#);
+}
+
+/// Its console offers the catalog's metric names.
+#[gpui::test]
+fn a_promql_console_completes_a_metric(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, _) = standin(&runtime);
+    let mut stage = Stage::new(vec![connection("1", Kind::Prometheus, port)], cx);
+    let console = stage.console("1");
+    stage.run(&console, "up");
+    assert!(!stage.ran(&console).1);
+    assert_eq!(stage.offered(&console, "sum(|)", "up"), ["uptime_seconds"]);
 }

@@ -94,6 +94,11 @@ impl DatabasePage {
                     Described::new("editor").id("database.console.editor").text(&console.text(cx)),
                 )
                 .child(Described::new("button").id("database.console.run").text("Run"));
+            let offered = console.editor.read(cx).shown_completions();
+            if !offered.is_empty() {
+                let list = Described::new("list").id("database.console.completions");
+                node = node.child(list.text(&offered.join("\n")));
+            }
             if let Some((words, failed)) = &console.status {
                 let status = Described::new("status").id("database.console.status").text(words);
                 node = node.child(if *failed { status.state("problem") } else { status });
