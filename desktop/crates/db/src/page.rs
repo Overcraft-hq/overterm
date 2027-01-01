@@ -544,6 +544,32 @@ impl DatabasePage {
         .detach();
     }
 
+    /// New Connection from URL…: the clipboard's URL read into the form, its
+    /// password in the form's field (Save puts it in the keychain, never the
+    /// file), what of it wasn't read said there.
+    pub fn paste_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = cx.read_from_clipboard().and_then(|it| it.text()).unwrap_or_default();
+        self.paste_url_text(&text, window, cx);
+    }
+
+    /// A URL read into the form, as [`DatabasePage::paste_url`] reads the clipboard's.
+    pub fn paste_url_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let id = crate::sheet::new_id();
+        let Some(read) = overterm_database::connection_url::read(text, &id) else {
+            self.said = Some("The clipboard holds no connection URL (postgres://, mysql://, redis://, mongodb://…).".into());
+            return cx.notify();
+        };
+        let note = read.note();
+        let guess = overterm_database::guess::Guess {
+            connection: read.connection,
+            password: read.password,
+            note,
+        };
+        let (hub, theme) = (self.hub.clone(), self.theme);
+        let sheet = cx.new(|cx| ConnectionSheet::found(hub, guess, theme, cx));
+        self.show_form(sheet, window, cx);
+    }
+
     /// The form over the window: a new connection, or this one.
     pub fn edit(
         &mut self,
@@ -817,6 +843,8 @@ impl DatabasePage {
             }))
         };
         let new = item("New Connection…", Box::new(|it, window, cx| it.edit(None, window, cx)));
+        let from_url =
+            item("New Connection from URL…", Box::new(|it, window, cx| it.paste_url(window, cx)));
         if let Node::Query(..) = node {
             return self.query_verbs(node, cx);
         }
@@ -826,10 +854,10 @@ impl DatabasePage {
                 "New Connection…",
                 Box::new(move |it, window, cx| it.press_found(&id, window, cx)),
             );
-            return vec![open, Entry::Line, new];
+            return vec![open, Entry::Line, new, from_url];
         }
-        let Some(id) = node.connection() else { return vec![new] };
-        let Some(connection) = self.connection(id, cx) else { return vec![new] };
+        let Some(id) = node.connection() else { return vec![new, from_url] };
+        let Some(connection) = self.connection(id, cx) else { return vec![new, from_url] };
         let is_open = self
             .hub
             .read(cx)
@@ -933,6 +961,7 @@ impl DatabasePage {
         ));
         entries.push(Entry::Line);
         entries.push(new);
+        entries.push(from_url);
         entries
     }
 }

@@ -7,7 +7,7 @@
 //! without asking; production only as marked — its DROP asking for the
 //! connection's name typed, Cancel dropping nothing —; and the form: Save
 //! refused without a name, then a connection saved with its password in the
-//! app's secret store and never in the file.
+//! app's secret store and never in the file; a pasted URL made a connection.
 
 use std::time::Duration;
 
@@ -89,6 +89,29 @@ fn steps(run: &mut Run<'_>) {
     read_only(run);
     production(run);
     form(run);
+    from_url(run);
+}
+
+/// A pasted URL made a connection: the form filled in, what wasn't read
+/// counted, its password in the secret store and never in the file.
+fn from_url(run: &mut Run<'_>) {
+    let url = "postgres://shop:url-secret@db.example.com:6543/orders?sslmode=require&application_name=x";
+    let _ = run.drive().press(&format!("database.from-url:{url}"));
+    let filled = soon(run, |view| {
+        text(view, "database.sheet.name").as_deref() == Some("orders on db.example.com")
+            && text(view, "database.sheet.host").as_deref() == Some("db.example.com")
+            && text(view, "database.sheet.secret.password").as_deref() == Some("••••")
+    });
+    let view = run.view();
+    run.check("a pasted URL fills in the form", filled, || view.to_string());
+    let counted = text(&view, "database.sheet.problem")
+        .is_some_and(|it| it.starts_with("1 setting of the URL wasn't read: application_name"));
+    run.check("…what wasn't read is said by count", counted, || view.to_string());
+    let _ = run.drive().press("database.sheet.save");
+    let saved = soon(run, |view| view.find("database.sheet.kind").is_none());
+    let written = file(run.drive().platform());
+    let ok = saved && written.contains("db.example.com") && !written.contains("url-secret");
+    run.check("…saved, its password not in the file", ok, || written.clone());
 }
 
 fn console(run: &mut Run<'_>) {

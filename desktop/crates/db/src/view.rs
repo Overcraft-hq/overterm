@@ -33,6 +33,10 @@ impl DatabasePage {
                     self.edit(None, window, cx);
                     true
                 }
+                ("u", _) => {
+                    self.paste_url(window, cx);
+                    true
+                }
                 ("e", Some(connection)) => {
                     self.edit(Some(connection), window, cx);
                     true

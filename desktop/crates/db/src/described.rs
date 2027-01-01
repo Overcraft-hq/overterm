@@ -233,6 +233,13 @@ impl DatabasePage {
             console.update(cx, |it, cx| it.run(true, window, cx));
             return Some(Ok(()));
         }
+        // `database.from-url:<url>`: that URL, as if it were the clipboard's —
+        // a scenario leaves the system's clipboard alone.
+        if let Some(url) = id.strip_prefix("database.from-url:") {
+            let url = url.to_owned();
+            cx.defer_in(window, move |it, window, cx| it.paste_url_text(&url, window, cx));
+            return Some(Ok(()));
+        }
         if id == "database.new" {
             // The form is laid over the window, which is busy with this press.
             cx.defer_in(window, |it, window, cx| it.edit(None, window, cx));
