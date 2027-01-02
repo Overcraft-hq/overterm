@@ -575,6 +575,7 @@ impl Host for Editing {
                 type_in(it, folder, line, false, window, cx);
             },
         );
+        notes.on_diagrams(crate::drawings::of(&docker_rail, &plans, &kubernetes, cx), cx);
         let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
         let every = EveryRoot::new(&self.terraform, &roots, window, cx);
         let (platform, processes) = (&self.launch.platform, &self.launch.processes);

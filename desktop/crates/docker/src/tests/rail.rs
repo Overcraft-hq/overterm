@@ -279,3 +279,34 @@ fn the_repositorys_worktrees_stacks_are_side_by_side() {
         ["# Worktrees", "worktree main running", "worktree fix no stack"]
     );
 }
+
+/// For a drawing: the stack that runs, else the one that its files say, while it is shown.
+#[gpui::test]
+fn the_stack_on_screen_is_handed_over(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let rail = crate::DockerRail(stage.rail());
+    let stack = |stage: &mut Stage| stage.cx.update(|_, cx| rail.stack(cx));
+    let window = stage.window;
+    let toggle = |stage: &mut Stage| {
+        window
+            .update(&mut stage.cx, |it, window, cx| it.show_panel("docker-panel", window, cx))
+            .unwrap();
+        stage.cx.run_until_parked();
+    };
+    toggle(&mut stage);
+    stage.until("listed", |it| it.hub.read_with(&it.cx, |it, _| it.snapshot.containers.len() == 4));
+    assert!(stack(&mut stage).is_none());
+    let page = stage.rail().read_with(&stage.cx, |it, _| it.page.clone());
+    page.update(&mut stage.cx, |it, _| it.checkout = Some("/work/shop".into()));
+    let (checkout, project) = stack(&mut stage).unwrap();
+    assert_eq!((checkout.as_path(), &*project.name), (std::path::Path::new("/work/shop"), "shop"));
+    assert!(!project.planned && !project.services.is_empty());
+    let config = r#"{"name":"cart","services":{"web":{"image":"nginx"}}}"#;
+    let planned = compose::ComposeConfig::parse(config).unwrap().project("/work/cart");
+    page.update(&mut stage.cx, |it, _| {
+        (it.checkout, it.planned) = (Some("/work/cart".into()), Some(planned));
+    });
+    assert_eq!(stack(&mut stage).unwrap().1.name, "cart");
+    toggle(&mut stage);
+    assert!(stack(&mut stage).is_none());
+}

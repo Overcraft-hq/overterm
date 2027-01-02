@@ -29,13 +29,14 @@ struct Desk {
 
 /// A page's stand-in, on a thread: its scene is what it was given. One that is no
 /// Excalidraw's is refused.
-fn drawer(drawn: Arc<Mutex<Vec<Value>>>, opened: Arc<Mutex<Vec<PathBuf>>>) -> Drawer {
+pub fn drawer(drawn: Arc<Mutex<Vec<Value>>>, opened: Arc<Mutex<Vec<PathBuf>>>) -> Drawer {
     let (asks, asked) = futures::channel::mpsc::unbounded();
     std::thread::spawn(move || {
         for asked in futures::executor::block_on_stream(asked) {
             match asked {
                 Ask::Make { elements, answer, .. } => {
-                    let words = elements[0]["label"]["text"].as_str();
+                    let first = &elements[0];
+                    let words = first["label"]["text"].as_str().or(first["text"].as_str());
                     let made = words.ok_or_else(|| "no words".to_owned()).map(|words| Made {
                         scene: json!({ "elements": elements }).to_string(),
                         texts: vec![Text { id: "a1".into(), text: words.to_owned() }],

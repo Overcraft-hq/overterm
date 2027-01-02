@@ -52,6 +52,37 @@ fn a_chosen_vault_is_kept_and_its_daily_note_is_a_tab(cx: &mut TestAppContext) {
     assert_eq!(made.len(), 1, "{made:?}");
 }
 
+/// The pages are asked what they show, and with nothing there each says what to do first.
+#[gpui::test]
+fn what_cannot_be_drawn_is_said(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let vault = folder.path().join("vault");
+    std::fs::create_dir(&vault).unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    editing.notes.update(cx, |it, cx| it.choose(&vault, cx));
+    until(cx, |cx| editing.settings.read_with(cx, |it, _| it.value("notes.vaultPath")).is_some());
+    for (command, says) in [
+        ("notes.drawCompose", "No compose stack"),
+        ("notes.drawPlan", "No Terraform plan"),
+        ("notes.drawKubeTree", "No Kubernetes tree"),
+    ] {
+        let can = overterm_notes_view::can_draw();
+        let says = if can { says } else { "A drawing is made of something on a Mac only" };
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        inside.dispatch_action(AskPanel(command));
+        until(cx, |cx| {
+            let said = window.read_with(cx, |it, _| it.corner_words()).unwrap();
+            said.is_some_and(|it| it.starts_with(says))
+        });
+    }
+    assert_eq!(std::fs::read_dir(&vault).unwrap().count(), 0);
+}
+
 /// As a rename has it: one step to undo, and the person's to save.
 #[gpui::test]
 fn an_open_text_is_changed_as_an_edit_of_it(cx: &mut TestAppContext) {

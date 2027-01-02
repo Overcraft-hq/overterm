@@ -1,6 +1,7 @@
-//! What makes an agent's drawing (`notes_draw`): Excalidraw's own page lays its skeletons
-//! out, in a web view that is never shown and is gone after it. The tools are on threads of
-//! their own and the page is on the interface's, so the one asks the other here.
+//! What makes a drawing of skeletons, an agent's (`notes_draw`) or a diagram's: Excalidraw's
+//! own page lays them out, in a web view that is never shown and is gone after it. The tools
+//! are on threads of their own and the page is on the interface's, so the one asks the other
+//! here.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -11,7 +12,7 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::{Either, select};
 use futures::{FutureExt as _, StreamExt as _};
 use gpui::{App, AsyncApp};
-use overterm_notes::drawing::{Encoding, Text};
+use overterm_notes::drawing::{self, Drawing, Encoding, Text};
 use overterm_webview::{Own, WebView};
 use overterm_window::windows;
 use serde_json::Value;
@@ -27,6 +28,14 @@ const LATE: &str = "The drawing page didn't answer.";
 pub(crate) struct Made {
     pub scene: String,
     pub texts: Vec<Text>,
+}
+
+impl Made {
+    /// A new file of the plugin's with it in.
+    pub fn file(&self, saves: Encoding) -> Option<String> {
+        let empty = drawing::new(true, None);
+        Drawing::parse(&empty, true)?.redrawn(&self.scene, saves, &self.texts)
+    }
 }
 
 pub(crate) enum Ask {

@@ -7,6 +7,7 @@ use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*}
 use overterm_database::guess::Guess;
 use overterm_kube::tab::Command;
 use overterm_kube_detail::snippet::Filled;
+use overterm_kube_detail::tree::Tree;
 use overterm_layout::SavedPin;
 use overterm_window::{
     About, ChromeTheme, Front, Icon, Panel, PanelCommand, Row, Stands, Workspace,
@@ -116,6 +117,7 @@ pub fn show_forwards(workspace: &mut Workspace, window: &mut Window, cx: &mut Co
     }
 }
 
+#[derive(Clone)]
 pub struct Kubernetes(pub(crate) Entity<Page>);
 
 impl Kubernetes {
@@ -127,6 +129,14 @@ impl Kubernetes {
     ) -> Self {
         let workspace = cx.weak_entity();
         Self(cx.new(|cx| Page::new(clusters, workspace, types, window, cx)))
+    }
+
+    /// The tree of the object that is open on the page, as far as it was read: nothing is
+    /// asked of the cluster for it.
+    pub fn shown_tree(&self, cx: &App) -> Option<Tree> {
+        let page = self.0.read(cx);
+        let opened = page.opened_detail().filter(|_| page.is_shown)?;
+        opened.kept.read(|it| it.tree().cloned())
     }
 }
 
