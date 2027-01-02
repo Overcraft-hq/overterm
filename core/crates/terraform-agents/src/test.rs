@@ -138,6 +138,9 @@ fn run(
     only: Option<&str>,
     agreed: &BTreeSet<Reach>,
 ) -> Result<Answer, ToolError> {
+    // First: it may take long to find, and all that is looked at here is so right before the
+    // test starts.
+    let terraform = agents.terraform(call, here, path)?;
     // As it is by now: a person may have marked it while they were asked.
     let gone = || ToolError::refused("The root can't be read any more: nothing was run.");
     let at = agents.at(here, path).ok_or_else(gone)?;
@@ -158,7 +161,6 @@ fn run(
             )));
         }
     }
-    let terraform = agents.terraform(call, here, path)?;
     let started =
         agents.session.test(&terraform, &at.root, &here.checkout, here.place(&at), only, agreed);
     let refused = |why| ToolError::refused(format!("{}: not run — {why}.", at.name()));

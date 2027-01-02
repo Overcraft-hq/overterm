@@ -39,7 +39,7 @@ pub fn asked(stage: &mut Stage) -> Confirmation {
 }
 
 /// The person marks something else meanwhile.
-fn is_marked(stage: &mut Stage, marked: Marked) {
+pub fn is_marked(stage: &mut Stage, marked: Marked) {
     let (known, app) = (stage.desk.known(Some(marked)), stage.app.clone());
     stage.cx.update(|_, cx| app.update(cx, |it, cx| it.set(known, cx)));
 }

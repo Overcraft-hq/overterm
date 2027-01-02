@@ -255,6 +255,11 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
             if let Some(why) = no_test(&root) {
                 return Err(said(&why));
             }
+            // First: it may take long to find. All that is looked at here is so right before
+            // the test starts, and the person may have marked the root since.
+            let program = program().await?;
+            let judged = overview.judge(shared, path, None, &named);
+            let is_production = judged.mark().is_production;
             let tests = checkout.tests(&folder, only.as_deref());
             let tests = tests.filter(|it| !it.files.is_empty());
             let reaches = tests.ok_or("There is no such test here any more.")?.reaches();
@@ -264,7 +269,6 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
                             (“writable” is false), and these tests make real things."
                     .to_owned());
             }
-            let program = program().await?;
             let carried = shared.carried(&folder, is_real);
             let told = Told { carried, reaches, is_production, fetches: None };
             let must_ask = is_real || told.carried.is_some();

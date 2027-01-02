@@ -2,11 +2,11 @@
 
 use gpui::TestAppContext;
 use overterm_platform::Folder;
-use overterm_terraform::marked::Marked;
+use overterm_terraform::marked::{Marked, Set};
 use overterm_terraform::opens::Opens;
 use overterm_terraform_run::session::How;
 
-use super::runs::{asked, asks, planned, ready};
+use super::runs::{asked, asks, is_marked, planned, ready};
 use super::support::{Desk, SECRET, Stage, production};
 use crate::jobs::Job;
 use crate::plan::Shows;
@@ -279,6 +279,35 @@ fn real_tests_are_asked_about_each_time(cx: &mut TestAppContext) {
         assert_eq!(is_over(&mut stage), How::Passed);
         assert_eq!(calls(&stage, "test").0, count);
         stage.click("again");
+    }
+}
+
+/// After the yes as well.
+#[gpui::test]
+fn a_root_that_is_marked_while_terraform_is_looked_for_is_judged_again(cx: &mut TestAppContext) {
+    let only = Set { is_production: false, is_writable: Some(false) };
+    let only = Marked::new([("envs/dev".to_owned(), only)], "", [], []);
+    for (marks, is_closed) in [(only, true), (production("envs/dev"), false)] {
+        let has = |desk: &Desk| {
+            desk.has("envs/dev/tests/net.tftest.hcl", REAL);
+            desk.is_chosen();
+        };
+        let Some(mut stage) = ready(cx, Marked::default(), has) else { return };
+        press(&mut stage, Job::Test(None));
+        assert_eq!(asked(&mut stage).typed, None);
+        let begins = |stage: &mut Stage| stage.click("say yes");
+        meanwhile(&mut stage, begins, |stage| is_marked(stage, marks));
+        if is_closed {
+            stage.until("it is refused", |it| {
+                it.plans(|it, _, _| match &it.shows {
+                    Shows::Refused(_, why) => why.contains("nothing is written in this root"),
+                    _ => false,
+                })
+            });
+        } else {
+            assert_eq!(asked(&mut stage).typed.as_deref(), Some("envs/dev"));
+        }
+        assert_eq!(calls(&stage, "test").0, 0);
     }
 }
 
