@@ -146,13 +146,30 @@ fn read(file: &Path) -> io::Result<Option<String>> {
     }
 }
 
+/// How long somebody may have the file open that is to be replaced.
+const PATIENCE: Duration = Duration::from_secs(2);
+
+/// Windows refuses to replace a file while it is read: by the app, which looks again and
+/// again, or by what looks at each new one.
+fn is_in_use(error: &io::Error) -> bool {
+    // Access denied, and a sharing violation.
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32))
+}
+
 /// There whole or not at all, also when the computer goes down.
 fn write(file: &Path, text: &str) -> io::Result<()> {
     let folder = file.parent().unwrap_or(file);
     let mut part = tempfile::Builder::new().prefix(".outcome-").tempfile_in(folder)?;
     part.write_all(text.as_bytes())?;
     part.as_file().sync_all()?;
-    part.persist(file)?;
+    let until = Instant::now() + PATIENCE;
+    while let Err(error) = part.persist(file) {
+        if !is_in_use(&error.error) || Instant::now() > until {
+            return Err(error.error);
+        }
+        part = error.file;
+        std::thread::sleep(Duration::from_millis(2));
+    }
     // Its name is the folder's, which is written by itself. Windows opens no folder to
     // write it, and keeps a journal of its names.
     #[cfg(unix)]
@@ -358,6 +375,34 @@ mod tests {
         }
         std::fs::write(beginning(&file), "4711\n").unwrap();
         assert!(Began::read(&file).is_err());
+    }
+
+    /// The app looks while the launcher writes, and a word that is lost is never written again.
+    #[test]
+    fn a_word_is_written_while_somebody_reads_the_last() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("outcome");
+        let is_over = std::sync::atomic::AtomicBool::new(false);
+        let over = std::sync::atomic::Ordering::Relaxed;
+        std::thread::scope(|scope| {
+            let reads = || {
+                let mut failed = Vec::new();
+                while !is_over.load(over) {
+                    failed.extend(Began::read(&file).err());
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                failed
+            };
+            let readers = [scope.spawn(reads), scope.spawn(reads)];
+            let own = Began::As(ProcessId::current());
+            let unwritten: Vec<_> = (0..200)
+                .filter_map(|at| [Began::Starting, own][at % 2].write(&file).err())
+                .collect();
+            is_over.store(true, over);
+            let unread: Vec<_> = readers.into_iter().flat_map(|it| it.join().unwrap()).collect();
+            let many = (unwritten.len(), unread.len());
+            assert!(many == (0, 0), "{many:?} {:?} {:?}", unwritten.first(), unread.first());
+        });
     }
 
     fn id(pid: u32) -> ProcessId {
