@@ -539,7 +539,8 @@ mod mac {
         assert_eq!(ended.last(), Some(&Download::Finished { id: *id }));
         assert_eq!(std::fs::read_to_string(&to).expect("written"), FILE);
         assert_eq!(page.download_progress(*id), None, "over");
-        assert_eq!(page.state().address, address, "the page stays");
+        // WebKit takes the download's own address back a moment after it.
+        arrives(page, "the page stays", address);
 
         page.load(&format!("{address}report?again"));
         let asked = download_events(told, "asked again", |it| matches!(it, Download::Named { .. }));
