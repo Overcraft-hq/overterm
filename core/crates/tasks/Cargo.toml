@@ -18,8 +18,11 @@ overterm-disk = { path = "../disk" }
 overterm-git = { path = "../git" }
 # What a tab has to say.
 overterm-layout = { path = "../layout" }
+# What an agent proposes is read by the person before it is sent.
+overterm-masking = { path = "../masking" }
 # Its file is this user's alone, and whole.
 overterm-platform = { path = "../platform" }
+overterm-settings = { path = "../settings" }
 serde_json.workspace = true
 
 [dev-dependencies]

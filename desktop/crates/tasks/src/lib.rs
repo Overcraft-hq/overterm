@@ -15,6 +15,7 @@ mod known;
 mod layouts;
 mod ports;
 mod presets;
+mod proposed;
 mod rows;
 #[cfg(test)]
 mod tests;
@@ -50,6 +51,7 @@ pub use comparison::{COMPARISON, Comparison};
 pub use container::Containers;
 pub use contexts::Contexts;
 pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
+pub use proposed::Origin;
 
 /// Git isn't asked for each letter.
 const PAUSE: Duration = Duration::from_millis(200);
@@ -113,6 +115,8 @@ pub struct Request {
     pub layout: Option<String>,
     /// Those that were asked for together, to be compared, have the same.
     pub comparison: Option<String>,
+    /// The agent's proposal that it comes of, where it is no idea of the person's.
+    pub origin: Option<Origin>,
     /// Why its worktree has no ports of its own, where it was to have some.
     pub unported: Option<String>,
 }
@@ -159,6 +163,8 @@ pub struct NewTask {
     layout: Option<String>,
     agent: Option<Agent>,
     trying: trying::Trying,
+    /// An agent's, that it was opened for.
+    proposal: Option<proposed::Proposal>,
     is_isolated: bool,
     contained: container::Contained,
     clones: bool,
@@ -234,6 +240,7 @@ impl NewTask {
         let mut this = Self {
             agent: offer.agent,
             trying: trying::Trying::default(),
+            proposal: None,
             is_isolated: false,
             contained: container::Contained::new(&offer.containers),
             clones,
@@ -328,6 +335,7 @@ impl NewTask {
             }
             FieldEvent::Entered(_) if field == self.presets.name => self.keep_preset(cx),
             FieldEvent::Escaped if field == self.presets.name => self.names_none(cx),
+            FieldEvent::Entered(_) if self.proposal.is_some() => {}
             FieldEvent::Entered(_) => self.create(cx),
             FieldEvent::Escaped => self.close(cx),
             FieldEvent::Copied(_) | FieldEvent::Pasted => {
@@ -474,7 +482,7 @@ impl NewTask {
         if self.whom().is_some() && self.what_to_do(cx).chars().count() > LONGEST {
             return Some(format!("More than {} letters can’t be sent at once", LONGEST));
         }
-        if let Some(why) = self.try_problem(cx) {
+        if let Some(why) = self.try_problem(cx).or_else(|| self.unread(cx)) {
             return Some(why);
         }
         if let Some(why) = self.container_problem() {
@@ -489,6 +497,9 @@ impl NewTask {
     fn what_to_do(&self, cx: &App) -> String {
         let (branch, base) = (self.typed(&self.branch, cx), self.typed(&self.base, cx));
         let base = if base.is_empty() { "HEAD" } else { &base };
+        if !self.is_filled(cx) {
+            return self.typed(&self.text, cx);
+        }
         filled(&self.typed(&self.text, cx), &branch, base)
     }
 
@@ -517,6 +528,7 @@ impl NewTask {
             context: self.pinned.context().cloned(),
             layout: self.layout.clone().filter(|_| is_one),
             comparison: None,
+            origin: self.origin(cx),
             unported: None,
         };
         let wanted = Wanted {

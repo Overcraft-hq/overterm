@@ -8,6 +8,7 @@ use super::*;
 
 mod computer;
 mod git;
+mod task;
 
 /// An app that has one pane.
 #[derive(Default)]

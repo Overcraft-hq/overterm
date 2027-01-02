@@ -6,7 +6,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
-use overterm_settings::visible::displayed;
+use overterm_settings::visible::{displayed, displayed_lines};
 
 use crate::bridge::Host;
 use crate::lock;
@@ -94,13 +94,18 @@ impl Question {
     /// With every character of it in sight.
     fn shown(self) -> Self {
         let shown = |text: Option<String>| text.map(|text| displayed(&text));
+        // A task's text is read whole, line by line, and goes to another agent as it is read.
+        let words = match self.kind {
+            Kind::Task => self.words.map(|words| displayed_lines(&words)),
+            _ => shown(self.words),
+        };
         Self {
             title: displayed(&self.title),
             scope: shown(self.scope),
             detail: displayed(&self.detail),
             button: displayed(&self.button),
             choices: self.choices.iter().map(|choice| displayed(choice)).collect(),
-            words: shown(self.words),
+            words,
             ..self
         }
     }

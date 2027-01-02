@@ -404,6 +404,14 @@ pub async fn open_beside(
                 pane.update(cx, |it, cx| it.starts_unseen(like.as_ref().map(|it| it.read(cx))));
             }
             let terminals = panes_of(it, &tabs);
+            // In an agent's task these are its too.
+            let agents = &editing.agents;
+            let first = terminal.upgrade();
+            if first.is_some_and(|it| agents.read(cx).is_proposed(&it)) {
+                for pane in terminals.iter().flatten().filter_map(WeakEntity::upgrade) {
+                    agents.update(cx, |it, cx| it.marks_proposed(&pane, cx));
+                }
+            }
             start_commands(editing, commands.clone(), terminals, is_left, cx);
         };
         if crate::tasks::in_its_window(terminal, cx, opens).is_some() {

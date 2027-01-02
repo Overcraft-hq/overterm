@@ -18,6 +18,7 @@ overterm-disk = { path = "../disk" }
 overterm-git = { path = "../git" }
 overterm-github = { path = "../github" }
 overterm-platform = { path = "../platform" }
+overterm-tasks = { path = "../tasks" }
 serde_json.workspace = true
 
 [dev-dependencies]

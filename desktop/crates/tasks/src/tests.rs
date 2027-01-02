@@ -24,6 +24,7 @@ const APP: App = App { id: "overterm.test.new", name: "Test", folder: "test-new"
 mod board;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod proposed;
 
 fn theme(is_dark: bool) -> ChromeTheme {
     let (ground, text) = (Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
@@ -216,6 +217,7 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         context: None,
         layout: None,
         comparison: None,
+        origin: None,
         unported: None,
     };
     assert_eq!(request, expected);
@@ -277,6 +279,7 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         context: None,
         layout: None,
         comparison: None,
+        origin: None,
         unported: None,
     };
     assert_eq!(request, expected);

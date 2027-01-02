@@ -11,6 +11,7 @@ use overterm_agents::finder;
 use overterm_platform::process::{Environment, Processes, find_program, login_environment};
 
 use super::Agents;
+use super::proposing::{Said, locked};
 
 /// A shell that didn't say, or whose files may say more by now, is asked again after this.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -19,13 +20,17 @@ const AGAIN: Duration = Duration::from_secs(60);
 pub(super) struct Shell {
     processes: Processes,
     program: Option<PathBuf>,
-    said: Option<Environment>,
+    said: Said,
     asked: Option<Instant>,
 }
 
 impl Shell {
-    pub(super) fn new(processes: &Processes) -> Self {
-        Self { processes: processes.clone(), program: None, said: None, asked: None }
+    pub(super) fn new(processes: &Processes, said: Said) -> Self {
+        Self { processes: processes.clone(), program: None, said, asked: None }
+    }
+
+    fn said(&self) -> Option<Environment> {
+        locked(&self.said).clone()
     }
 }
 
@@ -49,7 +54,7 @@ impl Agents {
         let hears = cx.spawn(async move |this, cx| {
             let Some(said) = asked.await else { return };
             let _ = this.update(cx, |this, cx| {
-                this.shell.said = Some(said);
+                *locked(&this.shell.said) = Some(said);
                 // Getting Started's look at the computer waits for it.
                 cx.notify();
             });
@@ -59,13 +64,13 @@ impl Agents {
 
     /// The `PATH` the person's shell said; none before it did, or where it isn't asked.
     pub fn shell_path(&self) -> Option<String> {
-        self.shell.said.as_ref()?.get("PATH")?.to_str().map(str::to_owned)
+        self.shell.said()?.get("PATH")?.to_str().map(str::to_owned)
     }
 
     /// Finds Claude Code, with what it is to be started with, on a thread that may wait.
     /// `None`: the shell hasn't said yet where it looks, or isn't asked here.
     pub fn claude(&self) -> Option<impl FnOnce() -> Option<(PathBuf, Environment)> + Send + use<>> {
-        let (said, starts) = (self.shell.said.clone()?, self.starts.clone());
+        let (said, starts) = (self.shell.said()?, self.starts.clone());
         Some(move || {
             let path = said.get("PATH")?.to_owned();
             let program = finder::find(Agent::Claude, &path, &starts.home, |folder, name| {
@@ -78,7 +83,7 @@ impl Agents {
     /// Whether the shell doesn't find this agent's program. `None`: it hasn't said yet
     /// where it looks.
     pub fn is_missing(&self, agent: Agent, cx: &mut Context<Self>) -> Option<Task<bool>> {
-        let path = self.shell.said.as_ref()?.get("PATH")?.to_owned();
+        let path = self.shell.said()?.get("PATH")?.to_owned();
         let starts = self.starts.clone();
         let look = async move {
             finder::is_missing(agent, &path, &starts.home, |folder, name| {

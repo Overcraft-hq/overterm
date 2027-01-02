@@ -5046,6 +5046,7 @@ dependencies = [
  "overterm-git",
  "overterm-github",
  "overterm-platform",
+ "overterm-tasks",
  "serde_json",
  "tempfile",
 ]
@@ -6979,7 +6980,9 @@ dependencies = [
  "overterm-disk",
  "overterm-git",
  "overterm-layout",
+ "overterm-masking",
  "overterm-platform",
+ "overterm-settings",
  "serde_json",
  "tempfile",
 ]

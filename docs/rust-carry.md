@@ -18,7 +18,7 @@ Each line: the pull request, what changed, the area and its issue, who.
 
 ## Merged into `main` after `rust` began at 466ec4b5, merged into `rust` at 57ea5a62
 
-- [ ] #491 An agent can propose a second agent, which New Task opens filled in. Worktrees, New Task, agents (#162, Ali). Its setting `agents.startTasks` and its commands are in `overterm-settings` already (the shared answers brought them)
+- [x] #491 An agent can propose a second agent, which New Task opens filled in: `overterm-tasks::proposal`, `overterm-agent-tools::task`, the app's `agents/proposing.rs` (New Task, agents, #162, Ali)
 - [ ] #495 Copy mode: a pane read, selected and copied from the keyboard. Terminal pane (#159, Ali)
 - [ ] #495 Space is Quick Look in Files and Notes; ⌥↩ types the path. File tree (#163, Bahattin); notes (#180, Ali)
 - [ ] #494 A low window's inspector comes back at the page's size; a locked page is said to be. Browser (#179, Bahattin)

@@ -734,6 +734,7 @@ impl Agents {
         let (_going, _heard) = (Some(going), Some(drawn));
         let started = Started { wanted, stands, _going, _heard, _gone: gone };
         self.started.insert(id, started);
+        self.tells_of_its_sandbox(id);
         redraw(cx);
     }
 

@@ -14,12 +14,13 @@ mod computer;
 mod container;
 mod git;
 mod looking;
+mod proposing;
 mod returning;
 mod roots;
 mod starts;
 mod walls;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -31,6 +32,7 @@ use ghostty_vt::Event;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, SharedString, Subscription, Task};
 use gpui::{WeakEntity, Window};
 use overterm_activity::agent::Agent;
+use overterm_agent_tools::task::Proposals;
 use overterm_agents::hooks;
 use overterm_agents::told::Line;
 use overterm_ask::{Card, CardEvent, Look};
@@ -51,6 +53,7 @@ use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
 use container::Containers;
 pub use container::way_of;
+pub use proposing::Opens;
 pub use returning::kept;
 use roots::Marked;
 pub use starts::{Before, SANDBOX};
@@ -71,6 +74,11 @@ struct Known {
     judge: Judge,
     /// What the agents' own hooks said, each by its pane's name, until the app has it.
     heard: Mutex<Vec<(Arc<str>, hooks::Event)>>,
+    /// What agents propose as tasks, and what of it the person declined.
+    proposals: Proposals,
+    /// So much later is it for what the person declined.
+    #[cfg(test)]
+    later: Mutex<Duration>,
     home: PathBuf,
 }
 
@@ -99,6 +107,8 @@ struct Set {
     terraform: Option<PathBuf>,
     marked: Arc<Marked>,
     computer: computer::Set,
+    /// `agents.startTasks`, and what a proposal begins with.
+    proposing: proposing::Set,
 }
 
 impl Set {
@@ -169,6 +179,10 @@ impl Set {
             terraform: crate::terraform::program(settings),
             marked: Arc::new(Marked::of(settings.marks())),
             computer: computer::Set::of(settings, is_on),
+            proposing: proposing::Set::of(
+                |key| settings.value(key)?.as_str().map(str::to_owned),
+                is_on("agents.startTasks"),
+            ),
         }
     }
 }
@@ -181,6 +195,10 @@ struct Pane {
     directory: Option<PathBuf>,
     /// What its agent is told of itself, with the tools.
     told: Option<&'static str>,
+    /// An agent's proposal made it.
+    is_proposed: bool,
+    /// Its agent is in its own sandbox.
+    is_isolated: bool,
 }
 
 impl Known {
@@ -260,7 +278,7 @@ pub struct Given<'a> {
     pub activity: &'a overterm_activity_page::Reads,
     pub clusters: Asker,
     pub docker: &'a Entity<overterm_docker_page::Docker>,
-    pub reserved: &'a crate::tasks::Reserved,
+    pub began: &'a crate::tasks::Began,
     pub databases: &'a Entity<overterm_database_page::Databases>,
     pub apis: &'a Entity<overterm_api_page::Apis>,
 }
@@ -275,6 +293,10 @@ struct Asks {
     drawer: Option<overterm_notes_view::Drawer>,
     /// A review the person said yes to, for its pane's window.
     reviews: UnboundedSender<overterm_review::Opening>,
+    /// A task that the person wants to look at, for New Task.
+    tasks: UnboundedSender<overterm_agent_tools::task::Opening>,
+    /// What the person's shell said, for whether an agent is there.
+    shell: proposing::Said,
 }
 
 fn features(
@@ -309,10 +331,17 @@ fn features(
         overterm_database_page::agent_feature(asks.databases, move || databasing.set().databases),
         overterm_api_page::agent_feature(asks.api, move || apiing.set().api, api_checkout),
         notes(known, launch, asks.drawer),
-        computer::activity(known, given.activity, given.reserved, platform, cx),
+        computer::activity(known, given.activity, &given.began.reserved, platform, cx),
         computer::disk(known, disk, given.activity.sampler(cx), platform),
         git::feature(known, launch),
         reviews(known, launch, asks.reviews),
+        proposing::feature(
+            known,
+            launch,
+            (given.began.clone(), given.activity.sampler(cx)),
+            asks.shell,
+            asks.tasks,
+        ),
     ];
     features.extend(simulator);
     features
@@ -417,6 +446,9 @@ pub struct Agents {
     disk: overterm_disk_page::Reads,
     /// The panes whose tab was closed and may come back.
     closed: Vec<Arc<str>>,
+    /// The terminals that an agent's proposal made.
+    proposed: HashSet<EntityId>,
+    opens_tasks: Option<Opens>,
     /// The windows are looked at once this update is over.
     is_due: bool,
     /// What was set of agents' containers, the last time that anything was.
@@ -424,6 +456,7 @@ pub struct Agents {
     _setting: Subscription,
     _browsing: Task<()>,
     _reviewing: Task<()>,
+    _proposing: Task<()>,
     _hearing: Task<()>,
 }
 
@@ -472,6 +505,9 @@ impl Agents {
             changed,
             judge: given.judge.clone(),
             heard: Mutex::default(),
+            proposals: Proposals::default(),
+            #[cfg(test)]
+            later: Mutex::default(),
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
         let (browsing, mut asked) = unbounded::<overterm_browser_column::Asked>();
@@ -481,11 +517,14 @@ impl Agents {
         let databases = overterm_database_page::ForAgents::new(given.databases, cx);
         let api = overterm_api_page::ForAgents::new(given.apis, cx);
         let (reviews, mut reviewed) = unbounded::<overterm_review::Opening>();
+        let (tasks, mut proposed) = unbounded::<overterm_agent_tools::task::Opening>();
+        let said = proposing::Said::default();
         let docker = docker(given.docker, home, cx);
-        let asks = Asks { browsing, docker, databases, api, drawer, reviews };
+        let shell = said.clone();
+        let asks = Asks { browsing, docker, databases, api, drawer, reviews, tasks, shell };
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let place = given.docker.read(cx).place().cloned();
-        let containers = Containers::new(launch, place, given.reserved);
+        let containers = Containers::new(launch, place, &given.began.reserved);
         let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch, containers));
         let production = starts.may_be_production();
         let sampler = given.activity.sampler(cx);
@@ -515,7 +554,7 @@ impl Agents {
             started: HashMap::new(),
             before: HashMap::new(),
             running: HashMap::new(),
-            shell: looking::Shell::new(&launch.processes),
+            shell: looking::Shell::new(&launch.processes, said),
             starts,
             patience: PATIENCE,
             settings: settings.clone(),
@@ -523,9 +562,13 @@ impl Agents {
             panes,
             disk,
             closed: Vec::new(),
+            proposed: HashSet::new(),
+            opens_tasks: None,
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
                 this.takes(Set::of(settings.read(cx)));
+                // What is read of the windows may be more now.
+                this.changed(cx);
                 let set = container::Set::of(settings.read(cx));
                 if std::mem::replace(&mut this.contained, set.clone()) != set {
                     this.tells_egresses(cx);
@@ -541,6 +584,13 @@ impl Agents {
             _reviewing: cx.spawn(async move |this, cx| {
                 while let Some(opening) = reviewed.next().await {
                     if this.update(cx, |this, cx| this.open_review(opening, cx)).is_err() {
+                        return;
+                    }
+                }
+            }),
+            _proposing: cx.spawn(async move |this, cx| {
+                while let Some(opening) = proposed.next().await {
+                    if proposing::opens(&this, opening, cx).is_none() {
                         return;
                     }
                 }
@@ -651,6 +701,11 @@ impl Agents {
     pub fn runs(&mut self, pane: &Entity<TerminalPane>, tag: Arc<str>, cx: &mut Context<Self>) {
         let id = pane.entity_id();
         self.names.insert(id, tag.clone());
+        if self.proposed.contains(&id)
+            && let Some(pane) = self.known.panes().get_mut(&tag)
+        {
+            pane.is_proposed = true;
+        }
         self.terminals.insert(tag.clone(), pane.downgrade());
         let gone = cx.observe_release(pane, move |this, _, _| {
             this.names.remove(&id);
@@ -665,6 +720,7 @@ impl Agents {
             bridge.leave(tag);
         }
         self.known.panes().remove(tag);
+        self.known.proposals.forget(tag);
         self.terminals.remove(tag);
         self.without.remove(tag);
         self.shown.remove(tag);
@@ -686,7 +742,7 @@ impl Agents {
             is: WordIs::Quiet,
         });
         Says {
-            bar: started.into_iter().chain(without).collect(),
+            bar: started.into_iter().chain(without).chain(self.says_of_proposals(tag)).collect(),
             // Masked, and with every character in sight, by `Line`.
             card: line.map(|it| it.shown(Instant::now()).into()),
         }
@@ -726,8 +782,11 @@ impl Agents {
     /// Writes down who is where, and lays each pane's oldest question over it.
     fn look(&mut self, cx: &mut Context<Self>) {
         self.is_due = false;
-        let computer = self.known.set().computer.clone();
-        if computer.activity || computer.disk {
+        let is_read = {
+            let set = self.known.set();
+            set.computer.activity || set.computer.disk || set.proposing.is_on
+        };
+        if is_read {
             self.panes.update(cx, Panes::tell);
         }
         let mut places = HashMap::new();
@@ -747,13 +806,14 @@ impl Agents {
                 let agent = Agent::ALL.iter().map(|it| it.name()).find(|it| Some(*it) == runs);
                 let folder = tab.directory.as_ref().and_then(|it| it.file_name());
                 let directory = workspace.folder_of(terminal).map(ToOwned::to_owned);
+                let is_isolated = self.is_in_its_sandbox(terminal.entity_id());
                 if let Some(pane) = self.known.panes().get_mut(tag) {
                     pane.who = Who {
                         tab: overterm_masking::scrub(tab.title()).into_owned(),
                         checkout: folder.map(|it| it.to_string_lossy().into_owned()),
                         agent: agent.map(str::to_owned),
                     };
-                    pane.directory = directory;
+                    (pane.directory, pane.is_isolated) = (directory, is_isolated);
                 }
                 if let Some(pane) = workspace.pane_of(terminal) {
                     places.insert(tag.clone(), (pane, theme));
@@ -876,4 +936,4 @@ fn own_folder(platform: &Platform) -> std::io::Result<PathBuf> {
 
 // With shells in the tabs, which on Windows take their time.
 #[cfg(all(test, unix))]
-mod tests;
+pub(crate) mod tests;

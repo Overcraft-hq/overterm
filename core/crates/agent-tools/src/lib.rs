@@ -1,7 +1,8 @@
 //! What an agent tells and asks the person of itself, as tools for
 //! [`overterm_bridge`]: a line of what it is doing (`set_status`), and a question with
 //! two to four answers (`ask_user`). And what it may ask of the computer: [`activity`]
-//! and [`disk`]; and where its task stands in git and on GitHub: [`git`].
+//! and [`disk`]; and where its task stands in git and on GitHub: [`git`]. And a second agent,
+//! which it only proposes: [`task`].
 //!
 //! Every word of the first two is the agent's own. It is shown as such
 //! ([`overterm_agents::told`]), and nothing it says runs or presses anything.
@@ -9,6 +10,7 @@
 pub mod activity;
 pub mod disk;
 pub mod git;
+pub mod task;
 
 use std::sync::Arc;
 use std::time::Instant;
