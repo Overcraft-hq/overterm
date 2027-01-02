@@ -109,6 +109,8 @@ pub struct Forward {
     pub pid: Option<u32>,
     /// The one it led to last.
     pod: Option<String>,
+    /// What its `kubectl` was told, while it listens.
+    line: Option<Line>,
     /// It waits for a page to show.
     wakes: Option<oneshot::Sender<()>>,
     /// The terminal that was in front as it began.
@@ -118,6 +120,11 @@ pub struct Forward {
 }
 
 impl Forward {
+    /// The pod's own port, while it listens: a Service's is often another.
+    pub fn pod_port(&self) -> Option<u16> {
+        self.line.as_ref().map(|it| it.to.port)
+    }
+
     pub fn wanted(&self) -> Option<Wanted> {
         Some(Wanted { context: self.context.clone()?, goes: self.kept.goes.clone() })
     }
@@ -200,6 +207,7 @@ impl Clusters {
             state,
             pid: None,
             pod: None,
+            line: None,
             wakes: None,
             from: None,
             runs: None,
@@ -348,6 +356,39 @@ impl Clusters {
         }
     }
 
+    /// Somebody is about to go by it, with no page that shows: one that waits for a page goes
+    /// on, and one whose pod went meanwhile, of which nobody told, is started anew.
+    pub(crate) fn forward_is_wanted(&mut self, id: u64, cx: &mut Cx<Self>) -> Task<()> {
+        let Some(ways) = self.ways().cloned() else { return Task::ready(()) };
+        let Some(it) = self.forward_mut(id) else { return Task::ready(()) };
+        if let Some(wakes) = it.wakes.take() {
+            let _ = wakes.send(());
+        }
+        let (Some(context), Some(line)) = (&it.context, &it.line) else { return Task::ready(()) };
+        let looks = ways.leads_nowhere(context, &it.kept.goes.target, line);
+        let looks = cx.background_executor().spawn(looks);
+        cx.spawn(async move |this, cx| {
+            if looks.await.is_none() {
+                return;
+            }
+            let _ = this.update(cx, |this, cx| {
+                let Some(it) = this.forward_mut(id) else { return };
+                if matches!(it.state, State::Goes(_)) {
+                    (it.state, it.pid, it.line) = (State::Checks, None, None);
+                    it.runs = Some(runs(id, cx));
+                    cx.notify();
+                }
+            });
+        })
+    }
+
+    /// The pod it is to lead to while that one is ready.
+    pub(crate) fn forward_prefers(&mut self, id: u64, pod: Option<String>) {
+        if let Some(it) = self.forward_mut(id).filter(|_| pod.is_some()) {
+            it.pod = pod;
+        }
+    }
+
     /// `None`: a page shows.
     fn waits_for_a_page(&mut self, id: u64) -> Option<oneshot::Receiver<()>> {
         if self.is_looked_at() {
@@ -382,7 +423,7 @@ impl Run {
             if let State::Starts(pod) | State::Goes(pod) = &state {
                 it.pod = Some(pod.clone());
             }
-            (it.state, it.pid) = (state, pid);
+            (it.state, it.pid, it.line) = (state, pid, None);
             cx.notify();
         });
     }
@@ -451,6 +492,11 @@ impl Run {
             Err(it) => return Ok((it.why, Duration::ZERO)),
         };
         self.is(State::Goes(pod), Some(forward.pid()), cx);
+        let _ = self.this.update(cx, |this, _| {
+            if let Some(it) = this.forward_mut(self.id) {
+                it.line = Some(line.clone());
+            }
+        });
         let began = self.executor.now();
         let why = self.ends(ways, wanted, &line, forward.as_ref(), cx).await;
         Ok((why, self.executor.now().saturating_duration_since(began)))

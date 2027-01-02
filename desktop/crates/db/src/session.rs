@@ -5,9 +5,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Context, Task, WeakEntity};
+use gpui::{AppContext as _, AsyncApp, Context, Entity, Task, WeakEntity};
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
 use overterm_database::observability::{Payload, TimeRange};
@@ -110,6 +110,11 @@ impl Session {
     /// Opens it, if it isn't open or opening: the secrets from the keychain,
     /// the driver through its tunnel, then the schemas.
     pub fn open(&mut self, cx: &mut Context<Self>) {
+        self.open_for(true, cx);
+    }
+
+    /// The same for who may be no person: nothing is started then that it is reached by.
+    pub fn open_for(&mut self, a_person: bool, cx: &mut Context<Self>) {
         if matches!(self.state, State::Open | State::Opening) {
             return;
         }
@@ -121,13 +126,20 @@ impl Session {
         self.state = State::Opening;
         self.gaps.clear();
         let (connection, store) = (self.connection.clone(), self.store.clone());
-        let opening = cx.background_spawn(async move {
-            let secrets = secrets_of(&store, &connection.id).map_err(DatabaseError::failed)?;
-            let opened = open(&drivers, &connection, &secrets).await?;
-            let schemas = opened.driver.schemas().await;
-            Ok::<_, DatabaseError>((opened, schemas))
-        });
+        let reaches = self.hub.read_with(cx, |it, _| it.reaches()).ok().flatten();
+        let reaches = reaches.and_then(|it| it(&connection, a_person, cx));
         self._opening = Some(cx.spawn(async move |this, cx| {
+            let reached = match reaches {
+                Some(reaches) => reaches.await.map_err(DatabaseError::failed),
+                None => Ok(connection),
+            };
+            let opening = cx.background_spawn(async move {
+                let connection = reached?;
+                let secrets = secrets_of(&store, &connection.id).map_err(DatabaseError::failed)?;
+                let opened = open(&drivers, &connection, &secrets).await?;
+                let schemas = opened.driver.schemas().await;
+                Ok::<_, DatabaseError>((opened, schemas))
+            });
             let answer = opening.await;
             let _ = this.update(cx, |this, cx| {
                 match answer {
@@ -473,6 +485,27 @@ impl Session {
     /// The driver, while it is open: for what reads beside the statements.
     pub fn opened(&self) -> Option<Arc<Opened>> {
         self.opened.clone()
+    }
+}
+
+/// The driver of a session that somebody else opens or has open, waited for as long as
+/// `patience` says.
+pub(crate) async fn opened(
+    session: &Entity<Session>,
+    patience: Duration,
+    cx: &mut AsyncApp,
+) -> Result<Arc<Opened>, String> {
+    let started = Instant::now();
+    loop {
+        let now = session.read_with(cx, |it, _| (it.state.clone(), it.opened()));
+        match now {
+            (State::Open, Some(opened)) => return Ok(opened),
+            (State::Failed(why), _) => return Err(why),
+            _ if started.elapsed() > patience => {
+                return Err("The connection didn't open.".into());
+            }
+            _ => cx.background_executor().timer(Duration::from_millis(50)).await,
+        }
     }
 }
 

@@ -194,6 +194,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
+        crate::between::join(&clusters, &databases, cx);
         let apis = apis(&launch, &settings, &panes, cx);
         let given = Given {
             terraforms: &terraforms,
@@ -330,6 +331,7 @@ impl Editing {
             processes: launch.processes.clone(),
         };
         let databases = databases(ground, &settings, &docker, cx);
+        crate::between::join(&clusters, &databases, cx);
         let apis = apis(&launch, &settings, &panes, cx);
         let given = Given {
             terraforms: &terraforms,

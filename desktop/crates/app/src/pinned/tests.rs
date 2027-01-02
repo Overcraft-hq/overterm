@@ -3,13 +3,15 @@
 
 use std::path::Path;
 
-use gpui::{TestAppContext, WindowHandle};
+use gpui::{AnyWindowHandle, TestAppContext, WindowHandle};
 use overterm_platform::{Folder, Platform};
+use overterm_saved_layouts::{Leaf, Pane, SavedLayout, Tab};
 use overterm_window::Workspace;
 use tempfile::TempDir;
 
 use super::*;
 use crate::host::{First, workspace};
+use crate::layouts;
 
 const CONFIG: &str = "contexts:
 - {name: dev, context: {cluster: shop, user: jane}}
@@ -157,4 +159,58 @@ fn the_systems_own_shell_goes_there_again_or_nowhere(cx: &mut TestAppContext) {
     let rig = Rig::opened(&root, cx);
     assert_eq!(rig.settled(cx), "dev — pin lost");
     assert_eq!(rig.kubeconfig(cx), NOWHERE, "and never to the current context");
+}
+
+/// A kept layout's panes: each goes to its context again, and what one ran when the layout was
+/// kept is run again, but left for the person's Return on production and where there is no
+/// such context any more.
+#[gpui::test]
+fn a_kept_layouts_panes_go_there_again(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    writes(&root, CONFIG);
+    let platform = Platform::isolated_in(crate::APP, root.path()).unwrap();
+    let settings = platform.folders().make(Folder::Settings).unwrap().join("settings.json");
+    let marks = r#"{ "kubernetes.contexts": { "live": { "class": "production" } } }"#;
+    std::fs::write(settings, marks).unwrap();
+    let rig = Rig::opened(&root, cx);
+
+    let command = if cfg!(windows) { "echo ran-$(1+1)" } else { "echo ran-$((1+1))" };
+    let pane = |context: &str| {
+        let (command, context) = (Some(command.to_owned()), Some(context.to_owned()));
+        Pane::Pane(Leaf::new("", None, command, context, Some("till".into()), None))
+    };
+    let split = |first, second| Pane::Split {
+        axis: "horizontal".into(),
+        ratio: 0.5,
+        first: Box::new(first),
+        second: Box::new(second),
+    };
+    let panes = split(pane("dev"), split(pane("live"), pane("gone")));
+    let tab = Tab { title: None, color: None, panes, focused_pane: None };
+    let layout = SavedLayout { name: "Morning".into(), color: None, tabs: vec![tab] };
+    let (editing, first) = (rig.editing.clone(), AnyWindowHandle::from(rig.window));
+    first.update(cx, |_, window, cx| layouts::open(&editing, &layout, window, cx)).unwrap();
+    until(cx, "its window", |cx| cx.windows().len() == 2);
+    let opened = cx.windows().into_iter().find(|it| *it != first).unwrap();
+    let opened = opened.downcast::<Workspace>().unwrap();
+    opened.update(cx, |_, window, _| window.activate_window()).unwrap();
+    let panes: Vec<_> =
+        opened.update(cx, |it, _, _| it.terminals().map(|(_, it)| it.clone()).collect()).unwrap();
+    assert_eq!(panes.len(), 3);
+
+    let text = |at: usize, cx: &mut TestAppContext| panes[at].read_with(cx, |it, _| it.text());
+    for at in 0..3 {
+        until(cx, "it is typed", |cx| text(at, cx).contains("echo ran-"));
+    }
+    until(cx, "it ran where it may", |cx| text(0, cx).contains("ran-2"));
+    let word = |at: usize, cx: &mut TestAppContext| {
+        let id = panes[at].entity_id();
+        rig.editing.clusters.read_with(cx, |it, _| it.word_of(id)).unwrap().word.to_string()
+    };
+    let words = [word(0, cx), word(1, cx), word(2, cx)];
+    assert_eq!(words, ["dev", "live · PRODUCTION", "gone — pin lost"]);
+    for at in 1..3 {
+        let said = text(at, cx);
+        assert!(!said.contains("ran-2"), "left for Return: {said}");
+    }
 }

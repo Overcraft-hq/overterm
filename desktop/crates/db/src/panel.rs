@@ -47,6 +47,15 @@ pub fn show_connection(id: String, window: &mut Window, cx: &mut App) {
     });
 }
 
+/// A trace read in the console of the saved Tempo connection of this id.
+pub fn open_trace(connection: String, trace: String, window: &mut Window, cx: &mut App) {
+    on_page(window, cx, move |page, window, cx| {
+        if let Some(connection) = page.connection(&connection, cx) {
+            page.console_of(&connection, Some(trace), window, cx);
+        }
+    });
+}
+
 /// The page shown in the window, then `then` done on it.
 fn on_page(
     window: &mut Window,

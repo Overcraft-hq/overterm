@@ -37,6 +37,7 @@ mod secret;
 mod send;
 mod server;
 mod settings;
+mod variable;
 mod websocket;
 
 struct Scripted {

@@ -45,6 +45,8 @@ pub enum Seen {
 }
 
 pub struct ApiPage {
+    /// A variable that another page has, while its collection is read.
+    pub(crate) adding: Option<Task<()>>,
     pub hub: Entity<Apis>,
     pub window: WeakEntity<Workspace>,
     pub theme: ChromeTheme,
@@ -115,6 +117,7 @@ impl ApiPage {
             listing,
             lines: Vec::new(),
             folded: HashSet::new(),
+            adding: None,
             said: None,
             front: Front::default(),
             top: None,

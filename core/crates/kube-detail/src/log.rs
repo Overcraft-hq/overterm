@@ -215,6 +215,15 @@ impl Feed {
         }
     }
 
+    /// Lines from before the first one, read elsewhere. How many there was room for.
+    pub fn prepend(&mut self, older: Vec<LogLine>, now: Now) -> usize {
+        let at = self.at(now);
+        self.feed.flush(at);
+        let before = self.feed.lines().len();
+        self.feed.prepend(older, at);
+        self.feed.lines().len().saturating_sub(before)
+    }
+
     /// What is there is gone, and what comes is shown.
     pub fn clear(&mut self) {
         self.feed.clear();
@@ -289,6 +298,10 @@ impl Log {
 
     pub fn reading(&self) -> Reading {
         self.reader.as_ref().map(|it| it.reading.clone()).unwrap_or_default()
+    }
+
+    pub fn pod_name(&self) -> &str {
+        &self.pod
     }
 
     /// The container that is shown.

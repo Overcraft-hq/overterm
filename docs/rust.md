@@ -4591,8 +4591,11 @@ cluster, kind and namespaces it looks at.
   (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
   another worktree or program has goes to a free one, which is said. A context that leads
   elsewhere by its name, and production that nobody said yes to on the page yet, are left out
-  and noted. Nothing starts by itself. The panel says its name, and renames it. *Not as
-  in Swift*: a set doesn't offer its address to an API environment.
+  and noted. Nothing starts by itself. The panel says its name, and renames it. What
+  runs of it is offered (`offered`): by a database's port as the form of a connection, which
+  nobody has saved yet, else its address as a variable of the environment that the checkout's
+  API collection is sent with. The API client's page asks and writes that one line
+  (`overterm_api_page::add_variable`), never over a secret's name.
 - **A forward is said where it was begun**: a pill in the bar of the terminal that was in
   front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
   closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
@@ -4600,7 +4603,11 @@ cluster, kind and namespaces it looks at.
   forward to it.
 - **What leads out of the cluster** (`leading`, `kube-detail`'s `outside`): `d` forwards to the
   database that a pod runs and fills in the Database page's form, with the user and database
-  that its settings name. Its Secret is named and never read: the password is typed there. `o`
+  that its settings name. Its Secret is named and never read: the password is typed there.
+  Saved, the connection remembers what keeps the pod (`DatabaseOrigin`, as Swift writes it), and
+  each connect of a person's asks where it answers now (`reaching`): the forward that is there,
+  else the one that stopped, on its own port, else a new one, on 127.0.0.1 alone; on production
+  it is asked first. An agent goes by one that runs, or is told that there is none. `o`
   on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
   saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
   mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.
@@ -4748,6 +4755,11 @@ cluster, kind and namespaces it looks at.
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
   read it says, and calls nothing fine before all of it was read.
+- **Older in Loki…** is offered where the context's entry names a saved Loki connection: the lines
+  before the oldest shown, six hours back and 500 at most, put in front and marked `loki`. The
+  query is shown first and nothing is asked before the yes (`overterm_kube_detail::loki`). A line
+  that tells of a trace opens it in Tempo's console. The app joins the two pages (`between`):
+  neither knows the other.
 - **A log is searched as it is read**: text or an expression, kept or marked, what to leave
   out, a list of its errors, and all of a container from a line's time on.
 - **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
@@ -4996,12 +5008,13 @@ unless `kubernetes.followAfterWrite` is off; `kubernetes.backgroundWatches` says
 
 Context Settings, at the foot of the page's list and in a context's menu, changes its entry in
 `kubernetes.contexts`: its class, whether Overterm may change it, where its usage comes from,
-the name it is shown by, where it opens and the namespaces that stand first. The menu pins it to
+the name it is shown by, where it opens, the namespaces that stand first, and the saved Loki and
+Tempo connections that have its logs and traces. The menu pins it to
 the top (`kubernetes.pinnedContexts`) and hides it.
 
 - **Only what was changed is written.** The entry's other fields stay as the file has them, those
-  of a later version too, and so does every other context. What nothing here goes by yet (Loki,
-  Tempo, the node shell, what agents may write) isn't offered.
+  of a later version too, and so does every other context. What nothing here goes by (the
+  node shell, what agents may write) isn't offered.
 - **Production is made another by its name**, typed, whether it was production as this opened or
   has become it since. A class that nobody understands counts as production.
 - The app writes it (`Settings::change`), which first wants settled what waits for the person: a

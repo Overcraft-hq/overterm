@@ -36,6 +36,7 @@ mod manifest;
 mod mending;
 mod namespaces;
 mod numbers;
+mod offered;
 mod over;
 mod page;
 mod panel;
@@ -43,6 +44,7 @@ mod picker;
 mod pinned;
 mod quick;
 mod rail;
+mod reaching;
 mod remembered;
 mod resizing;
 mod setting;
@@ -58,6 +60,7 @@ mod watches;
 
 pub use agents::{Asker, worktree};
 pub use clusters::{Clusters, Opener, Options};
+pub use detail::logs::{Databases, Reads};
 pub use detail::metrics::apart::{KUBERNETES_CHART, KubernetesChart};
 pub use detail::metrics::zone;
 pub use editing::apart::{KUBERNETES_TEXT, KubernetesText};
@@ -68,6 +71,7 @@ pub use panel::{
     Does, Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster, show_forwards,
 };
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
+pub use reaching::{Agrees, reaches};
 pub use setting::{Becomes, Writes};
 pub use tasks::TaskContexts;
 pub use terminal::{Lost, pin_to};

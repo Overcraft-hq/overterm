@@ -309,7 +309,8 @@ impl ConnectionSheet {
         let store = self.hub.read(cx).store_handle();
         let is_new = self.is_new;
         let id = connection.id.clone();
-        let work = cx.background_spawn(async move {
+        let reaches = self.hub.read(cx).reaches().and_then(|it| it(&connection, true, cx));
+        let work = async move |connection: Connection| {
             let mut secrets = if is_new {
                 Secrets::default()
             } else {
@@ -331,10 +332,17 @@ impl ConnectionSheet {
             let opened = crate::session::open(&drivers, &connection, &secrets).await?;
             opened.driver.close().await;
             Ok::<_, overterm_database::result::DatabaseError>(started.elapsed())
-        });
+        };
         self.tested = Some(("Testing…".into(), true));
         self.testing = Some(cx.spawn(async move |this, cx| {
-            let answer = work.await;
+            let reached = match reaches {
+                Some(reaches) => reaches.await,
+                None => Ok(connection),
+            };
+            let answer = match reached {
+                Ok(connection) => cx.background_spawn(work(connection)).await,
+                Err(why) => Err(overterm_database::result::DatabaseError::failed(why)),
+            };
             let _ = this.update(cx, |this, cx| {
                 this.testing = None;
                 this.tested = Some(match answer {
