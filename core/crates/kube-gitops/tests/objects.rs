@@ -369,6 +369,11 @@ fn one(name: &str) -> String {
     format!("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/{name}")
 }
 
+fn kustomization(name: &str) -> String {
+    let all = "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations";
+    format!("{all}/{name}")
+}
+
 #[test]
 fn each_kind_is_listed_once_a_page_at_a_time() {
     let mut world = World::of(Server::of(APP, 45));
@@ -467,6 +472,17 @@ fn a_row_that_came_after_its_object_is_held_against_it() {
     world.server.set(APP, "acme-new", true, "a77b0d1");
     world.follow(APP);
     assert_eq!(world.settle(), ["acme-001", "acme-new"].map(one));
+    // Somebody changed what one is to be, which no cell says. Of the other there is nothing new.
+    let mut world = World::of(Server::of(KS, 2));
+    world.settle();
+    world.at += seconds(20);
+    world.server.touch(KS, "acme-000");
+    world.server.touch(KS, "acme-001");
+    world.server.all.get_mut(&(KS, "acme-001".into())).unwrap().spec = 10;
+    world.follow(KS);
+    assert_eq!(world.settle(), [kustomization("acme-001")]);
+    world.at += seconds(20);
+    assert_eq!(world.settle(), [""; 0], "once");
     // The other way round: what changed while the list was read is asked for after it.
     let mut world = World::of(Server::of(APP, 2));
     world.follow(APP);

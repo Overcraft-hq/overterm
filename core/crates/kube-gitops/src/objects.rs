@@ -10,8 +10,8 @@
 //! - Anything about it is another while it isn't well: how far it has come, what
 //!   stops it now. Of one that is well that would be a request every few minutes for
 //!   nothing: Argo CD writes down when it last looked.
-//! - It came. Or its row says otherwise than the object did: the object may be of a
-//!   moment that no row told of. That is looked at until both were of the same version
+//! - It came. Or its row says otherwise than the object did, or that its `spec` was changed
+//!   since: the object may be of a moment that no row told of. That is looked at until both were of the same version
 //!   once, for a server may say something in another way in its cells.
 //!
 //! None is asked for more often than every fifteen seconds, whatever came of it. Only
@@ -616,6 +616,11 @@ impl Known {
 
 /// Whether `row` says otherwise than `object`.
 fn is_other(object: &Object, row: &Row, columns: &Columns) -> bool {
+    // No cell says that somebody suspended it. Any other newer version of it is no news.
+    let changed = row.kept().nth(1).flatten().and_then(|at| at.parse::<i64>().ok());
+    if changed.zip(object.spec_changed).is_some_and(|(row, object)| row > object) {
+        return true;
+    }
     let is_other = |name: &str, said: Option<&str>| {
         let cell = columns.find(name).map(|at| row.cell(at).text).unwrap_or_default();
         !cell.is_empty() && Some(cell) != said
