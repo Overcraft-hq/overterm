@@ -5179,20 +5179,27 @@ to be typed over; Sizing's Resize… opens the same card with what it suggests t
 - Done means that the pod's spec has the values. When the kubelet does it, or why it can't yet,
   is in the pod's `PodResizePending` and `PodResizeInProgress` conditions.
 
-**A new Deployment begins as a template** (`template`, `ways.tries_new`): `T`, or New over the
-list of Deployments, opens `Resources/kubernetes/templates/deployment.yaml` with the namespace
-that shows, in the detail's place. It is a text in memory, in the same editor and by the same
-Apply as an object that is edited: tried by the server, shown, asked about, sent once. No other
-kind is made so, and no Secret: its values would be typed.
+**A new object begins as a template** (`template`, `ways.tries_new`): `T`, or New over a list,
+offers the files of `Resources/kubernetes/templates`, the shown kind's first, and opens one with
+the namespace that shows, in the detail's place. It is a text in memory, in the same editor and
+by the same Apply as an object that is edited: tried by the server, shown, asked about, sent
+once. Nothing is sent by choosing one. What the cluster doesn't serve isn't offered.
 
-- The text has to be one Deployment. One of its name that is there is said and left alone, and
-  not even tried; it is looked for again after the yes, just before the request.
+- A person's own are the `.yaml` and `.yml` files in `Kubernetes/Templates` of the app's support
+  folder; one that is called as the app's own takes its place. They are plain files (no links) of
+  256 KB at most, 100 of them. One that can't be used is in the list, with why.
+- `${namespace}` is filled in: in quotes where it is a whole value, as it is within a word.
+- One template is one object. There is none of a Secret, whose values would be typed, and a file
+  with one in it is refused. Nor of a ConfigMap, which isn't applied from the page at all.
+  *Not as in Swift*, which has both, and passes over a file that it can't read.
+- The text stays of the kind it began as. One of its name that is there is said and left alone,
+  and not even tried; it is looked for again after the yes, just before the request.
 - Between that look and the request somebody may still make one: server-side apply has no word
   for "only if there is none". It is sent without `force`, so the server refuses it wherever a
   value is another manager's and differs. A `POST` would close that gap, but its fields would
-  belong to an update by `overterm`, not to its apply, and the next edit of the same Deployment
+  belong to an update by `overterm`, not to its apply, and the next edit of the same object
   would be refused on production as a take-over.
-- Once it is made the text goes, and the Deployment shows itself.
+- Once it is made the text goes, and the object shows itself.
 
 One key does both of a pair: how the object is now is read before the question, which says what
 would become of it. Each has the object's `uid` in its patch, as a Restart has.

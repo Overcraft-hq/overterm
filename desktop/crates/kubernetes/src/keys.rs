@@ -64,7 +64,7 @@ pub const KEYS: &[Key] = &[
     key("u", "Cordon or uncordon a node — asked first"),
     key("D", "Drain a node in a tab — asked first"),
     key("N", "New namespace — its name, then asked"),
-    key("T", "New Deployment from a template: its YAML, tried, then asked"),
+    key("T", "New object from a template, or from your own: its YAML, tried, then asked"),
     key("E", "Debug container in a tab — its image, then asked"),
     key("y", "Edit the YAML — tried by the server, then asked"),
     key("⌫", "Delete what is selected — asked first"),
