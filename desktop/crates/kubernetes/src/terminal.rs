@@ -322,7 +322,7 @@ impl Page {
 
     /// `e`, `A`, `t` and `E`: into the open pod, or the one that is selected; `D`: of a node.
     pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
-        match self.target() {
+        match self.target(cx) {
             Ok(places) => self.enter_these(inside, places, window, cx),
             Err(why) => self.say(why, cx),
         }

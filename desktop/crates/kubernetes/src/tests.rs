@@ -73,6 +73,7 @@ mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
 mod setting;
+mod steering;
 mod switcher;
 mod template;
 mod terminal;

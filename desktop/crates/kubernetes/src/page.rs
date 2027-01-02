@@ -21,7 +21,7 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, prelude::*,
 };
 use overterm_field::{Field, FieldEvent, here};
-use overterm_kube::change::{Replicas, Wish};
+use overterm_kube::change::{Act, Replicas, Wish};
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -55,7 +55,7 @@ use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
 use crate::helm::Helm;
-use crate::keys;
+use crate::keys::{self, AUTO_SYNC, FORCE, HARD_REFRESH, TERMINATE};
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
@@ -739,6 +739,7 @@ impl Page {
         let Some(discovery) = &looks.discovery else { return };
         let (gitops, _) = looks.gitops.get_or_insert_with(|| {
             let place = gitops::Place {
+                page: Some(cx.weak_entity()),
                 window,
                 focus,
                 client: looks.client.clone(),
@@ -1658,7 +1659,7 @@ impl Page {
             "]" => self.go_forward(cx),
             "{" => self.step_tab(-1, cx),
             "}" => self.step_tab(1, cx),
-            "r" => self.wants(Wish::Restart, window, cx),
+            "r" => self.press_r(window, cx),
             "+" => self.wants(Wish::Scale(Replicas::By(1)), window, cx),
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
@@ -1677,11 +1678,18 @@ impl Page {
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
             "o" => self.open_forward(window, cx),
-            "d" => match self.target() {
+            "d" => match self.target(cx) {
                 Ok(places) => self.connects(places, window, cx),
                 Err(why) => self.say(why, cx),
             },
             "⌫" => self.wants(Wish::Delete, window, cx),
+            // What has no key, by a button of the open object.
+            FORCE | HARD_REFRESH | AUTO_SYNC | TERMINATE => {
+                let act = keys::act(sign, None);
+                if let Some(Act::Steer(steer)) = act {
+                    self.wants(Wish::Steer(steer), window, cx);
+                }
+            }
             _ => return false,
         }
         true

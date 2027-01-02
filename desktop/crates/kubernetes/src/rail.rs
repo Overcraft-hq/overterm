@@ -558,6 +558,7 @@ impl Rail {
         let Some(discovery) = &looks.discovery else { return };
         let (gitops, _) = looks.gitops.get_or_insert_with(|| {
             let place = gitops::Place {
+                page: None,
                 window,
                 focus,
                 client: looks.client.clone(),

@@ -496,7 +496,7 @@ fn a_saved_command_runs_on_a_row(cx: &mut TestAppContext) {
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, kept.to_string()).unwrap();
             it.snippets.update(cx, |it, cx| it.reload(cx));
-            let place = it.target().unwrap().remove(0);
+            let place = it.target(cx).unwrap().remove(0);
             let all = it.snippets_for(&place, cx);
             assert_eq!(it.snippet_entries(&place, cx).len(), all.len());
             (all, place)

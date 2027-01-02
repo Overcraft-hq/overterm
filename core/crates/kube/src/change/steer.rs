@@ -116,7 +116,9 @@ impl Steer {
                     return Err(format!("{name}'s operation is being terminated already."));
                 }
                 _ => {
-                    return Err(format!("No operation is running on {name}: nothing to terminate."));
+                    return Err(format!(
+                        "No operation is running on {name}: nothing to terminate."
+                    ));
                 }
             },
         }
@@ -312,7 +314,8 @@ impl Asked {
     /// With the uid always, and the version where the question was about how it was.
     pub(super) fn steered(&self, now: i64) -> Request {
         let mut metadata = Map::from_iter([("uid".to_owned(), json!(self.object.uid))]);
-        let version = self.object.deploys.as_ref().and_then(|it| it.object.resource_version.as_ref());
+        let version =
+            self.object.deploys.as_ref().and_then(|it| it.object.resource_version.as_ref());
         let now = stamp(now);
         let mut annotations = Map::new();
         let mut annotated = |name: &str, value: &str| {

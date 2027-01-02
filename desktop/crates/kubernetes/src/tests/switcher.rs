@@ -216,7 +216,7 @@ fn its_places_are_in_the_list_of_everything_while_it_shows(cx: &mut TestAppConte
     stage.until("the kind", |it| it.names() == ["cart"]);
     stage.cx.update(|window, cx| of("cart-7f9").unwrap().run(window, cx));
     stage.until("the pod is chosen", |it| {
-        it.update(|it, _, _| it.target()).is_ok_and(|it| it[0].name == "cart-7f9")
+        it.update(|it, _, cx| it.target(cx)).is_ok_and(|it| it[0].name == "cart-7f9")
     });
     stage.toggle();
     assert!(places(&mut stage).is_empty(), "elsewhere they are in the way");

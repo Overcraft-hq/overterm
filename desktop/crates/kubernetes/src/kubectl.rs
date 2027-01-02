@@ -155,6 +155,8 @@ pub fn change(
         Change::Hold { hold: Hold::Node, on } => {
             format!("{line} {} {}", if on { "cordon" } else { "uncordon" }, quoted(id.name))
         }
+        // The tools' own programs are named for these.
+        Change::Steer { .. } | Change::Hold { hold: Hold::Flux, .. } => String::new(),
         Change::Trigger => {
             let job = quoted(with.unwrap_or_default());
             format!("{line} create job {job} --from=cronjob/{}", quoted(id.name))

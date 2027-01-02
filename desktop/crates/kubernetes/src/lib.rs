@@ -49,6 +49,7 @@ mod remembered;
 mod resizing;
 mod setting;
 mod snippets;
+mod steering;
 mod switcher;
 mod tasks;
 mod template;

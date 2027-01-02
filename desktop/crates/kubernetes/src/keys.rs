@@ -1,7 +1,9 @@
 //! The page's keys, and what each does.
 
-use overterm_kube::change::Act;
+use overterm_kube::change::{Act, Steer};
 use overterm_kube::inside::Inside;
+use overterm_kube_gitops::object::{Role, Tool};
+use overterm_kube_rows::kind::Kind;
 
 /// Why nothing is changed by some of them.
 pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
@@ -51,12 +53,12 @@ pub const KEYS: &[Key] = &[
     key("F", "Quick Forward: its first port, opened in the browser"),
     key("o", "Open a forward in the browser column, or an Ingress"),
     key("d", "Database: a pod's, forwarded, in the Database page's form"),
-    key("r", "Rollout restart — asked first"),
+    key("r", "Rollout restart; of Flux's, reconcile; of an Application, refresh — asked first"),
     key("+", "Scale up by one — asked first"),
     key("-", "Scale down by one — asked first"),
     key("=", "Scale to a number — asked first"),
     key("R", "Resize a pod in place: its CPU and memory, typed, then asked"),
-    key("p", "Pause or resume a rollout or a schedule — asked first"),
+    key("p", "Pause or resume a rollout, a schedule or what Flux does — asked first"),
     key("s", "Trigger a CronJob now — asked first"),
     key("u", "Cordon or uncordon a node — asked first"),
     key("D", "Drain a node in a tab — asked first"),
@@ -69,6 +71,8 @@ pub const KEYS: &[Key] = &[
 
 /// What can be done to an object of `kind`, by name and key. Not all of it is there yet.
 pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let role = role(kind);
+    let (is_app, is_flux) = (role == Some(Role::Application), is_flux(role));
     let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
     let all = [
         ("Ask an Agent Why…", "a", true),
@@ -81,13 +85,19 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Open in Database…", "d", is_run),
         ("Open in Browser", "o", kind == "ingresses.networking.k8s.io"),
         ("Restart…", "r", is_run || kind == "daemonsets.apps"),
+        ("Reconcile…", "r", is_flux),
+        ("Force…", FORCE, role == Some(Role::HelmRelease)),
+        ("Refresh…", "r", is_app),
+        ("Hard Refresh…", HARD_REFRESH, is_app),
+        ("Turn Auto-Sync On or Off…", AUTO_SYNC, is_app),
+        ("Terminate Operation…", TERMINATE, is_app),
         ("Scale…", "=", is_run && kind != "pods"),
         ("Resize in Place…", "R", kind == "pods"),
         ("Pause or Resume…", "p", kind == "deployments.apps"),
         // Its History has a button beside each revision.
         ("Roll Back…", "h", kind == "deployments.apps"),
         ("Trigger Now…", "s", kind == "cronjobs.batch"),
-        ("Suspend or Resume…", "p", kind == "cronjobs.batch"),
+        ("Suspend or Resume…", "p", kind == "cronjobs.batch" || is_flux),
         ("Cordon or Uncordon…", "u", kind == "nodes"),
         ("Drain in a Tab…", "D", kind == "nodes"),
         ("Edit YAML", "y", true),
@@ -96,9 +106,37 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     all.into_iter().filter(|it| it.2).map(|it| (it.0, it.1))
 }
 
-/// What a key would change.
-pub fn act(sign: &str) -> Option<Act> {
+/// What has no key: it is in the menus, by these words.
+pub const FORCE: &str = "force";
+pub const HARD_REFRESH: &str = "hard refresh";
+pub const AUTO_SYNC: &str = "auto-sync";
+pub const TERMINATE: &str = "terminate";
+
+/// Whether there is a key of that sign.
+pub fn is_a_key(sign: &str) -> bool {
+    KEYS.iter().any(|key| key.sign == sign)
+}
+
+/// By a kind's `plural.group`.
+fn role(kind: &str) -> Option<Role> {
+    let (plural, group) = kind.split_once('.')?;
+    Role::of_kind(&Kind::new(group, "", plural, true))
+}
+
+fn is_flux(role: Option<Role>) -> bool {
+    role.is_some_and(|it| it.tool() == Tool::Flux)
+}
+
+/// What a key would change of an object of that kind.
+pub fn act(sign: &str, kind: Option<&Kind>) -> Option<Act> {
+    let role = kind.and_then(Role::of_kind);
     match sign {
+        "r" if is_flux(role) => Some(Act::Steer(Steer::Reconcile)),
+        "r" if role == Some(Role::Application) => Some(Act::Steer(Steer::Refresh)),
+        FORCE => Some(Act::Steer(Steer::Force)),
+        HARD_REFRESH => Some(Act::Steer(Steer::HardRefresh)),
+        AUTO_SYNC => Some(Act::Steer(Steer::AutoSync)),
+        TERMINATE => Some(Act::Steer(Steer::Terminate)),
         "r" => Some(Act::Restart),
         "+" | "-" | "=" => Some(Act::Scale),
         "R" => Some(Act::Resize),
@@ -135,7 +173,7 @@ pub fn forward(sign: &str) -> Option<bool> {
 /// Whether a key is for the page, and not for objects that are chosen.
 pub fn is_the_pages(sign: &str) -> bool {
     !matches!(sign, "d" | "o")
-        && act(sign).is_none()
+        && act(sign, None).is_none()
         && inside(sign).is_none()
         && forward(sign).is_none()
 }

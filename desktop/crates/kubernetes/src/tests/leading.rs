@@ -116,7 +116,7 @@ fn no_database_and_no_page_for_it_are_said(cx: &mut TestAppContext) {
     stage.types("d");
     assert!(stage.said_of_it().contains("Settings ▸ Database"));
     stage.update(|it, window, cx| {
-        let of = it.target().unwrap();
+        let of = it.target(cx).unwrap();
         it.here(Here::Runs, &of, window, cx);
     });
     assert!(stage.said_of_it().contains("Settings ▸ Docker"));

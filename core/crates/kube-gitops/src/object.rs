@@ -109,6 +109,20 @@ impl Role {
         }
     }
 
+    /// What `flux` calls it: `kustomization`, `source git`.
+    pub fn flux(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Application | Self::ApplicationSet => return None,
+            Self::Kustomization => "kustomization",
+            Self::HelmRelease => "helmrelease",
+            Self::GitRepository => "source git",
+            Self::OciRepository => "source oci",
+            Self::HelmRepository => "source helm",
+            Self::HelmChart => "source chart",
+            Self::Bucket => "source bucket",
+        })
+    }
+
     /// Whether Flux fetches from it.
     pub fn is_source(self) -> bool {
         self.group() == Self::Bucket.group()

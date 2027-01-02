@@ -28,9 +28,9 @@ use serde_json::Value;
 
 use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
-    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Deploys, Edited, GONE_CONTEXT, METADATA,
-    Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Text, Tried, Untried,
-    Wish, apply, cant_be_tried, conflicts, job, managers, said, spoken,
+    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Deploys, Edited, GONE_CONTEXT,
+    METADATA, Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Text, Tried,
+    Untried, Wish, apply, cant_be_tried, conflicts, job, managers, said, spoken,
 };
 use crate::{Context, Only, told};
 
