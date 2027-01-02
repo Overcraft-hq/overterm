@@ -81,6 +81,23 @@ fn a_document_names_an_object() {
     }
 }
 
+/// GitHub's own braces have a `$` before them.
+#[test]
+fn a_workflow_is_no_template() {
+    for (text, templates, unread) in [
+        ("name: Build ${{ github.ref }}\non: push\n", 0, 0),
+        ("run-name: ${{ x }}\njobs: [unclosed\n", 0, 1),
+        // Others in the same text, or a `$` that is somewhere else, are a template's.
+        ("name: ${{ github.ref }}-{{ .Release.Name }}\n", 1, 0),
+        ("name: $ {{ .Release.Name }}\n", 1, 0),
+        ("name: ${{{ .Values.variable }}}\n", 1, 0),
+        ("run-name: ${{ x }}\n{{- if .Values.jobs }}\njobs: [unclosed\n", 1, 0),
+    ] {
+        let read = of(text);
+        assert_eq!((read.templates, read.unread), (templates, unread), "{text}");
+    }
+}
+
 #[test]
 fn a_template_is_counted_and_not_guessed() {
     for text in [
