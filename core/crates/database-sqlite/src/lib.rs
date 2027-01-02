@@ -150,7 +150,30 @@ impl SqliteDriver {
     }
 }
 
-/// SQLite's last word on the connection.
+/// The connection for one call and what SQLite says of it. Statements run beside each
+/// other, and a second one's call would put its own word in the place of the first's:
+/// "not an error" for a table that isn't there.
+struct Alone<'h>(*mut ffi::sqlite3_mutex, std::marker::PhantomData<&'h Handle>);
+
+impl<'h> Alone<'h> {
+    fn with(handle: &'h Handle) -> Self {
+        // SAFETY: the handle is open for as long as it is borrowed; its mutex is the one
+        // that each call takes itself, and a thread may take it again.
+        let mutex = unsafe { ffi::sqlite3_db_mutex(handle.0) };
+        // SAFETY: as above.
+        unsafe { ffi::sqlite3_mutex_enter(mutex) };
+        Self(mutex, std::marker::PhantomData)
+    }
+}
+
+impl Drop for Alone<'_> {
+    fn drop(&mut self) {
+        // SAFETY: this thread took it: a pointer keeps this from being sent to another.
+        unsafe { ffi::sqlite3_mutex_leave(self.0) };
+    }
+}
+
+/// SQLite's last word on the connection, for who is [`Alone`] with it since the call.
 fn message(handle: &Handle) -> String {
     // SAFETY: `sqlite3_errmsg` gives a NUL-terminated UTF-8 string SQLite owns,
     // good until the next call on the connection; it is copied at once.
@@ -186,6 +209,7 @@ fn run(handle: &Handle, sql: &str, limit: usize) -> Result<QueryResult, Database
     let length = c_int::try_from(bytes.len())
         .map_err(|_| DatabaseError::failed("The statement is too long."))?;
     let mut raw: *mut ffi::sqlite3_stmt = ptr::null_mut();
+    let alone = Alone::with(handle);
     // SAFETY: `bytes` is valid for `length` bytes during the call (no NUL is
     // needed with a length); `raw` receives the statement or null.
     let status = unsafe {
@@ -203,6 +227,7 @@ fn run(handle: &Handle, sql: &str, limit: usize) -> Result<QueryResult, Database
         let place = error_place::sqlite(i64::from(offset), &said, sql);
         return Err(DatabaseError::Failed(said, place));
     }
+    drop(alone);
     let statement = Statement(raw);
     let mut result = QueryResult::default();
     // SAFETY: the statement is prepared.
@@ -215,15 +240,20 @@ fn run(handle: &Handle, sql: &str, limit: usize) -> Result<QueryResult, Database
         result.columns.push(name.unwrap_or_default());
         result.types.push(declared.unwrap_or_default());
     }
+    let mut changed = 0;
     loop {
+        let alone = Alone::with(handle);
         // SAFETY: the statement is prepared and stepped on this thread alone.
         let step = unsafe { ffi::sqlite3_step(statement.0) };
         if step == ffi::SQLITE_DONE {
+            // SAFETY: the handle is open.
+            changed = unsafe { ffi::sqlite3_changes64(handle.0) };
             break;
         }
         if step != ffi::SQLITE_ROW {
             return Err(DatabaseError::failed(message(handle)));
         }
+        drop(alone);
         if result.rows.len() >= limit {
             result.truncated = true;
             break;
@@ -248,9 +278,7 @@ fn run(handle: &Handle, sql: &str, limit: usize) -> Result<QueryResult, Database
         result.rows.push(row);
     }
     if count == 0 {
-        // SAFETY: the handle is open.
-        result.affected =
-            Some(u64::try_from(unsafe { ffi::sqlite3_changes64(handle.0) }).unwrap_or(0));
+        result.affected = Some(u64::try_from(changed).unwrap_or(0));
         result.message = Some("Done".into());
     }
     result.duration = started.elapsed();

@@ -318,3 +318,32 @@ fn a_read_only_file_saves_nothing() {
     );
     assert!(reader.user_management().is_none());
 }
+
+/// The page reads a schema while the console runs: each statement is told its own error, and
+/// how much it changed itself.
+#[test]
+fn statements_beside_each_other_keep_their_own_words() {
+    let driver = memory();
+    run(&driver, "CREATE TABLE t (i)");
+    run(&driver, "INSERT INTO t VALUES (1), (2), (3)");
+    std::thread::scope(|scope| {
+        let others = scope.spawn(|| {
+            for _ in 0..1_500 {
+                run(&driver, "PRAGMA database_list");
+                run(&driver, "INSERT INTO t SELECT 9 WHERE 0");
+            }
+        });
+        let mut wrong = Vec::new();
+        while !others.is_finished() {
+            match block_on(driver.execute("SELECT nope FROM t", 1)) {
+                Err(DatabaseError::Failed(said, Some(_))) if said == "no such column: nope" => {}
+                other => wrong.push(format!("{other:?}")),
+            }
+            let changed = run(&driver, "UPDATE t SET i = i WHERE i < 9").affected;
+            if changed != Some(3) {
+                wrong.push(format!("{changed:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{} of them: {}", wrong.len(), wrong[0]);
+    });
+}
