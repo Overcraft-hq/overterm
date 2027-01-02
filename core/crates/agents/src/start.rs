@@ -396,30 +396,34 @@ pub fn has_list(agent: Agent) -> bool {
 /// the kind was there. Two that go on with the last one both write into it, and the
 /// other conversation is lost from sight: there the person picks, or one of them
 /// goes on and the others begin anew.
+///
+/// A name is Claude Code's of now, and of any other the one that it was started with:
+/// it may have begun another since. So that one too goes on with the folder's last, and
+/// with the one of that name only where others of its kind were.
 pub fn restored(kept: &[Kept]) -> Vec<Conversation> {
     let mut taken = HashSet::new();
-    let begins = |(at, it): (usize, &Kept)| match &it.had {
-        // A log can't have two that write into it.
-        Had::Named(name)
-            if is_conversation(it.agent, name) == Ok(true)
-                && taken.insert((it.agent, name.clone())) =>
-        {
-            Conversation::Named(name.clone())
-        }
-        Had::Nothing => Conversation::New,
-        _ => {
-            let is_like_it = |other: &&Kept| {
-                let is_there = other.agent == it.agent && other.folder == it.folder;
-                is_there && other.had != Had::Nothing
-            };
-            let mut alike = kept.iter().filter(is_like_it);
-            let is_first = alike.next().is_some_and(|first| std::ptr::eq(first, &kept[at]));
-            match alike.next().is_none() {
-                true => Conversation::Last,
-                false if has_list(it.agent) => Conversation::Choose,
-                false if is_first => Conversation::Last,
-                false => Conversation::New,
+    let begins = |(at, it): (usize, &Kept)| {
+        let is_like_it = |other: &&Kept| {
+            let is_there = other.agent == it.agent && other.folder == it.folder;
+            is_there && other.had != Had::Nothing
+        };
+        let mut alike = kept.iter().filter(is_like_it);
+        let is_first = alike.next().is_some_and(|first| std::ptr::eq(first, &kept[at]));
+        let is_alone = alike.next().is_none();
+        match &it.had {
+            // A log can't have two that write into it.
+            Had::Named(name)
+                if (it.agent == Agent::Claude || !is_alone)
+                    && is_conversation(it.agent, name) == Ok(true)
+                    && taken.insert((it.agent, name.clone())) =>
+            {
+                Conversation::Named(name.clone())
             }
+            Had::Nothing => Conversation::New,
+            _ if is_alone => Conversation::Last,
+            _ if has_list(it.agent) => Conversation::Choose,
+            _ if is_first => Conversation::Last,
+            _ => Conversation::New,
         }
     };
     kept.iter().enumerate().map(begins).collect()

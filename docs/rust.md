@@ -7320,9 +7320,11 @@ session has each pane's agent (`paneAgents`, as the Swift app's file has it).
   begun in a pane, every half minute, for `/clear` turns to another conversation in the
   same process, and once more as the app quits. One that has ended isn't started.
 - **Each gets its own conversation** (`overterm_agents::start::restored`). Claude Code's is
-  known, from what it writes about itself while it runs. Of Codex, pi and Gemini CLI it
-  isn't, and it is the folder's last one; where two of a kind were in one folder the
-  person picks, if the agent has a list for that. One that was asked nothing begins anew.
+  known, from what it writes about itself while it runs. Of the others it isn't, and it
+  is the folder's last one; where two of a kind were in one folder the person picks, if
+  the agent has a list for that. An id on the command line is the one it was started
+  with, which it may have left since: that counts only where two were in one folder. One
+  that was asked nothing begins anew.
 - **It starts when its tab is first looked at**, as the shells do. If the app is quit
   before, it is still to go on the next time.
 - **A conversation that is gone is said** in the bar, "Claude Code didn't go on", and a
