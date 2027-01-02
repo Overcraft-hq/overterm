@@ -217,7 +217,7 @@ package final class TerraformQueryRun: ObservableObject, Identifiable {
         let prepared = await prepare(card: card, settingPath: settingPath)
         if let why = refusal(prepared, card: card) { return .failure(TerraformReadFailure(message: why)) }
         let providers = TerraformCarriedProviders.shared
-        let carried = await providers.read(card.folder, .run(settings: prepared.base.flatMap(TerraformEnvironment.settingsFile(in:))))
+        let carried = await providers.read(card.folder, .run(settings: prepared.base.flatMap(TerraformEnvironment.settings(in:))))
         guard await ask(question(prepared, card: card, varFiles: varFiles, carried: carried?.sentence)) else {
             return .failure(TerraformReadFailure(message: ""))
         }
@@ -244,7 +244,7 @@ package final class TerraformQueryRun: ObservableObject, Identifiable {
         let root = card.folder
         // The person's credentials, as a plan's: the providers list the account.
         let environment = TerraformEnvironment.build(base: base, purpose: .run(workspace: nil, pluginCache: nil), root: root, scratch: scratch)
-        if let why = await TerraformCarriedProviders.shared.refusal(card.name, root, .run(settings: TerraformEnvironment.settingsFile(in: environment))) {
+        if let why = await TerraformCarriedProviders.shared.refusal(card.name, root, .run(settings: TerraformEnvironment.settings(in: environment))) {
             return refuse(why)
         }
         guard !stopping else { return end(.stopped) }

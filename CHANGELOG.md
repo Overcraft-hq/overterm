@@ -6,6 +6,10 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.8 — 2027-01-02
+
+- Terraform: providers of the repository that your own Terraform settings name (`dev_overrides`, a `filesystem_mirror`) are asked about too, and again once they change. For that Overterm reads those folder paths in `~/.terraformrc` and its like, and keeps nothing else of them; `credentials.tfrc.json` is never opened
+
 ## 2.0.7 — 2026-12-27
 
 - Agents: with a Terraform root marked production, no Claude Code started there: its command was longer than the 1,024 bytes macOS takes before a shell reads keys, and was dropped whole. The same held for a Kubernetes cluster marked production, an isolated Codex and, by its length, opencode with its default settings. A command is typed once the shell waits for it now; what you type into the new tab before that is cleared. Try Again goes by what is marked production by then

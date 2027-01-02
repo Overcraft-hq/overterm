@@ -92,15 +92,17 @@ package enum TerraformEnvironment {
     /// socket ssh would sign with, and git's own overrides.
     package static let worktreeInitRemoved = ["SSH_AUTH_SOCK", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_ASKPASS", "SSH_ASKPASS"]
 
-    /// The file terraform has its own settings from, where an environment
-    /// names one: relative to the folder it runs in. The second only where the
-    /// first is empty, as terraform reads them.
-    package static func settingsFile(in environment: [String: String]) -> String? {
-        ["TF_CLI_CONFIG_FILE", "TERRAFORM_CONFIG"].compactMap { environment[$0] }.first { !$0.isEmpty }
+    /// Where terraform has its own settings from, with an environment: the
+    /// file it names — relative to the folder it runs in; the second only
+    /// where the first is empty, as terraform reads them —, else the person's own.
+    package static func settings(in environment: [String: String]) -> TerraformSettings? {
+        func value(_ name: String) -> String? { environment[name].flatMap { $0.isEmpty ? nil : $0 } }
+        if let named = value("TF_CLI_CONFIG_FILE") ?? value("TERRAFORM_CONFIG") { return .named(named) }
+        return value("HOME").map { .own(home: $0, config: value("XDG_CONFIG_HOME")) }
     }
 
     /// The same for a run with the person's variables, before it is made. Blocking.
-    package static func settingsFile() -> String? { (try? AppEnvironment.terraformBaseEnvironment()).flatMap(settingsFile(in:)) }
+    package static func settings() -> TerraformSettings? { (try? AppEnvironment.terraformBaseEnvironment()).flatMap(settings(in:)) }
 
     /// The `TF_VAR_*` names of an environment — never their values: what
     /// the plan's header says changes it (2.2, "Inputs that change a plan").

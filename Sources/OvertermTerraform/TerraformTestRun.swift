@@ -153,7 +153,7 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         /// What wasn't read whole may.
         package var startsProviders: Bool { !read.complete || !read.providerNames.subtracting(TerraformTestFiles.builtin).isEmpty }
         /// With whose settings it does: the person's variables are a real one's alone.
-        package var scope: TerraformCarried.Scope { read.mocking.isMocked ? .root : .run(settings: base.flatMap(TerraformEnvironment.settingsFile(in:))) }
+        package var scope: TerraformCarried.Scope { read.mocking.isMocked ? .root : .run(settings: base.flatMap(TerraformEnvironment.settings(in:))) }
     }
 
     /// Reads what `prepare` says, for `card`'s root. `binary`: a test's.
