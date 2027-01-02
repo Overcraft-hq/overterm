@@ -58,6 +58,7 @@ mod watches;
 
 pub use agents::{Asker, worktree};
 pub use clusters::{Clusters, Opener, Options};
+pub use detail::logs::{Databases, Reads};
 pub use detail::metrics::apart::{KUBERNETES_CHART, KubernetesChart};
 pub use detail::metrics::zone;
 pub use editing::apart::{KUBERNETES_TEXT, KubernetesText};

@@ -469,6 +469,9 @@ impl Host for Editing {
                     told_in(workspace, home.clone(), (not, line, false), window, cx);
                 }
                 Typed::Database(found) => overterm_database_page::open_found(*found, window, cx),
+                Typed::Trace { connection, trace } => {
+                    overterm_database_page::open_trace(connection, trace, window, cx);
+                }
                 Typed::Image { name, digest } => {
                     overterm_docker_page::show_image(name, digest, window, cx);
                 }

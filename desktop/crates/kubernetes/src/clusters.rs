@@ -33,6 +33,7 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::detail::logs::Databases;
 use crate::docs::Docs;
 use crate::follows::Followed;
 use crate::lists::{List, THE_FILTERS, THE_IGNORED};
@@ -202,6 +203,8 @@ pub struct Clusters {
     pub failed: Option<String>,
     /// Who writes the settings.
     pub writes: Option<Writes>,
+    /// The Database page's saved connections, where the app has that page.
+    pub databases: Option<Databases>,
     /// The rollouts that are followed.
     pub follows: Vec<Followed>,
     pub remembered: Remembered,
@@ -284,6 +287,7 @@ impl Clusters {
                 is_read: false,
                 failed: None,
                 writes: None,
+                databases: None,
                 follows: Vec::new(),
                 remembered: Remembered::default(),
                 bindings: Bindings::default(),

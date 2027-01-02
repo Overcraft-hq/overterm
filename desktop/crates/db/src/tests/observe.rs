@@ -177,3 +177,46 @@ fn a_promql_console_completes_a_metric(cx: &mut TestAppContext) {
     assert!(!stage.ran(&console).1);
     assert_eq!(stage.offered(&console, "sum(|)", "up"), ["uptime_seconds"]);
 }
+
+/// Another page's: a pod's older lines, and a trace that a line tells of.
+#[gpui::test]
+fn another_page_reads_a_saved_loki_and_opens_a_trace(cx: &mut TestAppContext) {
+    const TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, heard) = standin(&runtime);
+    let made = vec![
+        connection("1", Kind::Loki, port),
+        connection("2", Kind::Tempo, port),
+        connection("3", Kind::Prometheus, port),
+    ];
+    let mut stage = Stage::new(made, cx);
+    let hub = stage.hub.clone();
+    let reads = |stage: &mut Stage, id: &str| {
+        let query = r#"{pod="cart-7f9"}"#.to_owned();
+        let times = (1_699_990_000.0, 1_700_000_003.0, 500);
+        let read = stage.cx.update(|_, cx| crate::Databases::logs(&hub, id, query, times, cx));
+        let answer = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let heard = answer.clone();
+        let heard = stage.cx.spawn(async move |_| {
+            heard.replace(Some(read.await));
+        });
+        stage.until("it answers", |_| answer.borrow().is_some());
+        drop(heard);
+        answer.take().unwrap()
+    };
+    let lines = reads(&mut stage, "1").unwrap();
+    assert_eq!(lines.len(), 2);
+    let asked = heard.lock().unwrap().iter().find(|it| it.contains("query_range")).cloned();
+    let asked = asked.unwrap();
+    assert!(asked.contains("limit=500") && asked.contains("start=1699990000000000000"), "{asked}");
+    assert!(reads(&mut stage, "3").unwrap_err().contains("isn't a Loki connection"));
+    assert!(reads(&mut stage, "gone").unwrap_err().contains("is gone"));
+
+    stage.cx.update(|window, cx| crate::open_trace("2".into(), TRACE.into(), window, cx));
+    stage.until("its console", |it| it.update(|it, _, _| !it.consoles.is_empty()));
+    let console = stage.update(|it, _, _| it.consoles[0].clone());
+    assert_eq!(stage.cx.update(|_, cx| console.read(cx).statement(cx)), TRACE);
+    stage.until("it is asked for", |_| {
+        heard.lock().unwrap().iter().any(|it| it.contains(&format!("traces/{TRACE}")))
+    });
+}

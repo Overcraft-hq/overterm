@@ -3,6 +3,7 @@
 mod errors;
 mod form;
 mod lines;
+mod loki;
 
 use std::rc::Rc;
 
@@ -22,6 +23,7 @@ use overterm_window::{Entry, Icon, MenuItem, button, color, push, status, tip};
 pub use form::Form;
 pub use lines::{Least, Picked};
 use lines::{Shown, Sought, Takes, drawn, time};
+pub use loki::{Databases, Loki, Reads};
 
 use super::Tab;
 use super::view::{alone, bar};
@@ -245,7 +247,7 @@ impl Page {
         item.checked(is_chosen).into()
     }
 
-    pub(super) fn pick_container(&mut self, name: &str, is_previous: bool, cx: &mut Context<Self>) {
+    pub fn pick_container(&mut self, name: &str, is_previous: bool, cx: &mut Context<Self>) {
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|it, _| {
                 if let Logs::One(log) = it.logs() {
@@ -280,7 +282,7 @@ impl Page {
             let at = feed.ids().iter().position(|it| *it == id)?;
             feed.lines().get(at).map(LogLine::plain)
         })?;
-        let pin = pins::pin_text(&line);
+        let (pin, whole) = (pins::pin_text(&line), line.clone());
         let copy = Self::entry("Copy Line", false, cx, move |this, cx| {
             this.copy(line.clone(), cx);
             this.say("Copied.", cx);
@@ -290,6 +292,14 @@ impl Page {
         });
         let mut entries = vec![copy, pin];
         let picked = self.picked_lines();
+        let traces = match picked.is_empty() {
+            true => self.trace_entries(std::slice::from_ref(&whole), cx),
+            false => self.trace_entries(&picked, cx),
+        };
+        if !traces.is_empty() {
+            entries.push(Entry::Line);
+            entries.extend(traces);
+        }
         if !picked.is_empty() {
             let copy = Self::entry("Copy Picked Lines", false, cx, move |this, cx| {
                 this.copy(picked.join("\n"), cx);
@@ -383,7 +393,8 @@ impl Page {
         });
         let one = one?;
         let bar = bar(theme).flex_wrap();
-        Some(match one {
+        let loki = self.loki_drawn(cx);
+        let drawn = match one {
             Err((said, problems)) => {
                 let picks = match picks {
                     0 => "Include / Exclude".to_owned(),
@@ -463,7 +474,8 @@ impl Page {
                     .children(note)
                     .children(whole)
             }
-        })
+        };
+        Some(drawn.children(loki))
     }
 
     pub(super) fn logs_drawn(&mut self, cx: &mut Context<Self>) -> AnyElement {

@@ -54,6 +54,8 @@ pub struct Opened {
     pub picked: logs::Picked,
     /// Lines that are held above its log.
     pub pins: Vec<overterm_logs::errors::Pin>,
+    /// What Loki was asked of its log.
+    pub loki: logs::Loki,
     /// What of a merged log is read, while it is typed.
     pub form: Option<logs::Form>,
     /// The change of its history that is laid open, by its entry, and what is new in it.
@@ -177,6 +179,7 @@ impl Page {
             served: None,
             picked: logs::Picked::default(),
             pins: Vec::new(),
+            loki: logs::Loki::default(),
             form: None,
             change: None,
             window: Default::default(),

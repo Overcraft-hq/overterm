@@ -47,6 +47,8 @@ pub enum Typed {
     Address(String),
     /// Nothing: the Database page's form is filled in with it.
     Database(Box<Guess>),
+    /// Nothing: this trace is read in the console of the saved Tempo connection of that id.
+    Trace { connection: String, trace: String },
     /// Nothing: Docker's page shows this image.
     Image { name: String, digest: Option<String> },
     /// A plain `kubectl` in it goes where this `KUBECONFIG` says. It is set there in the

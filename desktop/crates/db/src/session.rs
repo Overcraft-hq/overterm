@@ -5,9 +5,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Context, Task, WeakEntity};
+use gpui::{AppContext as _, AsyncApp, Context, Entity, Task, WeakEntity};
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
 use overterm_database::observability::{Payload, TimeRange};
@@ -473,6 +473,27 @@ impl Session {
     /// The driver, while it is open: for what reads beside the statements.
     pub fn opened(&self) -> Option<Arc<Opened>> {
         self.opened.clone()
+    }
+}
+
+/// The driver of a session that somebody else opens or has open, waited for as long as
+/// `patience` says.
+pub(crate) async fn opened(
+    session: &Entity<Session>,
+    patience: Duration,
+    cx: &mut AsyncApp,
+) -> Result<Arc<Opened>, String> {
+    let started = Instant::now();
+    loop {
+        let now = session.read_with(cx, |it, _| (it.state.clone(), it.opened()));
+        match now {
+            (State::Open, Some(opened)) => return Ok(opened),
+            (State::Failed(why), _) => return Err(why),
+            _ if started.elapsed() > patience => {
+                return Err("The connection didn't open.".into());
+            }
+            _ => cx.background_executor().timer(Duration::from_millis(50)).await,
+        }
     }
 }
 

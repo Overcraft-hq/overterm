@@ -4747,6 +4747,11 @@ cluster, kind and namespaces it looks at.
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
   read it says, and calls nothing fine before all of it was read.
+- **Older in Loki…** is offered where the context's entry names a saved Loki connection: the lines
+  before the oldest shown, six hours back and 500 at most, put in front and marked `loki`. The
+  query is shown first and nothing is asked before the yes (`overterm_kube_detail::loki`). A line
+  that tells of a trace opens it in Tempo's console. The app joins the two pages (`between`):
+  neither knows the other.
 - **A log is searched as it is read**: text or an expression, kept or marked, what to leave
   out, a list of its errors, and all of a container from a line's time on.
 - **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
@@ -4995,12 +5000,13 @@ unless `kubernetes.followAfterWrite` is off; `kubernetes.backgroundWatches` says
 
 Context Settings, at the foot of the page's list and in a context's menu, changes its entry in
 `kubernetes.contexts`: its class, whether Overterm may change it, where its usage comes from,
-the name it is shown by, where it opens and the namespaces that stand first. The menu pins it to
+the name it is shown by, where it opens, the namespaces that stand first, and the saved Loki and
+Tempo connections that have its logs and traces. The menu pins it to
 the top (`kubernetes.pinnedContexts`) and hides it.
 
 - **Only what was changed is written.** The entry's other fields stay as the file has them, those
-  of a later version too, and so does every other context. What nothing here goes by yet (Loki,
-  Tempo, the node shell, what agents may write) isn't offered.
+  of a later version too, and so does every other context. What nothing here goes by (the
+  node shell, what agents may write) isn't offered.
 - **Production is made another by its name**, typed, whether it was production as this opened or
   has become it since. A class that nobody understands counts as production.
 - The app writes it (`Settings::change`), which first wants settled what waits for the person: a

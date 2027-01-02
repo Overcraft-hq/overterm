@@ -24,11 +24,19 @@ pub enum Text {
     DefaultNamespace,
     Favourites,
     Prometheus,
+    Loki,
+    Tempo,
 }
 
 impl Text {
-    pub const ALL: [Self; 4] =
-        [Self::DisplayName, Self::DefaultNamespace, Self::Favourites, Self::Prometheus];
+    pub const ALL: [Self; 6] = [
+        Self::DisplayName,
+        Self::DefaultNamespace,
+        Self::Favourites,
+        Self::Prometheus,
+        Self::Loki,
+        Self::Tempo,
+    ];
 
     fn key(self) -> &'static str {
         match self {
@@ -36,6 +44,8 @@ impl Text {
             Self::DefaultNamespace => "defaultNamespace",
             Self::Favourites => "favouriteNamespaces",
             Self::Prometheus => "prometheus",
+            Self::Loki => "loki",
+            Self::Tempo => "tempo",
         }
     }
 
@@ -45,6 +55,8 @@ impl Text {
             Self::DefaultNamespace => "Opens in namespace",
             Self::Favourites => "Favourite namespaces",
             Self::Prometheus => "Prometheus",
+            Self::Loki => "Loki",
+            Self::Tempo => "Tempo",
         }
     }
 
@@ -55,6 +67,8 @@ impl Text {
             Self::DefaultNamespace => "What the kubeconfig says",
             Self::Favourites => "first in the picker: shop, payments",
             Self::Prometheus => "namespace/service:port",
+            Self::Loki => "a saved Loki connection's name, for older lines",
+            Self::Tempo => "a saved Tempo connection's name, or the only one",
         }
     }
 }
@@ -76,6 +90,8 @@ impl Draft {
             Text::DefaultNamespace => now.default_namespace.clone().unwrap_or_default(),
             Text::Favourites => now.favourite_namespaces.join(", "),
             Text::Prometheus => now.prometheus.clone().unwrap_or_default(),
+            Text::Loki => now.loki.clone().unwrap_or_default(),
+            Text::Tempo => now.tempo.clone().unwrap_or_default(),
         };
         let draft = Self {
             context: context.to_owned(),
@@ -265,10 +281,11 @@ mod tests {
         it.class = Some(Class::Production);
         it.metrics = None;
         it.texts.insert(Text::Favourites, " shop,payments shop ".into());
+        it.texts.insert(Text::Tempo, " Shop Traces ".into());
         let wanted = value(json!({
             "dev": {
                 "class": "production", "favouriteNamespaces": ["shop", "payments"],
-                "loki": "logs", "writable": "yes", "of tomorrow": 3,
+                "loki": "logs", "tempo": "Shop Traces", "writable": "yes", "of tomorrow": 3,
             },
             "other": { "class": "local", "shells": false },
         }));

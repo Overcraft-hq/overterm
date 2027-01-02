@@ -68,4 +68,6 @@ mod view;
 pub use agents::{AgentWishes, Ask as AgentAsk, ForAgents, feature as agent_feature};
 pub use console::Wishes;
 pub use hub::{Databases, Finds, Ground};
-pub use panel::{DATABASE, DatabasePanel, chosen_connection, open_found, show_connection};
+pub use panel::{
+    DATABASE, DatabasePanel, chosen_connection, open_found, open_trace, show_connection,
+};

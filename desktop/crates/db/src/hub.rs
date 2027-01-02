@@ -7,24 +7,31 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
-use overterm_database::connection::Connection;
+use overterm_database::connection::{Connection, Kind};
 use overterm_database::found::FoundDatabase;
 use overterm_database::guess::Guess;
 use overterm_database::history::{Kept, Recorded};
+use overterm_database::observability::LokiLine;
+use overterm_database::result::DatabaseError;
 use overterm_database::store::{SecretKind, Store, StoreError};
 use overterm_database::tunnel::{Listed, Ssh, Tunnels};
 use overterm_database_drivers::{BIGQUERY_API, Drivers, Secrets};
 use overterm_database_http::aws::{AwsCli, AwsProfiles};
 use overterm_database_http::bigquery::Gcloud;
+use overterm_database_http::observability::Observability;
 use overterm_net::Net;
 use overterm_platform::process::{Processes, Runner};
 use overterm_platform::secrets::Secret;
 use overterm_platform::{Folder, Platform};
 use zeroize::Zeroizing;
 
-use crate::session::Session;
+use crate::session::{Session, opened};
+
+/// How long a connection is waited for that another page asks something of.
+const PATIENCE: Duration = Duration::from_secs(120);
 
 /// What the app's databases are made from.
 #[derive(Clone)]
@@ -316,6 +323,38 @@ impl Databases {
         self.sessions.insert(connection.id.clone(), session.clone());
         cx.notify();
         session
+    }
+
+    /// A log query's lines on the saved Loki connection of this id, from `start` until `end`,
+    /// which are seconds since 1970. It is connected first, and no statement of a console is
+    /// held up by it.
+    pub fn logs(
+        hub: &Entity<Self>,
+        id: &str,
+        query: String,
+        (start, end, limit): (f64, f64, usize),
+        cx: &mut App,
+    ) -> Task<Result<Vec<LokiLine>, String>> {
+        let Some(connection) = hub.read(cx).connection(id) else {
+            return Task::ready(Err("That connection is gone.".into()));
+        };
+        if connection.kind != Kind::Loki {
+            let why = format!("“{}” isn't a Loki connection.", connection.name);
+            return Task::ready(Err(why));
+        }
+        let session = hub.update(cx, |it, cx| it.session(&connection, cx));
+        session.update(cx, |it, cx| it.open(cx));
+        cx.spawn(async move |cx| {
+            let opened = opened(&session, PATIENCE, cx).await?;
+            let read = cx.background_spawn(async move {
+                let driver = opened.driver.as_any();
+                match driver.and_then(|it| it.downcast_ref::<Observability>()) {
+                    Some(it) => it.logs(&query, start, end, limit).await,
+                    None => Err(DatabaseError::failed("It isn't a Loki connection.")),
+                }
+            });
+            read.await.map_err(|it| it.to_string())
+        })
     }
 
     /// The session that is there, opened or not.

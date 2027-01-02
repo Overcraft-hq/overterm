@@ -158,6 +158,11 @@ impl Merged {
         self.ended.retain(|key| self.pods.contains_key(&key.pod));
     }
 
+    /// Those whose logs are wanted: what is left out isn't asked for elsewhere either.
+    pub fn names(&self) -> Vec<String> {
+        self.pods.keys().filter(|it| self.filter.takes_pod(it)).cloned().collect()
+    }
+
     /// Everything from the start.
     pub fn since(&mut self, since: Since) {
         if self.since != since {
