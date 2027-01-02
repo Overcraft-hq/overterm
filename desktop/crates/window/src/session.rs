@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime};
 
 use gpui::{App, Context, Entity, Window};
 use overterm_layout::{
-    GroupId, PaneId, SavedAgent, SavedPane, SavedTab, Session, Tab, TabId, trimmed,
+    GroupId, PaneId, SavedAgent, SavedPane, SavedTab, Session, Tab, TabColor, TabId, trimmed,
 };
 use overterm_terminal::TerminalPane;
 use serde_json::Value;
@@ -137,6 +137,44 @@ impl Workspace {
             self.retitle(pane, window, cx);
         }
         self.settle(window, cx);
+    }
+
+    /// A session's tabs behind the tab `beside`, all of them in an island of their own with
+    /// that one, called `name`. What is in front stays there, and keeps the keyboard. Those
+    /// that were opened; none where `beside` is gone.
+    pub fn open_beside(
+        &mut self,
+        session: &Session,
+        (beside, name): (TabId, &str),
+        mut left: impl Left,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<TabId> {
+        let front = self.tabs.selected_id();
+        self.tabs.remove_from_group(&[beside]);
+        let Some(group) = self.tabs.add_to_new_group(&[beside], Some(name.to_owned()), None) else {
+            return Vec::new();
+        };
+        let color = session.groups.first().and_then(|it| TabColor::named(&it.color));
+        if let (Some(group), Some(color)) = (self.tabs.group_mut(group), color) {
+            group.color = color;
+        }
+        let mut opened = Vec::new();
+        for saved in &session.tabs {
+            let tab = saved.open(|pane| self.open_pane(pane, &mut left, window, cx));
+            let after = opened.last().map_or(beside, |it: &(TabId, PaneId)| it.0);
+            opened.push((tab.id, tab.focused));
+            self.tabs.insert(tab, Some(after), Some(group));
+        }
+        // First: what is selected as it gets its title is brought to the front.
+        if let Some(front) = front {
+            self.tabs.select(front);
+        }
+        for (_, focused) in &opened {
+            self.retitle(*focused, window, cx);
+        }
+        self.settle(window, cx);
+        opened.into_iter().map(|it| it.0).collect()
     }
 
     /// The last closed tab, with other panes. Not yet in the strip.

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::{Context, TestAppContext, Window};
-use overterm_layout::{Direction, PaneId, SavedPin, Session, Tab, TabColor};
+use overterm_layout::{Direction, PaneId, SavedPin, Session, Tab, TabColor, TabId};
 
 use super::support::{Scripted, Stage};
 use crate::{Recalled, Workspace};
@@ -250,4 +250,48 @@ fn a_pane_that_went_to_a_cluster_goes_there_again(cx: &mut TestAppContext) {
         it.closed(&tab, None, cx).tab.kube_context
     };
     assert_eq!(stage.update(again), Some(pin));
+}
+
+/// A layout's tabs beside a task's: one island of them all, and what is in front stays there.
+#[gpui::test]
+fn a_sessions_tabs_open_beside_one(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| {
+        // The one that they open beside is somebody's island's by now, and another is in front.
+        it.tabs.add_to_new_group(&[ids[0], ids[1]], Some("shop".into()), None);
+        it.go_to(ids[2], window, cx);
+    });
+    let tab = |title: &str| overterm_layout::SavedTab {
+        custom_title: Some(title.into()),
+        working_directory: Some("/work".into()),
+        group: Some(0),
+        ..Default::default()
+    };
+    let mut session = Session { tabs: vec![tab("one"), tab("two")], ..Session::default() };
+    session.groups = vec![overterm_layout::SavedGroup {
+        name: "Morning".into(),
+        color: "green".into(),
+        is_collapsed: false,
+        is_stashed: false,
+        bound_folder: None,
+        restores_on_launch: true,
+        takes_new_tabs: None,
+    }];
+    let none = |_: PaneId, _: &str, _: &mut gpui::App| None;
+    let opened =
+        stage.update(|it, window, cx| it.open_beside(&session, (ids[1], "fix"), none, window, cx));
+    assert_eq!(stage.ids(), [ids[0], ids[1], opened[0], opened[1], ids[2]]);
+    stage.read(|it, _| {
+        assert_eq!(it.tabs.selected_id(), Some(ids[2]));
+        let group = it.tabs.group_of(opened[1]).unwrap();
+        assert_eq!((group.name.as_str(), group.color), ("fix", TabColor::Green));
+        assert_eq!(it.tabs.in_group(group.id).count(), 3);
+        assert_eq!(it.tabs.group_of(ids[0]).unwrap().name, "shop");
+    });
+    let gone = TabId::new();
+    let opened =
+        stage.update(|it, window, cx| it.open_beside(&session, (gone, "fix"), none, window, cx));
+    assert!(opened.is_empty());
+    assert_eq!(stage.ids().len(), 5);
 }

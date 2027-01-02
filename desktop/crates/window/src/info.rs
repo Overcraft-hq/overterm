@@ -59,6 +59,13 @@ impl Workspace {
         panes.filter_map(|(tab, pane)| Some((tab, self.panes.get(&pane)?.terminal()?)))
     }
 
+    /// The panes of one tab as they are read, none for one that isn't a terminal or whose
+    /// terminal couldn't be opened.
+    pub fn panes_in(&self, tab: &Tab) -> Vec<Option<&Entity<TerminalPane>>> {
+        let panes = tab.panes.leaves().into_iter();
+        panes.map(|it| self.panes.get(&it)?.terminal()).collect()
+    }
+
     /// Those of one tab, the focused one first.
     pub fn terminals_in(&self, tab: &Tab) -> Vec<&Entity<TerminalPane>> {
         let others = tab.panes.leaves().into_iter().filter(|it| *it != tab.focused);
