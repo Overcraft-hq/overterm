@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs::File;
 use std::time::Duration;
 
+use futures::StreamExt as _;
 use futures::executor::block_on;
 use overterm_platform::Folder;
 use overterm_terraform::marked::Mark;
@@ -196,8 +197,11 @@ fn tests_are_told_run_by_run() {
     let (terraform, root, checkout) = (desk.terraform(), desk.read("envs/dev"), desk.open());
     let nothing = BTreeSet::new();
     let place = place(&desk, "envs/dev");
+    let mut ended = session.ended_tests();
     let test = session.test(&terraform, &root, &checkout, place.clone(), None, &nothing);
     let test = block_on(test).unwrap();
+    let told = block_on(ended.next()).unwrap();
+    assert!(told.is_over() && *told.place() == place, "whoever asked for it");
     let now = test.wait(LONG);
     let end = now.end.unwrap();
     assert_eq!(end.how, How::Failed("Test assertion failed".to_owned()));
