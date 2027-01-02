@@ -449,7 +449,7 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, _, cx| it.can_copy_mode(cx),
             Workspace::toggle_copy_mode,
         )
-        .on("shift-cmd-x", Some("ctrl-shift-m")),
+        .on("shift-cmd-x", Some("ctrl-shift-x shift-x")),
         own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
             .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
         own::<CommandPalette>(
