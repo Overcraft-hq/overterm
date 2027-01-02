@@ -26,6 +26,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `core/crates/agent-tools` | tools of the bridge that need no crate of their own: what an agent tells and asks the person of itself, what it may read of the computer and of the disk |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/agent-container` | an agent in a Linux container of its worktree: what it is given and never given, its network and the egress in front of it, its record, the line that enters it, made, woken, stopped, removed and swept on Docker's engine; only on a Mac |
 | `core/crates/browser` | the browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach, what extensions are granted |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |

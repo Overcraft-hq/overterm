@@ -5015,6 +5015,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agent-container"
+version = "0.0.0"
+dependencies = [
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-command-line",
+ "overterm-docker",
+ "overterm-git",
+ "overterm-net",
+ "overterm-platform",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-agent-tools"
 version = "0.0.0"
 dependencies = [
