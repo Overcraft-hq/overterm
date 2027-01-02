@@ -307,6 +307,7 @@ impl Glance {
                     let room = volume.ok().map(|it| Room {
                         name: it.name.unwrap_or_else(|| "Your disk".into()),
                         free: it.space.available,
+                        total: it.space.total,
                         is_low: this.line.level(it.space.available) != Left::Enough,
                     });
                     this.known.rooms = room.into_iter().collect();

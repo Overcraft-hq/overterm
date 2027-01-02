@@ -340,6 +340,25 @@ fn each_goes_on_with_its_own_conversation() {
         // One conversation in two panes, and a name that is none.
         (vec![kept(Agent::Claude, "/shop", named(CLAUDE)); 2], vec![Named(CLAUDE.into()), Choose]),
         (vec![kept(Agent::Claude, "/shop", named("-c"))], vec![Last]),
+        // Of these it is the one it was started with, and it may have begun another since.
+        (vec![kept(Agent::Opencode, "/shop", named("ses_1a"))], vec![Last]),
+        (
+            vec![
+                kept(Agent::Opencode, "/shop", named("ses_1a")),
+                kept(Agent::Opencode, "/shop", Had::Nothing),
+                kept(Agent::Opencode, "/blog", named("ses_2b")),
+                kept(Agent::Claude, "/shop", named(CLAUDE)),
+            ],
+            vec![Last, New, Last, Named(CLAUDE.into())],
+        ),
+        // The folder's last may be the other's there: each keeps what is known of it.
+        (
+            vec![
+                kept(Agent::Opencode, "/shop", named("ses_1a")),
+                kept(Agent::Opencode, "/shop", named("ses_2b")),
+            ],
+            vec![Named("ses_1a".into()), Named("ses_2b".into())],
+        ),
         // Nothing was asked of the one, so the other's is the folder's last.
         (
             vec![

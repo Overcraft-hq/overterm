@@ -404,7 +404,7 @@ pub async fn open_beside(
                 pane.update(cx, |it, cx| it.starts_unseen(like.as_ref().map(|it| it.read(cx))));
             }
             let terminals = panes_of(it, &tabs);
-            start_commands(editing, commands.clone(), terminals, is_left, cx);
+            start_commands(editing, commands.clone(), terminals, is_left, window, cx);
         };
         if crate::tasks::in_its_window(terminal, cx, opens).is_some() {
             return Some(());
@@ -438,12 +438,13 @@ pub fn start_commands(
     commands: Vec<Option<String>>,
     terminals: Vec<Option<WeakEntity<TerminalPane>>>,
     is_left: bool,
+    window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
     for (terminal, command) in terminals.into_iter().zip(commands) {
         let (Some(terminal), Some(command)) = (terminal, command) else { continue };
         let clusters = editing.clusters.clone();
-        cx.spawn(async move |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let id = terminal.entity_id();
             let begun = std::time::Instant::now();
             let hold = loop {
@@ -460,7 +461,7 @@ pub fn start_commands(
                 return;
             };
             let line = line.trim_end_matches('\n').to_owned();
-            let _ = crate::host::types(&terminal, &line, !hold, cx).await;
+            crate::host::types_or_says(&this, &terminal, &line, !hold, cx).await;
         })
         .detach();
     }

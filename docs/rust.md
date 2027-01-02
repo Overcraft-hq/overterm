@@ -2504,6 +2504,11 @@ left, the agents, and New Window. A muted tab is in neither.
 - **A line leads somewhere or only says something.** The Swift app's lines for
   Activity, Disk, the usage, the clipboard and the settings come with
   those pages (`Does`). The agents' limits (`Known::limits`) are the gauge's own.
+- **A line that only says something is drawn here** (`line.rs`), in the colours of text:
+  the system's grey for a line that can't be pressed is hardly there on a menu that the
+  desktop shines through. A figure that has a whole has a bar under it, orange and then
+  red where it is a worry (`Meter`); memory's goes by the system's word for its pressure
+  and not by how much is used.
 - What stands beside it, when it is there and when the disk is said to be low
   follow the settings as they change.
 - The Dock's menu is made anew only when it says something else. GPUI keeps what
@@ -3211,7 +3216,7 @@ it.
 | View | Next Failure or Tab That Needs You | ⌥⌘↓ | a command failed in the pane, or a tab does | Ctrl+Shift+Y |
 | | Tab Info | ⌃⌘I | a tab is there | Ctrl+Shift+X, then T; the tab's menu |
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
-| | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
+| | Toggle Sidebar; Files, Focus the File Tree; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Agents, and their tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
@@ -7316,9 +7321,11 @@ session has each pane's agent (`paneAgents`, as the Swift app's file has it).
   begun in a pane, every half minute, for `/clear` turns to another conversation in the
   same process, and once more as the app quits. One that has ended isn't started.
 - **Each gets its own conversation** (`overterm_agents::start::restored`). Claude Code's is
-  known, from what it writes about itself while it runs. Of Codex, pi and Gemini CLI it
-  isn't, and it is the folder's last one; where two of a kind were in one folder the
-  person picks, if the agent has a list for that. One that was asked nothing begins anew.
+  known, from what it writes about itself while it runs. Of the others it isn't, and it
+  is the folder's last one; where two of a kind were in one folder the person picks, if
+  the agent has a list for that. An id on the command line is the one it was started
+  with, which it may have left since: that counts only where two were in one folder. One
+  that was asked nothing begins anew.
 - **It starts when its tab is first looked at**, as the shells do. If the app is quit
   before, it is still to go on the next time.
 - **A conversation that is gone is said** in the bar, "Claude Code didn't go on", and a

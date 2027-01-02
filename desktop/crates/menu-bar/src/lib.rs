@@ -5,6 +5,7 @@
 #![cfg(target_os = "macos")]
 #![allow(unsafe_code, reason = "a menu calls back, and that is Objective-C")]
 
+mod line;
 mod menu;
 mod picture;
 

@@ -46,8 +46,9 @@ pub use corner::corner;
 pub use dragging::{Frames, Span};
 pub use dropping::Zone;
 pub use glance::{
-    Does, Figure, Known, Limit, Presence, Room, Row, Rows, Shows, Wanted, dock_menu, figures,
-    is_same_shape, item_label, item_menu, item_symbol, item_tip, wanted_first, wanted_words,
+    Does, Figure, Known, Limit, Meter, Presence, Room, Row, Rows, Shows, Wanted, Worry, dock_menu,
+    figures, is_same_shape, item_label, item_menu, item_symbol, item_tip, wanted_first,
+    wanted_words,
 };
 pub use groups::{Group, Piece};
 pub use history::{History, Place};

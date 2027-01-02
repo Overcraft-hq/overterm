@@ -22,21 +22,31 @@ objc2-app-kit = { workspace = true, features = [
     "block2",
     "objc2-core-foundation",
     "NSAccessibility",
+    "NSAccessibilityConstants",
     "NSAccessibilityProtocols",
     "NSAttributedString",
+    "NSBezierPath",
     "NSButton",
     "NSCell",
+    "NSColor",
     "NSControl",
     "NSFont",
     "NSFontDescriptor",
+    "NSGraphics",
     "NSImage",
+    "NSImageCell",
+    "NSImageView",
     "NSMenu",
     "NSMenuItem",
+    "NSMenuItemBadge",
+    "NSParagraphStyle",
     "NSResponder",
     "NSStatusBar",
     "NSStatusBarButton",
     "NSStatusItem",
     "NSStringDrawing",
+    "NSText",
+    "NSTextField",
     "NSView",
 ] }
 objc2-foundation = { workspace = true, features = [
@@ -50,5 +60,5 @@ objc2-foundation = { workspace = true, features = [
 overterm-layout = { path = "../../../core/crates/layout" }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-app-kit = { workspace = true, features = ["NSBitmapImageRep", "NSColor", "NSGraphicsContext", "NSImageRep"] }
+objc2-app-kit = { workspace = true, features = ["NSBitmapImageRep", "NSGraphicsContext", "NSImageRep"] }
 objc2-foundation = { workspace = true, features = ["NSArray"] }

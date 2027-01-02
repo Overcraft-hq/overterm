@@ -7,14 +7,15 @@ use futures::channel::mpsc::UnboundedSender;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
-    ClassType as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, class, define_class,
-    msg_send, sel,
+    AnyThread as _, ClassType as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, class,
+    define_class, msg_send, sel,
 };
-use objc2_app_kit::{NSImage, NSMenu, NSMenuDelegate, NSMenuItem};
+use objc2_app_kit::{NSImage, NSMenu, NSMenuDelegate, NSMenuItem, NSMenuItemBadge};
 use objc2_foundation::NSString;
 use overterm_layout::{Does, Row, Rows, is_same_shape};
 
 use crate::Heard;
+use crate::line::Line;
 
 struct Hearing {
     tell: UnboundedSender<Heard>,
@@ -104,7 +105,7 @@ impl Menu {
         }
         let rows = || menu.iter().flat_map(|it| &it.rows);
         for (line, row) in self.lines.iter().zip(rows()) {
-            fill(line, row, &self.hears);
+            fill(line, row, &self.hears, self.main);
         }
         let does = rows().filter_map(|it| Some((it.id.clone(), it.does?)));
         *self.hears.ivars().does.borrow_mut() = does.collect();
@@ -143,7 +144,19 @@ fn heading(title: &str, main: MainThreadMarker) -> Retained<NSMenuItem> {
     line
 }
 
-fn fill(line: &NSMenuItem, row: &Row, hears: &Hears) {
+fn fill(line: &NSMenuItem, row: &Row, hears: &Hears, main: MainThreadMarker) {
+    if row.does.is_none() {
+        // Drawn here. One that can't be pressed would be in a grey that is hardly there
+        // on a menu that the desktop shines through.
+        line.setTitle(&NSString::from_str(&row.title));
+        let before = line.view().and_then(|it| it.downcast::<Line>().ok());
+        let view = before.unwrap_or_else(|| {
+            let view = Line::new(main);
+            line.setView(Some(&view));
+            view
+        });
+        return view.show(row);
+    }
     // Since macOS 14.4; before it the smaller line is in the same one.
     let has_subtitle = NSMenuItem::class().instance_method(sel!(setSubtitle:)).is_some();
     let title = match &row.detail {
@@ -156,14 +169,20 @@ fn fill(line: &NSMenuItem, row: &Row, hears: &Hears) {
     }
     let image = row.symbol.and_then(symbol);
     line.setImage(image.as_deref());
-    line.setEnabled(row.does.is_some());
-    let id = row.does.map(|_| NSString::from_str(&row.id));
+    // Since macOS 14.
+    if NSMenuItem::class().instance_method(sel!(setBadge:)).is_some() {
+        let badge = row
+            .count
+            .map(|it| NSMenuItemBadge::initWithCount(NSMenuItemBadge::alloc(), it.cast_signed()));
+        line.setBadge(badge.as_deref());
+    }
+    let id = NSString::from_str(&row.id);
     // SAFETY: `pick:` is this class's, takes the line, and `hears` lives as long
     // as the menu; it reads the id as the string that it is.
     unsafe {
-        line.setTarget(id.as_ref().map(|_| hears.as_ref()));
-        line.setAction(id.as_ref().map(|_| sel!(pick:)));
-        line.setRepresentedObject(id.as_deref().map(AsRef::as_ref));
+        line.setTarget(Some(hears.as_ref()));
+        line.setAction(Some(sel!(pick:)));
+        line.setRepresentedObject(Some(id.as_ref()));
     }
 }
 

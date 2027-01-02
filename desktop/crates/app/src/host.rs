@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 use ghostty_config::Action;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
-    FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, WeakEntity, Window,
-    WindowHandle, WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, Bounds, Context,
+    Entity, EntityId, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task,
+    WeakEntity, Window, WindowHandle, WindowOptions,
 };
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
@@ -512,8 +512,8 @@ impl Host for Editing {
             let folder = typed.folder.unwrap_or_else(|| home.clone());
             let terminal = workspace.loose_terminal(Some(folder), window, cx)?;
             let (weak, line) = (terminal.downgrade(), typed.line);
-            cx.spawn_in(window, async move |_, cx| {
-                crate::host::types(&weak, &line, true, cx).await
+            cx.spawn_in(window, async move |this, cx| {
+                types_or_says(&this, &weak, &line, true, cx).await;
             })
             .detach();
             Ok(terminal)
@@ -1045,14 +1045,26 @@ pub fn type_in(
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
     cx.spawn_in(window, async move |this, cx| {
-        let Some(Err(why)) = types(&terminal, line.as_ref(), is_run, cx).await else { return };
-        here::update(&this, cx, |workspace, window, cx| {
-            let words = format!("“{}” wasn’t typed: {why}", line.as_ref());
-            let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
-            workspace.show_corner(corner, |_, _, _| (), window, cx);
-        });
+        types_or_says(&this, &terminal, line.as_ref(), is_run, cx).await;
     })
     .detach();
+}
+
+/// Types it ([`types`]), or says in the window's corner why not. Of a terminal that was
+/// closed there is nothing to say.
+pub(crate) async fn types_or_says(
+    workspace: &WeakEntity<Workspace>,
+    terminal: &WeakEntity<TerminalPane>,
+    line: &str,
+    is_run: bool,
+    cx: &mut AsyncWindowContext,
+) {
+    let Some(Err(why)) = types(terminal, line, is_run, cx).await else { return };
+    here::update(workspace, cx, |workspace, window, cx| {
+        let words = format!("“{line}” wasn’t typed: {why}");
+        let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
+        workspace.show_corner(corner, |_, _, _| (), window, cx);
+    });
 }
 
 /// A new terminal with a variable set in it, in the words of its own shell and once that has
@@ -1389,7 +1401,7 @@ pub fn workspace(
             workspace.restore(&session, fresh, window, cx);
             let tabs: Vec<_> = workspace.tabs().iter().map(|it| it.id).collect();
             let panes = crate::layouts::panes_of(&workspace, &tabs);
-            crate::layouts::start_commands(editing, commands, panes, is_left, cx);
+            crate::layouts::start_commands(editing, commands, panes, is_left, window, cx);
         }
     }
     here::observe(configuration, window, cx, |workspace, configuration, window, cx| {

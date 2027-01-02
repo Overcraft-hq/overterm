@@ -13,7 +13,7 @@ use gpui::{
     WeakEntity, Window, prelude::*,
 };
 use overterm_platform::{Folder, Platform, checkout_of};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
 use crate::disk;
 use crate::follow::{Follower, News, Read, Way};
@@ -28,8 +28,10 @@ pub static FILES: About = About {
     icon: Icon::FILES,
     key: None,
     stands: Stands::Beside,
-    commands: &[],
+    commands: &[PanelCommand { id: FOCUS, title: "Focus the File Tree", key: None }],
 };
+
+const FOCUS: &str = "files.focus";
 
 /// Between two readings of a folder that goes on changing, at least this many
 /// times as long as one takes.
@@ -90,6 +92,27 @@ impl Panel for Files {
         self.0.update(cx, |it, cx| it.look_at(front, cx));
     }
 
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        if command != FOCUS {
+            return;
+        }
+        // The window is at work: what is asked of it waits until it is done.
+        let panel = self.0.downgrade();
+        window.defer(cx, move |window, cx| {
+            let Some(panel) = panel.upgrade() else { return };
+            let (focus, workspace) =
+                panel.read_with(cx, |it, _| (it.focus.clone(), it.window.clone()));
+            // Shown with the keyboard in it, it would go.
+            if !focus.contains_focused(window, cx) {
+                let _ = workspace.update(cx, |it, cx| it.show_panel(FILES.id, window, cx));
+            }
+            panel.update(cx, |it, cx| {
+                it.wants_a_row = true;
+                it.stand(cx);
+            });
+        });
+    }
+
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| {
             it.theme = *theme;
@@ -119,6 +142,9 @@ pub(crate) struct FilesPanel {
     pub scroll: UniformListScrollHandle,
     pub home: PathBuf,
     is_shown: bool,
+    /// The keyboard was sent here: the first row is selected where none is, once there is
+    /// one, for the keys to be about something from the start.
+    wants_a_row: bool,
     front: Front,
     /// The tab's folder that the tree is of, and whether a file was in front.
     placed: Option<(PathBuf, bool)>,
@@ -163,6 +189,7 @@ impl FilesPanel {
             scroll: UniformListScrollHandle::new(),
             home,
             is_shown: false,
+            wants_a_row: false,
             front: Front::default(),
             placed: None,
             placing: None,
@@ -194,6 +221,7 @@ impl FilesPanel {
             self.place(cx);
         } else {
             (self.placed, self.placing, self.naming) = (None, None, None);
+            self.wants_a_row = false;
             (self.opening, self.refreshing) = (None, None);
             self.stop_hearing(cx);
             #[cfg(target_os = "macos")]
@@ -252,7 +280,10 @@ impl FilesPanel {
             cx.background_executor().spawn(async move { checkout_of(&directory, Some(&home)) });
         self.placing = Some(cx.spawn(async move |this, cx| {
             let root = found.await;
-            let _ = this.update(cx, |this, cx| this.set_root(Some(root), cx));
+            let _ = this.update(cx, |this, cx| {
+                this.placing = None;
+                this.set_root(Some(root), cx);
+            });
         }));
     }
 
@@ -273,6 +304,7 @@ impl FilesPanel {
             self.hear(cx);
         }
         self.reveal_front(cx);
+        self.stand(cx);
         self.read(cx);
         let root = self.tree.root().map(Path::to_owned);
         self.tell_marks(root, cx);
@@ -291,6 +323,19 @@ impl FilesPanel {
             cx.notify();
         }
         self.read(cx);
+    }
+
+    fn stand(&mut self, cx: &mut Context<Self>) {
+        // Until it is placed the rows are another folder's.
+        if !self.wants_a_row || self.placing.is_some() || self.tree.rows().is_empty() {
+            return;
+        }
+        self.wants_a_row = false;
+        if self.tree.selected().is_none() {
+            self.tree.step(1);
+            cx.notify();
+        }
+        self.show_selection();
     }
 
     pub fn show_selection(&self) {
@@ -395,6 +440,7 @@ impl FilesPanel {
                 self.show_selection();
             }
             cx.notify();
+            self.stand(cx);
         }
         self.read(cx);
     }

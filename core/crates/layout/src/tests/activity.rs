@@ -100,6 +100,38 @@ fn marks_only_go_up_until_seen() {
     assert!(tab.handle(Event::Bell, AWAY), "marked again after being seen");
 }
 
+/// The question is more urgent than the failure, and says nothing of it.
+#[test]
+fn an_answered_question_leaves_a_failure_nobody_has_seen() {
+    let failed = (Mark::Failed, Some("Command failed (exit 2)".to_owned()), None);
+    let says = |tab: &Heard| {
+        let (mark, since) = (tab.0.mark(), tab.0.waiting_since());
+        (mark, tab.0.note().map(str::to_owned), since)
+    };
+    // Before the question, and while it waits.
+    for events in [[ended(2, 60), Event::Bell], [Event::Bell, ended(2, 60)]] {
+        let mut tab = Heard::new();
+        for event in events {
+            tab.handle(event, AWAY);
+        }
+        assert_eq!(tab.0.mark(), Mark::Waiting);
+        tab.handle(Event::Working(None), AWAY);
+        assert_eq!(says(&tab), failed);
+        // Asked once more, and looked at: both are seen.
+        tab.handle(Event::Bell, AWAY);
+        tab.0.seen();
+        tab.handle(Event::Bell, AWAY);
+        tab.handle(Event::Working(None), AWAY);
+        assert_eq!(tab.0.mark(), Mark::None);
+    }
+    // What is only done goes with the question.
+    let mut tab = Heard::new();
+    tab.handle(ended(0, 60), AWAY);
+    tab.handle(Event::Bell, AWAY);
+    tab.handle(Event::Working(None), AWAY);
+    assert_eq!(tab.0.mark(), Mark::None);
+}
+
 #[test]
 fn what_is_long_and_what_a_bell_does_are_the_settings() {
     let how = Listening { long_command: Duration::from_secs(60), ..Listening::new(AWAY) };

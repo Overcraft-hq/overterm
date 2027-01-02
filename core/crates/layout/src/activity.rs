@@ -85,6 +85,9 @@ pub struct Activity {
     working: Option<Instant>,
     percent: Option<u8>,
     told: Told,
+    /// A failure that you haven't seen, under the question that is more urgent: once that
+    /// is answered the mark is the failure's.
+    beneath: Option<Told>,
     /// What you last looked at, until something new happens: what Mark as
     /// Unread puts back.
     seen: Option<Told>,
@@ -100,7 +103,7 @@ impl Activity {
     ) -> Self {
         let told = Told { mark, note: note.map(str::to_owned), waiting_since };
         let (working, percent) = working.unzip();
-        Self { working, percent: percent.flatten(), told, seen: None }
+        Self { working, percent: percent.flatten(), told, beneath: None, seen: None }
     }
 
     pub fn is_working(&self) -> bool {
@@ -178,7 +181,7 @@ impl Activity {
                 self.percent = percent.map(|it| it.min(100));
                 // It moved on: what it asked was answered.
                 if self.told.mark == Mark::Waiting {
-                    self.told = Told::default();
+                    self.told = self.beneath.take().unwrap_or_default();
                 }
                 return false;
             }
@@ -201,11 +204,22 @@ impl Activity {
                 }
             }
         };
-        if how.visible || mark <= self.told.mark {
+        if how.visible {
             return false;
         }
         let waiting_since = (mark == Mark::Waiting).then_some(now);
-        self.told = Told { mark, note, waiting_since };
+        let told = Told { mark, note, waiting_since };
+        if mark <= self.told.mark {
+            // It failed while the question waits.
+            if (mark, self.told.mark) == (Mark::Failed, Mark::Waiting) {
+                self.beneath = Some(told);
+            }
+            return false;
+        }
+        let before = std::mem::replace(&mut self.told, told);
+        if before.mark == Mark::Failed {
+            self.beneath = Some(before);
+        }
         true
     }
 
@@ -217,6 +231,7 @@ impl Activity {
     /// You looked at the tab. A second look forgets nothing.
     pub fn seen(&mut self) {
         if self.needs_attention() {
+            self.beneath = None;
             self.seen = Some(std::mem::take(&mut self.told));
         }
     }
