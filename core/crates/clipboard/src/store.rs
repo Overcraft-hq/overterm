@@ -32,6 +32,9 @@ pub struct ClipItem {
     pub created_at: i64,
 }
 
+/// Its name in the app's own folder.
+pub const FILE: &str = "clipboard-history.sqlite";
+
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS clips(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,
@@ -134,6 +137,40 @@ impl ClipboardStore {
                 Bound::Int(at),
             ],
         )
+    }
+
+    /// The items of the history at `from`, a copy that may be written to, beside those
+    /// here: how many. Each keeps its pin, its mark and its moment; those that are marked
+    /// secret come only with `secrets`. One that is here already isn't taken twice.
+    pub fn take(&self, from: &Path, secrets: bool) -> Result<usize, String> {
+        let db = self.db.as_ref().ok_or("the history here can't be opened")?;
+        db.with_theirs(from, |db| {
+            let last = db.query("SELECT ifnull(MAX(id), 0) FROM main.clips;", &[])?;
+            let last = last.first().map_or(0, |row| row[0].int());
+            db.query(
+                "INSERT INTO main.clips(kind, text, image, app, app_name, pinned, secret, created_at)
+                    SELECT kind, text, image, app, app_name, pinned, secret, created_at
+                    FROM theirs.clips
+                    WHERE (secret=0 OR ?) AND (kind, ifnull(text, ''), created_at) NOT IN
+                        (SELECT kind, ifnull(text, ''), created_at FROM main.clips)
+                    ORDER BY id;",
+                &[Bound::Int(i64::from(secrets))],
+            )?;
+            let count = db.changes();
+            if last > 0 && count > 0 {
+                // The list and its limits go by the number, so all are numbered again by
+                // when they were copied. Past every number there was: one that the panel
+                // still shows by its old number is then nobody's, never another item.
+                db.query(
+                    "UPDATE main.clips SET id=n.at FROM
+                        (SELECT id AS was, (SELECT MAX(id) FROM main.clips)
+                            + row_number() OVER (ORDER BY created_at, id) AS at FROM main.clips) AS n
+                        WHERE clips.id=n.was;",
+                    &[],
+                )?;
+            }
+            Ok(usize::try_from(count).unwrap_or(0))
+        })
     }
 
     pub fn set_pinned(&self, id: i64, pinned: bool) {
@@ -303,6 +340,50 @@ mod tests {
         let on =
             store.db.as_ref().expect("open").query("PRAGMA secure_delete;", &[]).expect("asked");
         assert_eq!(on, vec![vec![Cell::Int(1)]]);
+    }
+
+    #[test]
+    fn anothers_items_come_between_those_here() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let theirs = ClipboardStore::open(folder.path().join("theirs/history.sqlite"));
+        let copy = |store: &ClipboardStore, text: &str, secret, at| {
+            assert!(store.insert_text(text, ClipKind::Text, "app", "App", secret, at));
+        };
+        copy(&theirs, "first", false, 10);
+        copy(&theirs, "hidden", true, 20);
+        copy(&theirs, "both", false, 30);
+        assert!(theirs.insert_image(&[1, 2], "2 × 1", "app", "App", false, 50));
+        theirs.set_pinned(1, true);
+        let from = fs::canonicalize(theirs.file()).expect("real");
+        drop(theirs);
+        // As they were, where there was none.
+        let store = ClipboardStore::open(folder.path().join("none.sqlite"));
+        assert_eq!(store.take(&from, true), Ok(4));
+        let all = store.recent(10, "");
+        let seen: Vec<_> = all.iter().map(|it| (it.text.as_str(), it.pinned, it.secret)).collect();
+        let theirs = [
+            ("first", true, false),
+            ("2 × 1", false, false),
+            ("both", false, false),
+            ("hidden", false, true),
+        ];
+        assert_eq!(seen, theirs);
+        assert_eq!(store.image_data(all[1].id), Some(vec![1, 2]));
+
+        let store = ClipboardStore::open(folder.path().join("ours.sqlite"));
+        copy(&store, "both", false, 30);
+        copy(&store, "ours", false, 40);
+        let before: Vec<i64> = store.recent(10, "").iter().map(|it| it.id).collect();
+        assert_eq!(store.take(&from, false), Ok(2));
+        let all = store.recent(10, "");
+        let seen: Vec<_> = all.iter().map(|it| it.text.as_str()).collect();
+        assert_eq!(seen, ["first", "2 × 1", "ours", "both"]);
+        assert!(all.iter().all(|it| !before.contains(&it.id)));
+        assert_eq!(store.take(&from, false), Ok(0));
+        // The next one is the newest.
+        copy(&store, "next", false, 60);
+        assert_eq!(store.last_text().as_deref(), Some("next"));
+        assert_eq!(store.recent(10, "")[1].text, "next");
     }
 
     /// A link where the file goes is refused, and what it points at is left

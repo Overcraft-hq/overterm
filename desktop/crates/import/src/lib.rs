@@ -5,6 +5,7 @@
 //! | Module | What |
 //! |---|---|
 //! | `file` | which files there are, where each lies, and what is in one |
+//! | `histories` | the browser's history and the clipboard's, which are SQLite's files |
 //! | `source` | the shipped app's folder, which can only be read |
 //! | `tabs` | what is open in the shipped app, to be opened here too |
 //! | `words` | what is said of it |
@@ -15,6 +16,7 @@
 //! - No secret is read. They are in the keychain, under the shipped app's names.
 
 mod file;
+mod histories;
 mod source;
 mod tabs;
 #[cfg(test)]
@@ -32,6 +34,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
 pub use file::What;
+pub use histories::Wishes;
 use source::Source;
 pub use tabs::Tabs;
 
@@ -180,7 +183,8 @@ impl Import {
         if follows { Stands::Follows } else { Stands::Own }
     }
 
-    pub fn standing(&self) -> Standing {
+    /// The histories are here only where the person keeps one, and never follow.
+    pub fn standing(&self, wishes: &Wishes) -> Standing {
         let mut standing = Standing::default();
         for what in What::ALL {
             match self.stands(what) {
@@ -189,10 +193,13 @@ impl Import {
                 Stands::Own => standing.own.push(what),
             }
         }
+        let histories = What::HISTORIES.into_iter();
+        standing.own.extend(histories.filter(|it| wishes.has(*it) && self.source.has(*it)));
         standing
     }
 
-    /// Overterm's in the place of the one here, which is kept beside it: where.
+    /// Overterm's in the place of the one here, which is kept beside it: where. A
+    /// history is taken by [`Import::take_history`].
     pub fn take_again(&mut self, what: What) -> Result<Option<PathBuf>, String> {
         let unread = |why: &str| words::unread(what, why);
         let theirs = self.source.read(what).map_err(|error| unread(&error.to_string()))?;

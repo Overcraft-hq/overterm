@@ -16,6 +16,8 @@ fn named(what: What, count: usize) -> String {
         What::Presets => many("task preset"),
         What::Setups => many("task setup"),
         What::Connections => many("connection"),
+        What::Pages => format!("{} of browser history", many("page")),
+        What::Clips => many("clipboard item"),
     }
 }
 
@@ -28,11 +30,18 @@ fn plain(what: What) -> &'static str {
         What::Presets => "task presets",
         What::Setups => "task setups",
         What::Connections => "connections",
+        What::Pages => "browser history",
+        What::Clips => "clipboard history",
     }
 }
 
+fn is_history(what: What) -> bool {
+    What::HISTORIES.contains(&what)
+}
+
 pub fn unread(what: What, why: &str) -> String {
-    format!("Overterm's {} weren't taken: {why}.", plain(what))
+    let were = if is_history(what) { "wasn't" } else { "weren't" };
+    format!("Overterm's {} {were} taken: {why}.", plain(what))
 }
 
 pub fn unwritten(what: What, why: &str) -> String {
@@ -59,7 +68,8 @@ impl Taken {
             _ => format!("{} and {last}", before.join(", ")),
         };
         // What was taken before was changed there since.
-        let your = if self.is_first { "your" } else { "your changed" };
+        let is_changed = !self.is_first && self.files.iter().any(|it| !is_history(it.0));
+        let your = if is_changed { "your changed" } else { "your" };
         Some(format!("Took {your} {all} from Overterm."))
     }
 
@@ -88,13 +98,15 @@ fn sentence(words: &str) -> String {
 impl What {
     /// "Take Overterm's Keys Again"
     pub fn asks_again(self) -> String {
-        format!("Take Overterm's {} Again", sentence(plain(self)))
+        let words: Vec<_> = plain(self).split(' ').map(sentence).collect();
+        format!("Take Overterm's {} Again", words.join(" "))
     }
 
     /// Once it was done; `aside` is where the one that was here lies by now.
     pub fn is_taken_again(self, aside: Option<&Path>) -> String {
         let took = format!("Took Overterm's {}.", plain(self));
         match aside.and_then(Path::file_name) {
+            _ if is_history(self) => format!("{took} What was here is still in it."),
             Some(aside) => format!("{took} Yours are kept beside them: {}.", aside.display()),
             None => took,
         }
@@ -106,8 +118,12 @@ impl Standing {
         let follow = listed(&self.follow).map(|it| {
             format!("{} are Overterm's, and follow it until you change them here.", sentence(&it))
         });
-        let own = listed(&self.own)
-            .map(|it| format!("{} are your own here, and stay as they are.", sentence(&it)));
+        let own = listed(&self.own).map(|it| match self.own[..] {
+            [one] if is_history(one) => {
+                format!("{} is your own here, and stays as it is.", sentence(&it))
+            }
+            _ => format!("{} are your own here, and stay as they are.", sentence(&it)),
+        });
         let all: Vec<_> = follow.into_iter().chain(own).collect();
         if all.is_empty() { vec!["Nothing of Overterm's was found.".to_owned()] } else { all }
     }

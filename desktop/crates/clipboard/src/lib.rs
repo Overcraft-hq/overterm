@@ -60,7 +60,7 @@ const SHOWN: i64 = 200;
 pub const COPIED_NOTE: &str = "Copied to the clipboard — paste it where you were.";
 
 /// The history's file, in Overterm's folder.
-pub const FILE: &str = "clipboard-history.sqlite";
+pub const FILE: &str = overterm_clipboard::store::FILE;
 
 /// What a press of its key does.
 type Press = Rc<dyn Fn(&mut App)>;

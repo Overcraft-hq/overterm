@@ -8046,9 +8046,22 @@ it starts, before it reads anything of its own (`taking` in the app).
   `layouts.json`, New Task's `task-presets.json` and `task-setups.json`, and the
   database's `connections.json`. Another file is a line in
   `What`, once something here reads it. One that is broken is left and said.
-- **What isn't**: SQLite's files, as even who reads one may write beside it; the
-  command history, as commands hold passwords; tokens, sockets and the folders of
-  what runs; checkpoints and scrollback. No secret is read: they are in the
+- **The browser's history and the clipboard's are taken too** (`histories`), once the
+  first window is there and beside the interface. They are SQLite's files, and even who
+  only reads one of those with SQLite may write beside it. So each is copied by its
+  bytes, with its `-wal` and `-journal`, into a folder for this user alone, and the
+  copy counts only where none of them changed meanwhile (tried for two seconds or so,
+  then left and said). SQLite brings the copy in order and checks it there, and its
+  rows are put in the history here. The folder (`Taking`) is removed whatever happens,
+  and at the next start where the app was stopped in the middle.
+- **Each is taken once, and only where the person keeps one here**: the clipboard's
+  where `clipboard.history` is on, items marked secret with their mark and only where
+  `clipboard.recordSecrets` is, within the limits that are set; the browser's where
+  `browser.history` is on, for its days. One that is here already stays. Taken again,
+  Overterm's comes beside what is here and nothing is kept aside, as an old copy would
+  outlive Clear History.
+- **What isn't**: the command history, as commands hold passwords; tokens, sockets and
+  the folders of what runs; checkpoints and scrollback. No secret is read from the
   keychain, and the app says so when it needs one.
 - **Overterm's tabs aren't taken**, they are asked for (`Import::tabs`), and each
   begins with a new shell in its folder, in a window for each there: an agent's

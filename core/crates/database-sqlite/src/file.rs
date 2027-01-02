@@ -60,6 +60,9 @@ impl Cell {
     }
 }
 
+/// Another connection to the same file is waited for so long, in milliseconds.
+const WAIT: c_int = 10_000;
+
 /// An open file.
 pub struct Connection(*mut ffi::sqlite3);
 
@@ -104,7 +107,44 @@ impl Connection {
         if status != ffi::SQLITE_OK {
             return Err(connection.message());
         }
+        // SAFETY: the handle is open. Another connection of the app's may be writing
+        // at this moment ([`Connection::with_theirs`]): it is waited for.
+        unsafe { ffi::sqlite3_busy_timeout(connection.0, WAIT) };
         Ok(connection)
+    }
+
+    /// Whether `tables` are there and whole, said by SQLite's own check. Others in
+    /// the file aren't asked about.
+    pub fn is_sound(&self, tables: &[&str]) -> bool {
+        tables.iter().all(|table| {
+            let real = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?;";
+            let is_there = self.query(real, &[Bound::Text(table)]).is_ok_and(|it| it.len() == 1);
+            let says = self.query(&format!("PRAGMA quick_check('{table}');"), &[]);
+            let whole = [vec![Cell::Text(b"ok".to_vec())]];
+            is_there && says.is_ok_and(|it| it == whole)
+        })
+    }
+
+    /// Does `work` with the file at `from` beside this one, as `theirs`: all of it or,
+    /// where `work` fails, nothing. `from` is opened as any other, which may write
+    /// beside it: a copy, never somebody else's own file.
+    pub fn with_theirs<T>(
+        &self,
+        from: &Path,
+        work: impl FnOnce(&Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        // What SQLite sets aside on the way stays in memory: it may be secret.
+        self.exec("PRAGMA temp_store = MEMORY;")?;
+        self.query("ATTACH ? AS theirs;", &[Bound::Text(&from.to_string_lossy())])?;
+        let done = self.exec("BEGIN IMMEDIATE;").and_then(|()| {
+            let done = work(self).and_then(|it| self.exec("COMMIT;").map(|()| it));
+            if done.is_err() {
+                let _ = self.exec("ROLLBACK;");
+            }
+            done
+        });
+        let _ = self.exec("DETACH theirs;");
+        done
     }
 
     /// SQLite's last word on the connection.

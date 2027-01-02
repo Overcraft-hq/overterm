@@ -16,9 +16,13 @@ pub enum What {
     Presets,
     Setups,
     Connections,
+    /// The browser's history, and the clipboard's: [`What::HISTORIES`].
+    Pages,
+    Clips,
 }
 
 impl What {
+    /// Those that are copied as they are.
     pub const ALL: [Self; 7] = [
         Self::Settings,
         Self::Keys,
@@ -29,7 +33,11 @@ impl What {
         Self::Connections,
     ];
 
-    /// As it is called on the disk, in either app's folder.
+    /// SQLite's files, taken in their own way.
+    pub const HISTORIES: [Self; 2] = [Self::Pages, Self::Clips];
+
+    /// As it is called on the disk, in either app's folder; the clipboard's history in
+    /// the shipped app's.
     pub fn name(self) -> &'static str {
         match self {
             Self::Settings => "settings.json",
@@ -39,6 +47,8 @@ impl What {
             Self::Presets => "task-presets.json",
             Self::Setups => "task-setups.json",
             Self::Connections => "Database/connections.json",
+            Self::Pages => "BrowserHistory.sqlite",
+            Self::Clips => "Clipboard/history.sqlite",
         }
     }
 
@@ -77,6 +87,8 @@ impl What {
                 let all: serde_json::Value = serde_json::from_str(text).ok()?;
                 all.get("connections")?.as_array().map(Vec::len)
             }
+            // No text, and never read whole.
+            Self::Pages | Self::Clips => None,
         }
     }
 }
