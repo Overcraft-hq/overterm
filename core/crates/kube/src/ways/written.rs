@@ -316,6 +316,7 @@ impl Ways {
                 tells: Vec::new(),
                 text,
                 resized: Vec::new(),
+                sources: Vec::new(),
             };
             asked.push((at, one, live));
         }

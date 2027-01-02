@@ -1,5 +1,7 @@
 //! Changes of a made-up cluster, by ways that are made up too.
 
+mod steered;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1068,9 +1070,6 @@ fn only_what_can_stand_still_does() {
     assert_eq!(offered(Act::Trigger), ["cronjobs"]);
     let no = Act::Pause.refused(&served("pods"), context);
     assert_eq!(no.as_deref(), Some("A Pod has no pause."));
-    let mut flux = served("deployments");
-    flux.kind.group = "kustomize.toolkit.fluxcd.io".into();
-    assert!(Act::Pause.refused(&flux, context).unwrap().starts_with("Flux isn't told"));
 }
 
 const NIGHTLY: &str = "/apis/batch/v1/namespaces/shop/cronjobs/nightly";

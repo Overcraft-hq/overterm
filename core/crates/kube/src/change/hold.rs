@@ -1,5 +1,6 @@
 //! What of an object keeps it from going on while it is set, and nothing else of it: a
-//! Deployment's `paused`, a CronJob's `suspend`, a node's `unschedulable`.
+//! Deployment's `paused`, a CronJob's `suspend`, a node's `unschedulable`, and the `suspend` of
+//! what Flux deploys by.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +8,7 @@ use overterm_kube_rows::kind::Kind;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use super::Act;
+use super::{Act, Steer};
 
 /// What is held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub enum Hold {
     Schedule,
     /// New pods, from a node.
     Node,
+    /// What Flux does by one of its objects.
+    Flux,
 }
 
 impl Hold {
@@ -26,13 +29,14 @@ impl Hold {
             ("apps", "deployments") => Some(Self::Rollout),
             ("batch", "cronjobs") => Some(Self::Schedule),
             ("", "nodes") => Some(Self::Node),
+            _ if Steer::Reconcile.is_for(kind) => Some(Self::Flux),
             _ => None,
         }
     }
 
     pub(super) fn act(self) -> Act {
         match self {
-            Self::Rollout | Self::Schedule => Act::Pause,
+            Self::Rollout | Self::Schedule | Self::Flux => Act::Pause,
             Self::Node => Act::Cordon,
         }
     }
@@ -40,7 +44,7 @@ impl Hold {
     pub(super) fn field(self) -> &'static str {
         match self {
             Self::Rollout => "paused",
-            Self::Schedule => "suspend",
+            Self::Schedule | Self::Flux => "suspend",
             Self::Node => "unschedulable",
         }
     }
@@ -66,14 +70,14 @@ impl Hold {
     pub(super) fn content_type(self) -> &'static str {
         match self {
             Self::Rollout | Self::Node => "application/strategic-merge-patch+json",
-            Self::Schedule => "application/merge-patch+json",
+            Self::Schedule | Self::Flux => "application/merge-patch+json",
         }
     }
 
     pub(super) fn word(self, on: bool) -> &'static str {
         match (self, on) {
             (Self::Rollout, true) => "pause",
-            (Self::Schedule, true) => "suspend",
+            (Self::Schedule | Self::Flux, true) => "suspend",
             (Self::Node, true) => "cordon",
             (Self::Node, false) => "uncordon",
             (_, false) => "resume",
@@ -83,7 +87,7 @@ impl Hold {
     pub(super) fn past(self, on: bool) -> &'static str {
         match (self, on) {
             (Self::Rollout, true) => "paused",
-            (Self::Schedule, true) => "suspended",
+            (Self::Schedule | Self::Flux, true) => "suspended",
             (Self::Node, true) => "cordoned",
             (Self::Node, false) => "uncordoned",
             (_, false) => "resumed",
@@ -94,7 +98,7 @@ impl Hold {
         match (self, on) {
             (_, true) => self.past(true),
             (Self::Rollout, false) => "not paused",
-            (Self::Schedule, false) => "not suspended",
+            (Self::Schedule | Self::Flux, false) => "not suspended",
             (Self::Node, false) => "not cordoned",
         }
     }
@@ -111,6 +115,13 @@ impl Hold {
                 format!("Cordoned {object} in {context}: no new pod is scheduled on it.")
             }
             (Self::Node, false) => format!("Uncordoned {object} in {context}."),
+            (Self::Flux, true) => {
+                format!("Suspended Flux's reconciliation of {object} in {context}.")
+            }
+            (Self::Flux, false) => format!(
+                "Resumed Flux's reconciliation of {object} in {context}: a reconcile is asked at \
+                 once."
+            ),
         }
     }
 }

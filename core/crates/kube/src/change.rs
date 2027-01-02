@@ -27,6 +27,7 @@ mod apply;
 mod hold;
 mod job;
 mod resize;
+mod steer;
 
 pub use apply::{Edited, Tried, Untried};
 pub(crate) use apply::{Manifest, cant_be_tried, conflicts, managers, request as apply};
@@ -35,6 +36,8 @@ pub use hold::Hold;
 pub(crate) use job::made as job;
 pub use resize::{Field, NOT_RESIZED, Resized, Size, Sizes, Suggested, Typed};
 pub(crate) use resize::{maker, undone};
+pub(crate) use steer::Deploys;
+pub use steer::{FORCED, REFRESH, REQUESTED, Steer};
 
 /// What can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,7 +46,8 @@ pub enum Act {
     Restart,
     /// It has so many pods from then on.
     Scale,
-    /// A workload's rollouts, or a CronJob's schedule, stand still or go on.
+    /// A workload's rollouts, a CronJob's schedule or what Flux does by an object stand still,
+    /// or go on.
     Pause,
     /// A node takes no new pods, or takes them again.
     Cordon,
@@ -57,6 +61,8 @@ pub enum Act {
     Resize,
     /// A namespace that isn't there yet, with nothing but its name.
     Create,
+    /// Argo CD or Flux is told something by one of its objects.
+    Steer(Steer),
 }
 
 /// What a person wants, before anybody has looked at the object.
@@ -71,6 +77,8 @@ pub enum Wish {
     Trigger,
     Delete,
     Create,
+    /// Auto-sync is turned on if it is off, and off if it is on.
+    Steer(Steer),
 }
 
 /// So many of them.
@@ -103,6 +111,11 @@ pub enum Change {
     /// To what is in [`Asked::resized`].
     Resize,
     Create,
+    /// `on`: only of auto-sync, whether it is on from then on.
+    Steer {
+        steer: Steer,
+        on: bool,
+    },
 }
 
 /// What a person is asked about: they may do it, as far as anybody knows, and the object was
@@ -125,6 +138,8 @@ pub struct Asked {
     pub(crate) text: Text,
     /// Only of a pod that is resized.
     pub(crate) resized: Vec<Resized>,
+    /// The kinds that Flux deploys from: only of what would go on with what one of them has.
+    pub(crate) sources: Vec<Kind>,
 }
 
 /// Where the text that is applied is from.
@@ -160,6 +175,8 @@ pub(crate) struct Object {
     pub sizes: Option<Sizes>,
     /// Whether Argo CD deploys it.
     pub marked: Marked,
+    /// What it says of what it deploys: only of Argo CD's and Flux's own, read whole.
+    pub deploys: Option<Box<Deploys>>,
 }
 
 /// What became of a change.
@@ -266,10 +283,10 @@ pub const HOLDS_VALUES: &str = "Its values aren't read here to be edited, so it 
 pub const DEPLOYS_OTHERS: &str = "What a change of it does to all that it deploys isn't worked \
                                   out in this version yet, so it isn't edited from here.";
 
-const NOT_SUSPENDED: &str = "Flux isn't told to stop or to go on from here in this version yet: what \
-                             it would apply then isn't worked out.";
-
-const NOT_SYNCED: &str = "Nothing is synced or reconciled from here in this version yet.";
+/// Why what has a key of its own isn't done by another's.
+const NOT_TRIGGERED: &str = "Flux is asked to look at it now by Reconcile  r";
+const NOT_PAUSED: &str = "An Application isn't paused: its auto-sync is turned off, from its menu \
+                          or its detail.";
 
 /// The longest that is said of a server's own words.
 const WORDS: usize = 400;
@@ -291,10 +308,6 @@ fn is_pods(kind: &Kind) -> bool {
     kind.group.is_empty() && kind.resource == "pods"
 }
 
-fn is_fluxs(kind: &Kind) -> bool {
-    kind.group.ends_with(".toolkit.fluxcd.io")
-}
-
 /// A Secret's and a ConfigMap's object is its values.
 fn holds_values(kind: &Kind) -> bool {
     kind.group.is_empty() && matches!(&*kind.resource, "secrets" | "configmaps")
@@ -305,7 +318,7 @@ fn deploys_others(kind: &Kind) -> bool {
 }
 
 impl Act {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 15] = [
         Self::Restart,
         Self::Scale,
         Self::Pause,
@@ -315,6 +328,12 @@ impl Act {
         Self::Apply,
         Self::Resize,
         Self::Create,
+        Self::Steer(Steer::Reconcile),
+        Self::Steer(Steer::Force),
+        Self::Steer(Steer::Refresh),
+        Self::Steer(Steer::HardRefresh),
+        Self::Steer(Steer::AutoSync),
+        Self::Steer(Steer::Terminate),
     ];
 
     /// `restart`, as it stands in a sentence.
@@ -329,6 +348,9 @@ impl Act {
             Self::Apply => "apply",
             Self::Resize => "resize",
             Self::Create => "create",
+            Self::Steer(Steer::AutoSync) => "auto-sync",
+            Self::Steer(Steer::Terminate) => "operation to terminate",
+            Self::Steer(steer) => steer.word(),
         }
     }
 
@@ -344,6 +366,7 @@ impl Act {
             Self::Apply => "applied",
             Self::Resize => "resized",
             Self::Create => "made",
+            Self::Steer(steer) => steer.past(),
         }
     }
 
@@ -370,6 +393,9 @@ impl Act {
                     && kind.resource == "namespaces"
                     && served.verbs.has(Verb::Create)
             }
+            Self::Steer(steer) => {
+                steer.is_for(kind) && served.verbs.has(Verb::Patch) && served.verbs.has(Verb::Get)
+            }
         }
     }
 
@@ -379,9 +405,9 @@ impl Act {
             return Some(match self {
                 Self::Apply => format!("A {} can't be edited: it is never patched.", served.name),
                 Self::Resize if is_pods(&served.kind) => NOT_RESIZED.into(),
-                Self::Pause if is_fluxs(&served.kind) => NOT_SUSPENDED.into(),
-                Self::Trigger if is_fluxs(&served.kind) || deploys_others(&served.kind) => {
-                    NOT_SYNCED.into()
+                Self::Pause if Self::Steer(Steer::AutoSync).is_offered(served) => NOT_PAUSED.into(),
+                Self::Trigger if Self::Steer(Steer::Reconcile).is_offered(served) => {
+                    NOT_TRIGGERED.into()
                 }
                 _ => format!("A {} has no {}.", served.name, self.word()),
             });
@@ -418,7 +444,7 @@ impl Act {
         }
         let (group, resource) = (place.kind.group.clone(), place.kind.resource.clone());
         let (verb, subresource) = match self {
-            Self::Restart | Self::Pause | Self::Cordon => ("patch", None),
+            Self::Restart | Self::Pause | Self::Cordon | Self::Steer(_) => ("patch", None),
             Self::Scale => ("patch", Some("scale")),
             Self::Resize => ("patch", Some("resize")),
             Self::Delete => ("delete", None),
@@ -439,6 +465,7 @@ impl Wish {
             Self::Trigger => Act::Trigger,
             Self::Delete => Act::Delete,
             Self::Create => Act::Create,
+            Self::Steer(steer) => Act::Steer(steer),
         }
     }
 
@@ -449,6 +476,7 @@ impl Wish {
             Self::Delete => return Ok(Change::Delete),
             Self::Trigger => return Ok(Change::Trigger),
             Self::Create => return Ok(Change::Create),
+            Self::Steer(steer) => return steer.of(place, object),
             Self::Pause | Self::Cordon => {
                 let held = Hold::of(&place.kind).zip(object.is_held);
                 let change = held.map(|(hold, is_held)| Change::Hold { hold, on: !is_held });
@@ -483,6 +511,7 @@ impl Change {
             Self::Apply { .. } => Act::Apply,
             Self::Resize => Act::Resize,
             Self::Create => Act::Create,
+            Self::Steer { steer, .. } => Act::Steer(steer),
         }
     }
 
@@ -490,6 +519,7 @@ impl Change {
     pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Hold { hold, on } => hold.word(on),
+            Self::Steer { steer, .. } => steer.word(),
             _ => self.act().word(),
         }
     }
@@ -512,6 +542,8 @@ impl Change {
             | Self::Resize
             | Self::Create => false,
             Self::Scale { to, .. } => to == 0,
+            // What was applied of it stays as it is.
+            Self::Steer { steer, .. } => steer == Steer::Terminate,
             Self::Delete => true,
         }
     }
@@ -622,6 +654,7 @@ impl Object {
                 let of = version.as_deref().zip(spec);
                 of.and_then(|(version, spec)| Sizes::read(&uid, version, spec))
             },
+            deploys: Deploys::read(body, place),
             uid,
             generation: fields.get("generation").and_then(|it| json::whole(it)),
             is_going: text("deletionTimestamp").is_some(),
@@ -676,11 +709,12 @@ impl Asked {
     }
 
     /// Whether the name is to be typed: on production, and where a context's class can't be
-    /// read. A text may set any field, so it is typed for each that is applied; and a running
-    /// pod that gets less than it needs is stopped.
+    /// read. A text may set any field, so it is typed for each that is applied; a running pod
+    /// that gets less than it needs is stopped; and what Argo CD and Flux are told reaches all
+    /// that they deploy by it.
     pub fn wants_the_name(&self) -> bool {
         let is_applied = matches!(self.change.act(), Act::Apply | Act::Resize);
-        (is_applied || self.change.is_grave()) && self.context.is_as_production()
+        (is_applied || self.steers() || self.change.is_grave()) && self.context.is_as_production()
     }
 
     /// Whether it isn't there yet.
@@ -769,6 +803,7 @@ impl Asked {
     pub(crate) fn request(&self, now: i64) -> Request {
         let path = self.place.path();
         match self.change {
+            Change::Steer { .. } | Change::Hold { hold: Hold::Flux, .. } => self.steered(now),
             // With the uid: of an object that has another one it can't be changed.
             Change::Restart => Request {
                 method: Method::PATCH,
@@ -861,6 +896,7 @@ impl Asked {
             }
             Change::Delete => format!("Deleted {object} in {context}."),
             Change::Create => format!("Made {object} in {context}."),
+            Change::Steer { steer, on } => self.steered_done(steer, on),
             Change::Apply { .. } => match self.text {
                 Text::Edited => format!("Applied the edits to {object} in {context}."),
                 Text::File => format!("Applied {object} to {context}."),
@@ -900,6 +936,11 @@ impl Asked {
             404 if self.is_new() => format!("{object} can't be made in {context}: {why}"),
             404 => format!("{object} isn't there any more: nothing to {word}."),
             422 if names_the_uid() => self.replaced(),
+            // One of the patch's own tests, most likely, and the server doesn't say which.
+            422 if self.change.act() == Act::Steer(Steer::Terminate) => format!(
+                "{object}'s operation isn't running any more, and nothing was done: {why} — look \
+                 again."
+            ),
             // "Precondition failed: UID in precondition: …, UID in object meta: …"
             409 if self.change == Change::Delete && status.message.contains("UID in ") => {
                 self.replaced()
