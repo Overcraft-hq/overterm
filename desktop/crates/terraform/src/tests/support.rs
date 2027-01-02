@@ -347,8 +347,10 @@ impl Desk {
     pub fn app(&self, marked: Option<Marked>, cx: &mut App) -> Entity<Terraform> {
         let (mut environment, session) = (self.platform.environment(), Session::default());
         if self.manager().is_file() {
-            // Where managers are looked for.
-            environment = environment.with("PATH", &self.bin);
+            // Where managers are looked for: in the test's own home, as the platform says it.
+            // Windows' real paths begin in another way.
+            let home = self.platform.folders().path(Folder::Home);
+            environment = environment.with("PATH", home.join("bin"));
         }
         let runs = Runs::new(&self.platform, &self.processes, &environment, &session);
         let (known, running) = (self.known(marked), self.running.clone());
