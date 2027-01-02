@@ -267,6 +267,14 @@ fn what_holds_values_or_deploys_others_has_no_text_to_edit() {
     assert_eq!(why("", "namespaces"), None);
     assert_eq!(why("", "secrets").as_deref(), Some(HOLDS_VALUES));
     assert_eq!(why("", "configmaps").as_deref(), Some(HOLDS_VALUES));
+    // A new ConfigMap's text has nothing in it that was read. A Secret's would be typed.
+    let new = |resource: &str| {
+        let mut served = crate::ways::changes::tests::served("deployments");
+        (served.kind.group, served.kind.resource) = (String::new(), resource.into());
+        Act::refused_new(&served, &context)
+    };
+    assert_eq!(new("configmaps"), None);
+    assert_eq!(new("secrets").as_deref(), Some(NO_NEW_SECRET));
     assert_eq!(why("argoproj.io", "applications").as_deref(), Some(DEPLOYS_OTHERS));
     assert_eq!(why("helm.toolkit.fluxcd.io", "helmreleases").as_deref(), Some(DEPLOYS_OTHERS));
 }

@@ -1,7 +1,7 @@
 //! A new object from a template: a text on the page, which goes the way of every text that is
 //! applied.
 
-use overterm_kube_fake::Reply;
+use overterm_kube_fake::{Asked, Reply};
 
 use crate::picker::Item;
 
@@ -168,8 +168,8 @@ fn the_shown_kinds_template_is_first_and_only_what_is_served_is_offered(cx: &mut
     let mut stage = Stage::on_new("fake-dev", options(), cx);
     stage.types("T");
     stage.until("the templates are offered", |it| !it.offers().is_empty());
-    // No Secret and no ConfigMap, though both are served there.
-    assert_eq!(titles(&stage.offers()), ["Deployment", "Service"]);
+    // No Secret, though it is served there.
+    assert_eq!(titles(&stage.offers()), ["Deployment", "ConfigMap", "Service"]);
     stage.keys("escape");
     stage.update(|it, _, cx| it.show_kind("services", cx));
     stage.cx.run_until_parked();
@@ -178,7 +178,7 @@ fn the_shown_kinds_template_is_first_and_only_what_is_served_is_offered(cx: &mut
     let before = posts(&stage);
     stage.types("T");
     stage.until("the templates are offered", |it| !it.offers().is_empty());
-    assert_eq!(titles(&stage.offers()), ["Service", "Deployment"]);
+    assert_eq!(titles(&stage.offers()), ["Service", "ConfigMap", "Deployment"]);
     // Another kind than the one that shows, found by its name.
     stage.types("deploy");
     stage.keys("enter");
@@ -204,11 +204,17 @@ fn a_persons_own_template_takes_the_place_of_the_apps(cx: &mut TestAppContext) {
     stage.types("T");
     stage.until("the templates are offered", |it| !it.offers().is_empty());
     let offers = stage.offers();
-    let wanted =
-        ["Deployment", "Node — spare", "Service — service", "with-key.yaml", "oven", "words"];
+    let wanted = [
+        "Deployment",
+        "ConfigMap — words",
+        "ConfigMap",
+        "Node — spare",
+        "Service — service",
+        "with-key.yaml",
+        "oven",
+    ];
     assert_eq!(titles(&offers), wanted);
-    assert_eq!(offers[4].detail, "This cluster serves no Oven.");
-    assert_eq!(offers[5].detail, overterm_kube::change::HOLDS_VALUES);
+    assert_eq!(offers[6].detail, "This cluster serves no Oven.");
     // One that can't be used says why, and nothing begins.
     stage.types("with-key");
     stage.keys("enter");
@@ -233,4 +239,48 @@ fn a_persons_own_template_takes_the_place_of_the_apps(cx: &mut TestAppContext) {
     let why = stage.update(|it, _, _| it.edit.as_ref().unwrap().why.clone()).unwrap();
     assert_eq!(why, "The text is a Secret: only a Node is made here.");
     assert!(stage.sent().is_empty());
+}
+
+/// All that its text says is the person's own. One of its name that is there is its values:
+/// those aren't read to make one. Once it is made it is opened, as any other.
+#[gpui::test]
+fn a_new_config_map_is_made_without_reading_another(cx: &mut TestAppContext) {
+    const MAP: &str = "/api/v1/namespaces/shop/configmaps/my-config";
+    let mut stage = Stage::on_new("fake-dev", options(), cx);
+    let made = serde_json::json!({
+        "apiVersion": "v1", "kind": "ConfigMap",
+        "metadata": { "name": "my-config", "namespace": "shop", "uid": "m-1" },
+        "data": { "LOG_LEVEL": "info" },
+    });
+    stage.fake.says(MAP, Some(Reply::json(200, made.to_string())));
+    stage.fake.takes("PATCH", MAP, move |_| Some(Reply::json(201, made.to_string())));
+    stage.update(|it, _, cx| it.show_kind("configmaps", cx));
+    stage.cx.run_until_parked();
+    stage.opens_new();
+    assert!(stage.text().contains("kind: ConfigMap\n"), "{}", stage.text());
+    stage.press("Apply…");
+    stage.until("it is said", |it| {
+        it.update(|it, _, _| it.edit.as_ref().is_some_and(|it| it.why.is_some()))
+    });
+    let why = stage.update(|it, _, _| it.edit.as_ref().unwrap().why.clone()).unwrap();
+    assert!(why.starts_with("configmap shop/my-config is there already"), "{why}");
+    assert!(stage.sent().is_empty(), "not even tried");
+
+    stage.fake.says(MAP, Some(Reply::json(404, "{}")));
+    stage.press("Apply…");
+    stage.until("it asks", |it| it.asks_it().is_some());
+    assert_eq!(stage.asks_it().unwrap().title, "Make configmap shop/my-config?");
+    stage.keys("enter");
+    assert_eq!(stage.ends(), "Made configmap shop/my-config in fake-dev.");
+    let asked = stage.fake.requests();
+    let of_it: Vec<_> = asked.iter().filter(|it| it.path.contains("/my-config")).collect();
+    let made = |it: &&Asked| it.method == "PATCH" && !it.path.contains("dryRun");
+    let made = of_it.iter().position(made).expect("it is made");
+    let reads: Vec<_> = of_it[..made].iter().filter(|it| it.method == "GET").collect();
+    assert!(reads.len() >= 3, "for the one that is there, before the trial and after the yes");
+    for it in reads {
+        let accept = &it.headers["accept"];
+        assert!(accept.contains("PartialObjectMetadata"), "{}: {accept}", it.path);
+        assert!(!accept.contains("application/json,") && !accept.ends_with("application/json"));
+    }
 }
