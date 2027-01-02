@@ -51,6 +51,7 @@ mod moving;
 mod search;
 mod secure_input;
 pub use binds::{binding, performs};
+pub use commands::{Placed, Ran};
 
 /// How long the cursor is lit, and how long not.
 const BLINK: Duration = Duration::from_millis(600);

@@ -384,6 +384,39 @@ fn commands_are_told_of_and_gone_between(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_command_is_scrolled_to_from_outside(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let rows = usize::from(pane.update(cx, |pane, _| pane.grid().rows));
+    for (name, code) in [("one", 0), ("", 0), ("two", 3), ("three", 0)] {
+        feed(&pane, &format!("\x1b]133;A\x07$ \x1b]133;B\x07{name}\r\n"), cx);
+        feed(&pane, &format!("\x1b]133;C;cmdline_url={name}\x07"), cx);
+        feed(&pane, &"out\r\n".repeat(rows), cx);
+        feed(&pane, &format!("\x1b]133;D;{code}\x07"), cx);
+    }
+    feed(&pane, "\x1b]133;A\x07$ \x1b]133;B\x07", cx);
+    let placed = pane.update(cx, |pane, _| pane.placed_commands());
+    let said: Vec<_> =
+        placed.iter().map(|it| (it.number, it.ran.line.as_str(), it.ran.exit)).collect();
+    assert_eq!(said, [(1, "one", Some(0)), (2, "two", Some(3)), (3, "three", Some(0))]);
+    for (it, line) in placed.iter().zip(["$ one", "$ two", "$ three"]).rev() {
+        pane.update(cx, |pane, cx| pane.show_row(it.row, cx));
+        cx.run_until_parked();
+        let (text, now) =
+            pane.update(cx, |pane, _| (pane.frame.text(), pane.scroll_position().first));
+        assert_eq!((text.lines().next(), now), (Some(line), it.row));
+    }
+    // Past the end is the end.
+    pane.update(cx, |pane, cx| pane.show_row(u64::MAX, cx));
+    assert!(pane.update(cx, |pane, _| pane.scroll_position().is_at_bottom()));
+    feed(&pane, "\x1b[?1049h", cx);
+    assert_eq!(pane.update(cx, |pane, _| pane.placed_commands()), []);
+    pane.update(cx, |pane, cx| pane.show_row(0, cx));
+    feed(&pane, "\x1b[?1049l", cx);
+    assert!(pane.update(cx, |pane, _| pane.scroll_position().is_at_bottom()));
+    assert_eq!(pane.update(cx, |pane, _| pane.placed_commands()), placed);
+}
+
+#[gpui::test]
 fn what_the_last_command_printed_is_known(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     let last = |cx: &mut VisualTestContext| {

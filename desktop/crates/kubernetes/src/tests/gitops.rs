@@ -232,7 +232,8 @@ pub fn marked(fake: &Fake) {
     let cart = deployment("cart", mark);
     fake.says(&format!("{DEPLOYMENTS_HERE}/cart"), Some(Reply::json(200, cart.to_string())));
     let all = vec![
-        (cart, json!(["cart", "2/2", 2, 2])),
+        // Not well by its row alone, for whoever can't read it itself.
+        (cart, json!(["cart", "1/2", 1, 1])),
         (deployment("plain", json!({})), json!(["plain", "2/2", 2, 2])),
     ];
     lists(fake, DEPLOYMENTS_HERE, &["Name", "Ready", "Up-to-date", "Available"], all);

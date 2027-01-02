@@ -17,7 +17,7 @@ use overterm_activity::sampler::Sampler;
 use overterm_activity::system::{self, System};
 use overterm_activity::terraform;
 use overterm_disk::caches;
-use overterm_disk::place::reaches;
+use overterm_disk::place::{self, reaches};
 use overterm_disk::reclaim::Live;
 use overterm_disk::system::{Computer, Files as _};
 use overterm_docker::endpoint::{Address, Endpoint};
@@ -192,13 +192,10 @@ fn reach(engine: &Endpoint, longest: Duration) -> Result<Option<Engine>, String>
         }
         Address::Unsupported(_) => return Ok(None),
         Address::Pipe(pipe) if has_no_pipe(pipe) => return Ok(None),
-        Address::Ssh(_) | Address::Pipe(_) => {
-            let quit = match &engine.address {
-                Address::Pipe(_) => ": quit Docker, and it may go",
-                _ => "",
-            };
+        Address::Pipe(pipe) => At::Pipe(pipe.clone()),
+        Address::Ssh(_) => {
             return Err(format!(
-                "Docker’s engine ({}) isn’t one Overterm asks here yet{quit}",
+                "Docker’s engine ({}) isn’t one Overterm asks here yet",
                 engine.source
             ));
         }
@@ -242,7 +239,8 @@ fn mounts(endpoint: &Endpoint, is_on: bool) -> Result<Vec<Container>, String> {
     let of = |it: overterm_docker::models::ContainerSummary| {
         let mounts = it.mounts.iter().flatten();
         let binds = mounts.filter(|it| it.kind.as_deref() == Some("bind"));
-        let mounts = binds.filter_map(|it| it.source.as_ref().map(PathBuf::from)).collect();
+        let here = |it: &String| place::mounted(it, cfg!(windows));
+        let mounts = binds.filter_map(|it| it.source.as_ref().and_then(here)).collect();
         Container { name: it.name(), mounts }
     };
     Ok(all.map_err(|error| format!("{late} ({error})"))?.into_iter().map(of).collect())
@@ -502,19 +500,73 @@ mod tests {
         assert!(mounts(&engine, true).unwrap_err().contains("didn’t list"));
     }
 
+    /// An engine behind a pipe of the test's own, whose container mounts `source`.
+    #[cfg(windows)]
+    fn behind_a_pipe(name: &str, source: &str) -> (Endpoint, tokio::runtime::Runtime) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        use tokio::net::windows::named_pipe::ServerOptions;
+
+        let pipe = format!(r"\\.\pipe\overterm-test-{name}-{}", std::process::id());
+        let all = format!(
+            r#"[{{"Id":"a","Names":["/web-1"],"Image":"web","State":"running","Status":"Up","Created":1,
+                "Mounts":[{{"Type":"bind","Source":"{source}","Destination":"/app"}},
+                    {{"Type":"bind","Source":"/var/run/docker.sock","Destination":"/s"}}]}}]"#
+        );
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mut server = {
+            let _entered = runtime.enter();
+            ServerOptions::new().first_pipe_instance(true).create(&pipe).unwrap()
+        };
+        let named = pipe.clone();
+        runtime.spawn(async move {
+            while server.connect().await.is_ok() {
+                let next = ServerOptions::new().create(&named).unwrap();
+                let (mut client, all) = (std::mem::replace(&mut server, next), all.clone());
+                tokio::spawn(async move {
+                    let mut asked = Vec::new();
+                    while !asked.ends_with(b"\r\n\r\n") {
+                        let Ok(byte) = client.read_u8().await else { return };
+                        asked.push(byte);
+                    }
+                    let is_ping = String::from_utf8_lossy(&asked).contains("_ping");
+                    let body = if is_ping { "OK" } else { all.as_str() };
+                    let head = "HTTP/1.1 200 OK\r\nConnection: close\r\nAPI-Version: 1.44\r\n";
+                    let answer = format!("{head}Content-Length: {}\r\n\r\n{body}", body.len());
+                    let _ = client.write_all(answer.as_bytes()).await;
+                    // What is written is gone with the pipe unless it was read.
+                    let _ = client.read_u8().await;
+                });
+            }
+        });
+        let address = Address::Pipe(pipe);
+        (Endpoint { address, context: None, source: "a test".to_owned() }, runtime)
+    }
+
     #[cfg(windows)]
     #[test]
-    fn no_pipe_is_no_engine_and_one_that_is_there_isnt_known() {
-        let pipe = |name: &str| Endpoint {
-            address: Address::Pipe(format!(r"\\.\pipe\{name}")),
+    fn an_engine_behind_a_pipe_is_asked_and_none_is_none() {
+        let nobody = Endpoint {
+            address: Address::Pipe(r"\\.\pipe\overterm-test-nobody-made-it".to_owned()),
             context: None,
             source: "a test".to_owned(),
         };
-        assert_eq!(mounts(&pipe("overterm-test-nobody-made-it"), true), Ok(Vec::new()));
-        // Windows has this one, always.
-        let why = mounts(&pipe("LSASS"), true).unwrap_err();
-        assert!(why.contains("quit Docker"), "{why}");
+        assert_eq!(mounts(&nobody, true), Ok(Vec::new()));
         assert!(!has_no_pipe(r"\\elsewhere\pipe\docker_engine"));
+        let (engine, _runtime) = behind_a_pipe("mounts", "/run/desktop/mnt/host/c/code/shop");
+        let web = Container { name: "web-1".to_owned(), mounts: vec![r"C:\code\shop".into()] };
+        assert_eq!(mounts(&engine, true), Ok(vec![web]));
+        // Off, it isn't asked.
+        assert!(mounts(&engine, false).unwrap_err().contains("turn it on"));
+    }
+
+    #[test]
+    fn an_engine_behind_ssh_isnt_asked_from_here() {
+        let engine = Endpoint {
+            address: Endpoint::address_of("ssh://me@nowhere.invalid"),
+            context: None,
+            source: "a test".to_owned(),
+        };
+        assert!(mounts(&engine, true).unwrap_err().contains("isn’t one Overterm asks here"));
     }
 
     /// By what this computer really says of a program that works in a folder.
