@@ -260,8 +260,15 @@ impl Book {
     /// The file read back; none for one that isn't such a file. An entry
     /// of a kind or decision this doesn't know is passed over.
     pub fn from_json(text: &str) -> Option<Book> {
+        Some(Self::read(text)?.0)
+    }
+
+    /// The same, and whether it is all of what the file holds: written again, what was
+    /// passed over is lost.
+    pub fn read(text: &str) -> Option<(Book, bool)> {
         let file: serde_json::Value = serde_json::from_str(text).ok()?;
         let mut book = Book::default();
+        let mut is_all = true;
         for (profile, entries) in file.get("profiles")?.as_object()? {
             for entry in entries.as_array()? {
                 let (Some(site), Some(kind), Some(decision)) = (
@@ -272,12 +279,13 @@ impl Book {
                         .and_then(serde_json::Value::as_str)
                         .and_then(Decision::from_name),
                 ) else {
+                    is_all = false;
                     continue;
                 };
                 book.set(decision, kind, site, profile);
             }
         }
-        Some(book)
+        Some((book, is_all))
     }
 }
 

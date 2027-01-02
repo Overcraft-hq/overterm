@@ -728,6 +728,93 @@ fn what_sites_may_use_is_kept_for_every_window(cx: &mut TestAppContext) {
     assert!(left.entries("default").is_empty());
 }
 
+/// A file made in the way that a person's own is: nobody else may read it.
+fn kept_file(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("browser-site-permissions.json");
+    overterm_platform::kept::write(&file, text.as_bytes()).unwrap();
+    (folder, file)
+}
+
+fn until(stage: &mut Stage, mut is_so: impl FnMut(&mut Stage) -> bool) {
+    for _ in 0..500 {
+        stage.cx.run_until_parked();
+        if is_so(stage) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("it never came");
+}
+
+/// A Block that is still in it must not go with the next answer.
+#[gpui::test]
+fn decisions_that_cant_be_read_are_kept_beside_the_new_ones(cx: &mut TestAppContext) {
+    use overterm_browser::permissions::{Book, Decision, Kind};
+    let broken = r#"{"profiles": {"default": [{"decision": "block", "kind": "camera", "site": "https://a.te"#;
+    let newer = r#"{"profiles": {"default": [
+        {"decision": "block", "kind": "camera", "site": "https://a.test"},
+        {"decision": "block", "kind": "midi", "site": "https://a.test"}]}}"#;
+    let mut stage = Stage::new(cx);
+    for (text, known) in [(broken, Decision::Ask), (newer, Decision::Block)] {
+        let (folder, file) = kept_file(text);
+        stage.cx.update(|_, cx| {
+            crate::permissions::start_again(cx);
+            crate::permissions::open(file.clone(), cx);
+        });
+        until(&mut stage, |it| it.cx.update(|_, cx| crate::permissions::note(cx)).is_some());
+        let camera = |stage: &mut Stage| {
+            let site = "https://a.test";
+            stage.cx.update(|_, cx| crate::permissions::decision(Kind::Camera, site, "default", cx))
+        };
+        assert_eq!(camera(&mut stage), known);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "only looked at");
+        for kind in [Kind::Microphone, Kind::Location] {
+            stage.cx.update(|_, cx| {
+                crate::permissions::set(Decision::Block, kind, "https://b.test", "default", cx);
+            });
+        }
+        until(&mut stage, |_| {
+            let now = std::fs::read_to_string(&file).ok().and_then(|it| Book::from_json(&it));
+            now.is_some_and(|it| {
+                it.decision(Kind::Location, "https://b.test", "default") == Decision::Block
+            })
+        });
+        let names = std::fs::read_dir(folder.path()).unwrap().map(|it| it.unwrap().path());
+        let aside: Vec<_> = names.filter(|it| *it != file).collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(std::fs::read_to_string(&aside[0]).unwrap(), text);
+    }
+}
+
+/// An answer given before the file was read: what is in the file stays, and the answer holds.
+#[gpui::test]
+fn an_answer_before_the_file_was_read_loses_nothing(cx: &mut TestAppContext) {
+    use overterm_browser::permissions::{Book, Decision, Kind};
+    let site = "https://a.test";
+    let (_folder, file) = kept_file(
+        r#"{"profiles": {"default": [
+            {"decision": "block", "kind": "camera", "site": "https://a.test"},
+            {"decision": "allow", "kind": "location", "site": "https://a.test"}]}}"#,
+    );
+    let mut stage = Stage::new(cx);
+    stage.cx.update(|_, cx| {
+        crate::permissions::start_again(cx);
+        crate::permissions::open(file.clone(), cx);
+        crate::permissions::set(Decision::Block, Kind::Microphone, site, "default", cx);
+        crate::permissions::set(Decision::Ask, Kind::Location, site, "default", cx);
+    });
+    until(&mut stage, |_| {
+        let now = std::fs::read_to_string(&file).ok().and_then(|it| Book::from_json(&it));
+        now.is_some_and(|it| it.decision(Kind::Microphone, site, "default") == Decision::Block)
+    });
+    let now = Book::from_json(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(now.decision(Kind::Camera, site, "default"), Decision::Block);
+    assert_eq!(now.decision(Kind::Location, site, "default"), Decision::Ask);
+    assert_eq!(stage.cx.update(|_, cx| crate::permissions::book(cx)), now);
+    assert!(stage.cx.update(|_, cx| crate::permissions::note(cx)).is_none());
+}
+
 #[gpui::test]
 fn the_shield_turns_a_sites_lists_off_and_on(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);

@@ -5,7 +5,9 @@
 //! person: their answer to a page's question, or Settings ▸ Browser's Site
 //! Permissions, which lists each site's decisions to change or remove.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use gpui::{
     AnyView, App, AppContext as _, Context, Global, IntoElement, Render, SharedString, Window, div,
@@ -13,6 +15,7 @@ use gpui::{
 };
 use overterm_browser::permissions::{Book, Decision, Kind};
 use overterm_browser::profiles;
+use overterm_platform::kept;
 use overterm_window::ChromeTheme;
 
 use crate::device::Profiles;
@@ -20,40 +23,105 @@ use crate::device::Profiles;
 /// The file's largest: a person's decisions, not a database.
 const MOST: u64 = 4 << 20;
 
+const UNREAD: &str = "The file of your decisions couldn’t be read, so each site asks again, those you blocked too. It isn’t written over: an answer begins a new file beside it.";
+const PARTLY: &str = "Some decisions in the file couldn’t be read, so those sites ask again. It isn’t written over: an answer begins a new file beside it.";
+
+/// What the person decided, done to the book.
+type Change = Box<dyn Fn(&mut Book)>;
+
 /// The decisions, and the file they are kept in.
 #[derive(Default)]
 struct Kept {
     book: Book,
     file: Option<PathBuf>,
+    /// What was decided while the file is read, in order. None: it was read.
+    waiting: Option<Vec<Change>>,
+    /// How often it was written.
+    writes: u64,
+    on_disk: Arc<Mutex<OnDisk>>,
+    /// What the person should know of the file.
+    note: Option<SharedString>,
+    /// Why the last write failed.
+    unkept: Option<SharedString>,
 }
 
 impl Global for Kept {}
+
+/// The file as the writes find it, one after the other.
+#[derive(Default)]
+struct OnDisk {
+    /// The newest that is in it.
+    last: u64,
+    /// It holds what couldn't be read: laid aside before it is written over.
+    is_unread: bool,
+}
+
+impl OnDisk {
+    fn write(&mut self, number: u64, file: &Path, text: &str) -> std::io::Result<()> {
+        // A newer one overtook it.
+        if number <= self.last {
+            return Ok(());
+        }
+        if self.is_unread {
+            let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+            match kept::set_aside(file, now.map_or(0, |it| it.as_secs())) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => self.is_unread = false,
+            }
+        }
+        kept::write(file, text.as_bytes())?;
+        self.last = number;
+        Ok(())
+    }
+}
 
 /// The file at `file` read, once for the app: its decisions hold from then on.
 pub(crate) fn open(file: PathBuf, cx: &mut App) {
     if cx.try_global::<Kept>().is_some_and(|it| it.file.is_some()) {
         return;
     }
-    cx.set_global(Kept { book: Book::default(), file: Some(file.clone()) });
+    let kept = Kept { file: Some(file.clone()), waiting: Some(Vec::new()), ..Default::default() };
+    let on_disk = kept.on_disk.clone();
+    cx.set_global(kept);
     let read = cx.background_spawn(async move {
-        let bytes = overterm_platform::kept::read(&file, MOST).ok().flatten()?;
-        Book::from_json(&String::from_utf8_lossy(&bytes))
+        let text = kept::read(&file, MOST).map(|it| it.map(|it| String::from_utf8(it).ok()));
+        let (book, note) = match text {
+            Ok(None) => return (Book::default(), None),
+            Ok(Some(text)) => match text.as_deref().and_then(Book::read) {
+                Some((book, true)) => return (book, None),
+                Some((book, false)) => (book, PARTLY),
+                None => (Book::default(), UNREAD),
+            },
+            Err(_) => (Book::default(), UNREAD),
+        };
+        on_disk.lock().unwrap_or_else(PoisonError::into_inner).is_unread = true;
+        (book, Some(note.into()))
     });
     cx.spawn(async move |cx| {
-        if let Some(book) = read.await {
-            cx.update_global::<Kept, _>(|kept, _| {
-                // What was decided before it was read stays decided.
-                let mut read = book;
-                for (profile, entries) in kept.book.all() {
-                    for it in entries {
-                        read.set(it.decision, it.kind, &it.site, profile);
-                    }
-                }
-                kept.book = read;
-            });
-        }
+        let (book, note) = read.await;
+        cx.update(|cx| {
+            let kept = cx.default_global::<Kept>();
+            let before = std::mem::replace(&mut kept.book, book);
+            // What was decided before it was read stays decided.
+            let waited = kept.waiting.take().unwrap_or_default();
+            for change in &waited {
+                change(&mut kept.book);
+            }
+            kept.note = note;
+            let after = kept.book.clone();
+            tell_pages(&before, &after, cx);
+            if !waited.is_empty() {
+                write(cx);
+            }
+        });
     })
     .detach();
+}
+
+/// As the app is before it opened a file.
+#[cfg(test)]
+pub(crate) fn start_again(cx: &mut App) {
+    cx.set_global(Kept::default());
 }
 
 /// The decision for a site's use of `kind`, in `profile`.
@@ -66,20 +134,45 @@ pub fn book(cx: &App) -> Book {
     cx.try_global::<Kept>().map(|it| it.book.clone()).unwrap_or_default()
 }
 
-fn change(cx: &mut App, change: impl FnOnce(&mut Book)) {
+/// What the person should know of the file.
+pub(crate) fn note(cx: &App) -> Option<SharedString> {
+    let kept = cx.try_global::<Kept>()?;
+    kept.unkept.clone().or_else(|| kept.note.clone())
+}
+
+fn change(cx: &mut App, change: impl Fn(&mut Book) + 'static) {
     let kept = cx.default_global::<Kept>();
     let before = kept.book.clone();
     change(&mut kept.book);
     let after = kept.book.clone();
+    // Written over now, those in the file would be lost.
+    let is_read = match &mut kept.waiting {
+        Some(waiting) => {
+            waiting.push(Box::new(change));
+            false
+        }
+        None => true,
+    };
     tell_pages(&before, &after, cx);
+    if is_read {
+        write(cx);
+    }
+}
+
+/// The book as it is now, off this thread.
+fn write(cx: &mut App) {
     let kept = cx.default_global::<Kept>();
     let Some(file) = kept.file.clone() else { return };
-    let text = kept.book.to_json();
-    cx.background_spawn(async move {
-        if let Some(folder) = file.parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        let _ = overterm_platform::kept::write(&file, text.as_bytes());
+    kept.writes += 1;
+    let (number, text, on_disk) = (kept.writes, kept.book.to_json(), kept.on_disk.clone());
+    let written = cx.background_spawn(async move {
+        on_disk.lock().unwrap_or_else(PoisonError::into_inner).write(number, &file, &text)
+    });
+    cx.spawn(async move |cx| {
+        let why = written.await.err();
+        let said =
+            |why| format!("The decisions couldn’t be kept and hold until you quit: {why}").into();
+        cx.update_global::<Kept, _>(|it, _| it.unkept = why.map(said));
     })
     .detach();
 }
@@ -114,12 +207,14 @@ fn tell_pages(before: &Book, after: &Book, cx: &mut App) {
 
 /// Decided, and kept.
 pub(crate) fn set(decision: Decision, kind: Kind, site: &str, profile: &str, cx: &mut App) {
-    change(cx, |book| book.set(decision, kind, site, profile));
+    let (site, profile) = (site.to_owned(), profile.to_owned());
+    change(cx, move |book| book.set(decision, kind, &site, &profile));
 }
 
 /// A site's every decision forgotten, in one profile.
 pub(crate) fn forget(site: &str, profile: &str, cx: &mut App) {
-    change(cx, |book| book.forget(site, profile));
+    let (site, profile) = (site.to_owned(), profile.to_owned());
+    change(cx, move |book| book.forget(&site, &profile));
 }
 
 /// Settings ▸ Browser's Site Permissions: each profile's decisions per site.
@@ -172,6 +267,15 @@ impl Render for SitePermissions {
             .gap(px(6.0))
             .pt(px(16.0))
             .child(div().text_size(px(13.0)).text_color(theme.text2).child("Site Permissions"));
+        if let Some(note) = note(cx) {
+            all = all.child(
+                div()
+                    .debug_selector(|| "site permissions note".to_owned())
+                    .text_size(px(11.0))
+                    .text_color(theme.text2)
+                    .child(note),
+            );
+        }
         let mut any = false;
         for profile in &list {
             let sites = book.sites(&profile.id);
