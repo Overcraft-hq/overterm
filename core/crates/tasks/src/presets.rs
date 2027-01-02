@@ -118,9 +118,6 @@ impl Preset {
         if self.starts_stack {
             notes.push("Its compose stack isn’t started here yet.".to_owned());
         }
-        if let Some(layout) = &self.layout {
-            notes.push(format!("Its layout “{layout}” isn’t opened here yet."));
-        }
         notes
     }
 

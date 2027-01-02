@@ -1387,7 +1387,9 @@ pub fn workspace(
             let crate::layouts::Opened { session, commands } = *opened;
             let fresh = crate::layouts::Fresh(editing.agents.clone());
             workspace.restore(&session, fresh, window, cx);
-            crate::layouts::start_commands(editing, commands, &workspace, cx);
+            let tabs: Vec<_> = workspace.tabs().iter().map(|it| it.id).collect();
+            let panes = crate::layouts::panes_of(&workspace, &tabs);
+            crate::layouts::start_commands(editing, commands, panes, false, cx);
         }
     }
     here::observe(configuration, window, cx, |workspace, configuration, window, cx| {

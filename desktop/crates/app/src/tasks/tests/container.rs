@@ -274,3 +274,49 @@ fn it_isnt_started_outside_unasked(cx: &mut TestAppContext) {
     let bar = here.rig.editing.agents.read_with(cx, |it, _| it.says_of(&pane).bar);
     assert!(bar.iter().any(|it| it.is == WordIs::Pressed), "{bar:?}");
 }
+
+/// Beside an agent in a container the layout's agent goes into the same one, whatever it was
+/// kept as, and a command, which would run outside it, is left for the person's Return.
+#[gpui::test]
+fn a_layout_beside_one_in_a_container_runs_nothing_outside(cx: &mut TestAppContext) {
+    let here = boxed(cx);
+    let rig = &here.rig;
+    rig.keeps(&layout::morning("echo ran-$((1+1))"));
+    rig.inside(cx).dispatch_action(NewTaskCommand);
+    until(cx, "the sheet", |cx| rig.reads(cx, Workspace::has_sheet));
+    rig.inside(cx).simulate_resize(gpui::size(gpui::px(900.0), gpui::px(1400.0)));
+    rig.inside(cx).simulate_input("feat/cart");
+    until(cx, "it is offered", |cx| rig.inside(cx).debug_bounds("container").is_some());
+    for button in ["container", "network internet", "layout 1", "create"] {
+        let mut inside = rig.inside(cx);
+        let at = inside.debug_bounds(button).unwrap_or_else(|| panic!("no {button}")).center();
+        inside.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+    }
+    until(cx, "its tabs", |cx| rig.reads(cx, |it| it.tabs().iter().count()) == 4);
+    let panes = rig.reads(cx, |it| {
+        let tabs: Vec<TabId> = it.tabs().iter().skip(2).map(|it| it.id).collect();
+        crate::layouts::panes_of(it, &tabs)
+    });
+    let panes: Vec<_> = panes.into_iter().map(|it| it.unwrap().upgrade().unwrap()).collect();
+    until(cx, "its agent is started", |cx| {
+        rig.editing.agents.read_with(cx, |it, _| it.is_started(&panes[1]))
+    });
+    let (saved, bar) = rig.editing.agents.read_with(cx, |it, _| {
+        let bar = it.says_of(&panes[1]).bar.into_iter().map(|it| it.word.to_string());
+        (it.saved(&panes[1]).unwrap(), bar.collect::<Vec<_>>())
+    });
+    assert_eq!(saved.isolation.as_deref(), Some("container:internet"));
+    assert_eq!(bar, ["Container, internet only"]);
+    assert_eq!(here.store().all().unwrap().len(), 1, "the same one");
+    assert!(!rig.has("claude.where"), "none runs outside");
+
+    let text = |cx: &mut TestAppContext| panes[0].read_with(cx, |it, _| it.text());
+    until(cx, "it is typed", |cx| text(cx).contains("echo ran-"));
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(10));
+        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+    }
+    assert!(!text(cx).contains("ran-2"), "left for Return: {}", text(cx));
+}

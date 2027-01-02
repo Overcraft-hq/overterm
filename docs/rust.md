@@ -6831,8 +6831,16 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   cut.
 - **A preset** fills the sheet and starts nothing: branch and base, agent, arguments,
   isolation, files, command, text. They are in Swift's `task-presets.json`, a repository's
-  each. What one has that isn't done here yet (its layout, its Compose stack) is named under
-  it and kept in the file. Its setup is its own and doesn't become the repository's.
+  each. What one has that isn't done here yet (its Compose stack) is named under it and kept
+  in the file, and so is a layout that is gone. Its setup is its own and doesn't become the
+  repository's.
+- **A saved layout beside it** (`layouts::open_beside`), offered where there are any and not
+  for several agents. Its tabs open behind the task's, all in one island named after the
+  branch, with its folders under the worktree, and the task's tab stays in front. Swift opens
+  them while the setup still runs; here they wait for its end, and after one that failed for
+  the person. What is started in them is what Open Layout starts. Its agents are held as the
+  task's is, never by less: with a task in a container they go into the same one, and the
+  layout's commands, which would run outside it, are typed and left for the person's Return.
 - The setup is `agents.newTaskAgent`, `agents.worktreeLocation` and
   `agents.cloneDependencies` in the settings.
 - **Try with several agents**: two or three get the same task, each in a worktree and on a
@@ -6857,7 +6865,7 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   - No preset has them: what is set in the sheet is the repository's, with a preset too.
   - Tab Info says which ports are the worktree's, Activity names all blocks under what
     listens, and `port_list` tells an agent of them.
-- **Not there yet**: a Compose stack or a cluster of its own, a preset's layout.
+- **Not there yet**: a Compose stack or a cluster of its own.
 
 ### The board
 

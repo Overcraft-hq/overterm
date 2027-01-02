@@ -17,8 +17,9 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    App, AppContext as _, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, Render, Subscription, Window, deferred, div, prelude::*, px,
+    App, AppContext as _, AsyncApp, Context, DismissEvent, Entity, EventEmitter, FocusHandle,
+    Focusable, IntoElement, Render, Subscription, WeakEntity, Window, deferred, div, prelude::*,
+    px,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{SavedAgent, SavedGroup, SavedPanes, SavedPin, SavedTab, Session, TabId};
@@ -26,6 +27,7 @@ use overterm_palette_view::{Entry, Group};
 use overterm_saved_layouts::{
     self as saved, Agent as SavedAgentName, Leaf, Pane, SavedLayout, Tab,
 };
+use overterm_terminal::TerminalPane;
 use overterm_window::Node;
 use overterm_window::{ChromeTheme, Corner, Where, Workspace, over_card, over_field, over_ground};
 
@@ -34,7 +36,7 @@ use crate::host::First;
 
 const NAME: &str = "Layouts";
 
-fn file(editing: &Editing) -> PathBuf {
+pub fn file(editing: &Editing) -> PathBuf {
     saved::file(editing.launch.platform.folders())
 }
 
@@ -303,22 +305,28 @@ pub fn open(editing: &Editing, layout: &SavedLayout, window: &mut Window, cx: &m
     let root = root.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
     let place = here.place().cloned().map(Where::Beside).unwrap_or_default();
     let (editing, layout) = (editing.clone(), layout.clone());
-    let has_pins = layout.tabs.iter().any(|tab| {
-        let leaves = tab.panes.leaves();
-        leaves.iter().any(|it| it.kube_context.is_some())
-    });
-    let read = has_pins.then(|| editing.clusters.update(cx, |it, cx| it.read_through(cx)));
     cx.spawn(async move |cx| {
-        if let Some(read) = read {
-            // Unread, each pin says itself why it is lost.
-            read.await;
-        }
-        cx.update(|cx| open_at(&editing, &layout, &root, &place, cx));
+        let opened = opened(&editing, &layout, &root, cx).await;
+        cx.update(|cx| {
+            let first = First::Layout(Box::new(opened));
+            crate::host::open_window(editing, first, &place, cx).detach();
+        });
     })
     .detach();
 }
 
-fn open_at(editing: &Editing, layout: &SavedLayout, root: &str, place: &Where, cx: &mut App) {
+/// The layout under `root`, once what its pins need is read.
+async fn opened(editing: &Editing, layout: &SavedLayout, root: &str, cx: &mut AsyncApp) -> Opened {
+    let mut leaves = layout.tabs.iter().flat_map(|it| it.panes.leaves());
+    if leaves.any(|it| it.kube_context.is_some()) {
+        let read = editing.clusters.update(cx, |it, cx| it.read_through(cx));
+        // Unread, each pin says itself why it is lost.
+        read.await;
+    }
+    cx.update(|cx| opened_at(editing, layout, root, cx))
+}
+
+fn opened_at(editing: &Editing, layout: &SavedLayout, root: &str, cx: &App) -> Opened {
     let clusters = editing.clusters.read(cx);
     let pin = |context: &str, namespace: Option<&str>| match clusters.contexts.get(context) {
         Some(found) => overterm_kubernetes::pin_to(found, namespace),
@@ -337,8 +345,69 @@ fn open_at(editing: &Editing, layout: &SavedLayout, root: &str, place: &Where, c
         .flat_map(|tab| tab.panes.leaves())
         .map(|it| it.command.clone().filter(|_| it.agent.is_none()))
         .collect();
-    let opened = Opened { session, commands };
-    crate::host::open_window(editing.clone(), First::Layout(Box::new(opened)), place, cx).detach();
+    Opened { session, commands }
+}
+
+/// How an agent of a layout is held in a new task's worktree: as the task's own is, or as it
+/// was kept where that holds it and the task's isn't in a container. Never by less.
+fn held(own: Option<String>, task: Option<&str>) -> Option<String> {
+    match task {
+        Some(task) if task != crate::agents::SANDBOX => Some(task.to_owned()),
+        Some(task) => own.or_else(|| Some(task.to_owned())),
+        None => own,
+    }
+}
+
+/// A new task's layout: its tabs beside the tab that `terminal` is in, in one island with it
+/// called `name`, their folders under `root`. `how` the task's agent is held
+/// ([`way_of`](crate::agents::way_of)): so is each of these. Beside one in a container the
+/// commands are typed and left for the person's Return: they would run outside it, on files
+/// that it writes. None: the terminal is gone.
+pub async fn open_beside(
+    editing: &Editing,
+    layout: &SavedLayout,
+    terminal: &WeakEntity<TerminalPane>,
+    (root, name): (&Path, &str),
+    how: Option<String>,
+    cx: &mut AsyncApp,
+) -> Option<()> {
+    let Opened { mut session, commands } =
+        opened(editing, layout, &root.to_string_lossy(), cx).await;
+    for (_, agent) in session.agents_mut() {
+        agent.isolation = held(agent.isolation.take(), how.as_deref());
+    }
+    let is_contained = how.is_some_and(|it| it != crate::agents::SANDBOX);
+    loop {
+        let opens = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            let pane = terminal.upgrade().and_then(|pane| it.pane_of(&pane));
+            let Some(tab) = pane.and_then(|it_is| it.tabs().of_pane(it_is)).map(|it| it.id) else {
+                return;
+            };
+            let like = it.front_terminal().cloned();
+            let fresh = Fresh(editing.agents.clone());
+            let tabs = it.open_beside(&session, (tab, name), fresh, window, cx);
+            // Nobody looks at them yet, and what they start begins all the same.
+            for (_, pane) in it.terminals().filter(|it| tabs.contains(&it.0)) {
+                let like = like.clone();
+                pane.update(cx, |it, cx| it.starts_unseen(like.as_ref().map(|it| it.read(cx))));
+            }
+            let terminals = panes_of(it, &tabs);
+            start_commands(editing, commands.clone(), terminals, is_contained, cx);
+        };
+        if crate::tasks::in_its_window(terminal, cx, opens).is_some() {
+            return Some(());
+        }
+        // On its way to another window.
+        terminal.upgrade()?;
+        cx.background_executor().timer(crate::host::MOMENT).await;
+    }
+}
+
+/// The panes of these tabs, in the order of a layout's commands.
+pub fn panes_of(workspace: &Workspace, tabs: &[TabId]) -> Vec<Option<WeakEntity<TerminalPane>>> {
+    let tabs = tabs.iter().filter_map(|it| workspace.tabs().get(*it));
+    let panes = tabs.flat_map(|it| workspace.panes_in(it));
+    panes.map(|it| it.map(Entity::downgrade)).collect()
 }
 
 /// A layout's window as it is opened: its island, and each pane's startup command in the
@@ -349,23 +418,23 @@ pub struct Opened {
 }
 
 /// Each pane's startup command, typed once its shell waits — after its pin was made again,
-/// where it has one — run, or left for the person's Return.
+/// where it has one — run, or left for the person's Return: all of them where `is_left`.
 pub fn start_commands(
     editing: &Editing,
     commands: Vec<Option<String>>,
-    workspace: &Workspace,
+    terminals: Vec<Option<WeakEntity<TerminalPane>>>,
+    is_left: bool,
     cx: &mut Context<Workspace>,
 ) {
-    let terminals: Vec<_> = workspace.terminals().map(|(_, it)| it.downgrade()).collect();
     for (terminal, command) in terminals.into_iter().zip(commands) {
-        let Some(command) = command else { continue };
+        let (Some(terminal), Some(command)) = (terminal, command) else { continue };
         let clusters = editing.clusters.clone();
         cx.spawn(async move |_, cx| {
             let id = terminal.entity_id();
             let begun = std::time::Instant::now();
             let hold = loop {
                 if let Some(hold) = clusters.read_with(cx, |it, _| it.holds_return(id)) {
-                    break hold;
+                    break hold || is_left;
                 }
                 // A pin that is never told is as good as lost.
                 if begun.elapsed() > crate::host::PATIENCE {
@@ -793,6 +862,19 @@ mod tests {
         // A folder that isn't there is the checkout's root.
         assert_eq!(session.tabs[1].working_directory, Some(PathBuf::from("/work/repo")));
         assert_eq!(session.tabs[1].panes, None);
+    }
+
+    #[test]
+    fn beside_a_task_an_agent_is_held_as_the_tasks_is_or_by_more() {
+        let held = |own: Option<&str>, task| held(own.map(str::to_owned), task);
+        assert_eq!(held(None, None), None);
+        assert_eq!(held(Some("sandbox"), None).as_deref(), Some("sandbox"));
+        assert_eq!(held(None, Some("sandbox")).as_deref(), Some("sandbox"));
+        assert_eq!(held(Some("container"), Some("sandbox")).as_deref(), Some("container"));
+        for own in [None, Some("sandbox"), Some("container")] {
+            let all = held(own, Some("container:allowed"));
+            assert_eq!(all.as_deref(), Some("container:allowed"), "{own:?}");
+        }
     }
 
     #[test]

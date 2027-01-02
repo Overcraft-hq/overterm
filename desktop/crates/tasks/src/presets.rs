@@ -56,6 +56,8 @@ impl NewTask {
         let Some(preset) = found else { return };
         self.presets.notes = preset.not_here();
         self.presets.notes.extend(self.pinned.takes(preset.kube_context.as_ref()));
+        let note = self.takes_layout(preset.layout.clone());
+        self.presets.notes.extend(note);
         let set = |field: &Entity<Field>, text: &str, cx: &mut Context<Self>| {
             field.update(cx, |it, cx| it.set_text(text, cx));
         };
@@ -105,6 +107,7 @@ impl NewTask {
         let before = before.filter_map(|it| self.presets.find(it)).next();
         let mut kept = before.map(|it| preset.clone().over(it)).unwrap_or(preset);
         kept.kube_context = self.pinned.kept(kept.kube_context);
+        kept.layout = self.kept_layout(kept.layout);
         kept
     }
 

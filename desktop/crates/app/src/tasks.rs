@@ -31,6 +31,7 @@ use overterm_git::program::Git;
 use overterm_kubernetes::{Clusters, TaskContexts};
 use overterm_layout::{Opening, TabId};
 use overterm_platform::{Folder, Platform};
+use overterm_saved_layouts::SavedLayout;
 use overterm_settings::value::Value;
 use overterm_tasks::compare::stem;
 use overterm_tasks::fields::Location;
@@ -49,6 +50,7 @@ use overterm_window::{Answered, Corner, Front, Node, Question, Row, RowKind, Wor
 use crate::agents::{Agents, way_of};
 use crate::editing::Editing;
 use crate::host::types;
+use crate::layouts;
 use crate::pinned::pins;
 
 pub use ports::Reserved;
@@ -204,6 +206,7 @@ pub fn ask_filled(
     let clones = settings.value("agents.cloneDependencies").and_then(|it| it.as_bool());
     let agents = editing.agents.read(cx).isolations(cx);
     let containers = editing.agents.read(cx).containers_for_tasks(cx);
+    let layouts = layouts::file(editing);
     let (launch, began) = (editing.launch.clone(), editing.began.clone());
     let sampler = editing.panes.read(cx).readings().read(cx).sampler().clone();
     let read = cx.background_executor().spawn(async move {
@@ -227,6 +230,10 @@ pub fn ask_filled(
         let containers = containers(is_mac_project(&repository));
         let offer = Offer {
             containers,
+            layouts: overterm_saved_layouts::load(&layouts)
+                .into_iter()
+                .map(|it| (it.name.clone(), it.summary()))
+                .collect(),
             base: branch.unwrap_or_else(|| "HEAD".into()),
             repository,
             location,
@@ -418,6 +425,15 @@ fn begin(
     task.container.clone_from(&request.container);
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
+    let layout = request.layout.clone().map(|name| (name, layouts::file(editing)));
+    let layout = cx.background_executor().spawn(async move {
+        let (name, file) = layout?;
+        let found = overterm_saved_layouts::load(&file).into_iter().find(|it| it.name == name);
+        Some(
+            found.ok_or_else(|| format!("The layout “{name}” is no longer saved: none is opened.")),
+        )
+    });
+    let (has_layout, its_layout) = oneshot::channel();
     let (lacks, unported) = (made.lacks(), request.unported.clone());
     let is_wanted = editing.settings.read(cx).is_on("terraform.newWorktreeInit");
     let prepares = |it: &Terraform| it.prepare(made.worktree.clone(), request.repository.clone());
@@ -425,7 +441,14 @@ fn begin(
     let (over, is_over) = oneshot::channel::<()>();
     cx.spawn_in(window, async move |this, cx| {
         // What is said takes the place of what was: so all of it, each time.
-        let words: Vec<String> = lacks.into_iter().chain(unported).chain(kept.await).collect();
+        let (layout, gone) = match layout.await {
+            Some(Ok(layout)) => (Some(layout), None),
+            Some(Err(why)) => (None, Some(why)),
+            None => (None, None),
+        };
+        let _ = has_layout.send(layout);
+        let words = lacks.into_iter().chain(unported).chain(gone).chain(kept.await);
+        let words: Vec<String> = words.collect();
         let _ = cx.update(|_, cx| changed(cx));
         if !words.is_empty() {
             here::update(&this, cx, |it, window, cx| say(it, words.join("\n"), window, cx));
@@ -450,8 +473,8 @@ fn begin(
     })
     .detach();
     let Some(terminal) = terminal else { return tab };
-    let (agents, clusters) = (editing.agents.clone(), editing.clusters.clone());
-    let (anew, worktree) = (agents.read(cx).is_anew(made.worktree.clone(), cx), made.worktree);
+    let editing = editing.clone();
+    let anew = editing.agents.read(cx).is_anew(made.worktree.clone(), cx);
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
     app.spawn(async move |cx| {
@@ -459,8 +482,9 @@ fn begin(
         let late = cx.background_executor().timer(PATIENCE);
         select(is_over, late).await;
         anew.await;
-        goes_there(&clusters, &terminal, &request, cx).await?;
-        goes_on(&agents, &terminal, &worktree, &request, cx).await
+        let layout = its_layout.await.ok().flatten();
+        goes_there(&editing.clusters, &terminal, &request, layout.as_ref(), cx).await?;
+        goes_on(&editing, &terminal, &made, &request, layout.as_ref(), cx).await
     })
     .detach();
     tab
@@ -472,6 +496,7 @@ async fn goes_there(
     clusters: &Entity<Clusters>,
     terminal: &WeakEntity<TerminalPane>,
     request: &Request,
+    layout: Option<&SavedLayout>,
     cx: &mut AsyncApp,
 ) -> Option<()> {
     let Some(context) = &request.context else { return Some(()) };
@@ -480,8 +505,11 @@ async fn goes_there(
     let question = Question {
         title: format!("This terminal doesn’t go to {context}.").into(),
         words: format!(
-            "{why} The setup and the agent wait: a kubectl of theirs would go to your current \
-             context."
+            "{why} {} wait: a kubectl of theirs would go to your current context.",
+            match layout {
+                Some(_) => "The setup, the agent and the layout",
+                None => "The setup and the agent",
+            }
         )
         .into(),
         answers: vec!["Go On All the Same".into(), "Not Now".into()],
@@ -514,55 +542,22 @@ pub(crate) fn say_of(
 
 /// None: the pane is gone, or nothing more is to be done in it.
 async fn goes_on(
-    agents: &Entity<Agents>,
+    editing: &Editing,
     terminal: &WeakEntity<TerminalPane>,
-    worktree: &Path,
+    made: &Made,
     request: &Request,
+    layout: Option<&SavedLayout>,
     cx: &mut AsyncApp,
 ) -> Option<()> {
-    let command = &request.setup.command;
-    if !command.is_empty() {
-        let line = match &request.container {
-            // It is the repository's own program, and what it makes is for a Linux.
-            Some(network) => {
-                in_its_container(agents, terminal, (network, worktree), command, cx).await?
-            }
-            None => Ok(command.clone()),
-        };
-        let ended = match line {
-            Ok(line) => run(terminal, &line, cx).await?,
-            Err(why) => Ended::NotTyped(why),
-        };
-        let why = ended.words(command);
-        let agent = match (request.agent, why) {
-            (_, None) => request.agent?,
-            (None, Some(why)) => {
-                // Its shell shows how it ended; that nothing was typed it doesn't.
-                if matches!(ended, Ended::NotTyped(_)) {
-                    let question = Question {
-                        title: "The setup didn’t run.".into(),
-                        words: why.into(),
-                        answers: vec!["OK".into()],
-                    };
-                    asks(terminal, &question, cx).await;
-                }
-                return None;
-            }
-            (Some(agent), Some(why)) => {
-                let question = Question {
-                    title: format!("{} isn’t started yet.", agent.product()).into(),
-                    words: why.into(),
-                    answers: vec![format!("Start {}", agent.name()).into(), "Not Now".into()],
-                };
-                if asks(terminal, &question, cx).await? != Some(0) {
-                    return None;
-                }
-                agent
-            }
-        };
+    let agents = &editing.agents;
+    sets_up(agents, terminal, &made.worktree, request, layout, cx).await?;
+    if let Some(agent) = request.agent {
         start(agents, terminal, agent, request, cx)?;
-    } else {
-        start(agents, terminal, request.agent?, request, cx)?;
+    }
+    if let Some(layout) = layout {
+        let place = (&*made.worktree, &*made.branch);
+        let how = way_of(request.is_isolated, request.container.as_deref());
+        layouts::open_beside(editing, layout, terminal, place, how, cx).await?;
     }
     let (agent, words) = (request.agent?, typed(&request.text)?);
     let why = match request.container {
@@ -582,6 +577,63 @@ async fn goes_on(
         in_its_window(terminal, cx, move |it, _, cx| it.copy(words, cx));
     }
     None
+}
+
+/// The setup's command, before anything else begins. None: the pane is gone, or what comes
+/// next isn't to begin.
+async fn sets_up(
+    agents: &Entity<Agents>,
+    terminal: &WeakEntity<TerminalPane>,
+    worktree: &Path,
+    request: &Request,
+    layout: Option<&SavedLayout>,
+    cx: &mut AsyncApp,
+) -> Option<()> {
+    let command = &request.setup.command;
+    if command.is_empty() {
+        return Some(());
+    }
+    let line = match &request.container {
+        // It is the repository's own program, and what it makes is for a Linux.
+        Some(network) => {
+            in_its_container(agents, terminal, (network, worktree), command, cx).await?
+        }
+        None => Ok(command.clone()),
+    };
+    let ended = match line {
+        Ok(line) => run(terminal, &line, cx).await?,
+        Err(why) => Ended::NotTyped(why),
+    };
+    let Some(why) = ended.words(command) else { return Some(()) };
+    let layout = layout.map(|it| &it.name);
+    let (title, words, answer) = match (request.agent, layout) {
+        (Some(agent), layout) => (
+            format!("{} isn’t started yet.", agent.product()),
+            layout.map_or(why.clone(), |it| format!("{why}\nThe layout “{it}” waits too.")),
+            format!("Start {}", agent.name()),
+        ),
+        (None, Some(layout)) => {
+            (format!("The layout “{layout}” isn’t opened yet."), why, "Open It".to_owned())
+        }
+        (None, None) => {
+            // Its shell shows how it ended; that nothing was typed it doesn't.
+            if matches!(ended, Ended::NotTyped(_)) {
+                let question = Question {
+                    title: "The setup didn’t run.".into(),
+                    words: why.into(),
+                    answers: vec!["OK".into()],
+                };
+                asks(terminal, &question, cx).await;
+            }
+            return None;
+        }
+    };
+    let question = Question {
+        title: title.into(),
+        words: words.into(),
+        answers: vec![answer.into(), "Not Now".into()],
+    };
+    (asks(terminal, &question, cx).await? == Some(0)).then_some(())
 }
 
 /// The line that runs the setup in the task's container. None: the pane is gone.
