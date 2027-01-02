@@ -8,6 +8,7 @@
 
 mod board;
 mod comparison;
+mod container;
 mod contexts;
 mod drawing;
 mod known;
@@ -45,6 +46,7 @@ use overterm_window::ChromeTheme;
 
 pub use board::{BOARD, Board, panels};
 pub use comparison::{COMPARISON, Comparison};
+pub use container::Containers;
 pub use contexts::Contexts;
 pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
 
@@ -73,6 +75,7 @@ pub struct Offer {
     pub clones: bool,
     /// Those there are, and why one can't be isolated on this computer.
     pub agents: Vec<(Agent, Option<NotIsolated>)>,
+    pub containers: Containers,
     /// None: only a shell.
     pub agent: Option<Agent>,
     pub git: Git,
@@ -89,6 +92,10 @@ pub struct Request {
     pub agent: Option<Agent>,
     /// In the agent's own sandbox. Only where it was offered.
     pub is_isolated: bool,
+    /// In a container instead, with this network ([`Network::key`]).
+    ///
+    /// [`Network::key`]: overterm_agent_container::Network::key
+    pub container: Option<String>,
     /// Behind those that the agent has in the settings.
     pub arguments: String,
     /// What the agent is to do. Empty: nothing is sent.
@@ -113,6 +120,8 @@ pub enum TaskEvent {
     Tried(Vec<(Made, Request)>, Option<String>),
     /// Nothing is wanted any more.
     Closed,
+    /// The containers' image is to be built, in a terminal that he sees.
+    Builds,
     /// To be kept for the repository. [`NewTask::kept`] is told what came of it.
     Keeps(Box<Preset>),
     /// The one of this name isn't wanted any more.
@@ -144,6 +153,7 @@ pub struct NewTask {
     agent: Option<Agent>,
     trying: trying::Trying,
     is_isolated: bool,
+    contained: container::Contained,
     clones: bool,
     /// The agents whose program the person's shell doesn't find.
     missing: HashSet<Agent>,
@@ -218,6 +228,7 @@ impl NewTask {
             agent: offer.agent,
             trying: trying::Trying::default(),
             is_isolated: false,
+            contained: container::Contained::new(&offer.containers),
             clones,
             pinned: contexts::Pinned::default(),
             presets: presets::Presets::new(offer.presets.clone(), name),
@@ -248,6 +259,7 @@ impl NewTask {
         };
         this.apply(&theme, cx);
         this.look_at_base(Duration::ZERO, cx);
+        this.looks_for_docker(cx);
         this
     }
 
@@ -457,6 +469,9 @@ impl NewTask {
         if let Some(why) = self.try_problem(cx) {
             return Some(why);
         }
+        if let Some(why) = self.container_problem() {
+            return Some(why);
+        }
         let notes = [self.branch_note(cx), self.base_note(cx)].into_iter().flatten();
         let problem = notes.filter(|it| it.is_problem).map(|it| it.text).next();
         problem.or_else(|| self.setup_problem(cx))
@@ -476,11 +491,13 @@ impl NewTask {
         let (agent, is_one) = (self.starts().first().copied(), !self.trying.is_on);
         // One of several that can't be isolated isn't started: the person is asked there.
         let can_be = !is_one || self.refusal().is_none();
+        let container = self.container();
         let request = Request {
             repository: self.offer.repository.clone(),
             base: self.typed(&self.base, cx),
             agent,
-            is_isolated: self.is_isolated && agent.is_some() && can_be,
+            is_isolated: self.is_isolated && agent.is_some() && can_be && container.is_none(),
+            container,
             // Only what is seen counts, and a shell has no line for it.
             text: agent.map(|_| self.what_to_do(cx)).unwrap_or_default(),
             arguments: agent

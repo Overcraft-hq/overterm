@@ -115,13 +115,14 @@ fn they_are_looked_for_in_every_worktree(cx: &mut TestAppContext) {
 fn one_of_an_isolated_task_stays_isolated(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     let worktree = rig.begun("cart");
-    assert!(!crate::earlier::is_isolated(&rig.editing.began, &worktree));
+    assert_eq!(crate::earlier::way(&rig.editing.began, &worktree), None);
     let mut task = rig.editing.began.all().remove(0);
     task.is_isolated = true;
     rig.editing.began.files(|it| it.tasks.begin(task)).unwrap();
     std::fs::create_dir_all(worktree.join("api")).unwrap();
-    assert!(crate::earlier::is_isolated(&rig.editing.began, &worktree.join("api")));
-    assert!(!crate::earlier::is_isolated(&rig.editing.began, &rig.shop));
+    let way = crate::earlier::way(&rig.editing.began, &worktree.join("api"));
+    assert_eq!(way.as_deref(), Some("sandbox"));
+    assert_eq!(crate::earlier::way(&rig.editing.began, &rig.shop), None);
 
     // Nor is a plain new tab beside it, of an agent that can be held.
     use overterm_activity::agent::Agent;

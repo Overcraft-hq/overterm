@@ -26,6 +26,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `core/crates/agent-tools` | tools of the bridge that need no crate of their own: what an agent tells and asks the person of itself, what it may read of the computer and of the disk |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/agent-container` | an agent in a Linux container of its worktree: what it is given and never given, its network and the egress in front of it, its record, the line that enters it, made, woken, stopped, removed and swept on Docker's engine; only on a Mac |
 | `core/crates/browser` | the browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach, what extensions are granted |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
@@ -2429,8 +2430,8 @@ is `sessions` in `desktop/crates/agents`, and the app's part of it is `earlier.r
   runs). Which of both it is is read again at the press. It goes on by `Agents::start`
   and no other way, so with what is refused an agent there, and in the folder in which it
   was started: its agent finds it nowhere else. Where that folder is gone it says so and
-  starts nothing. One of a task that was begun behind its program's sandbox goes on behind
-  it. Pressed twice it is still one: two agents would write to one log.
+  starts nothing. One of a task that was begun behind its program's sandbox, or in a
+  container, goes on there. Pressed twice it is still one: two agents would write to one log.
 - **Which tab has one** is certain where the agent's process or its command line names
   it. Else it is the newest of its folder that was written to since the agent runs, and
   only if it is the only such agent there.
@@ -7039,6 +7040,31 @@ one way in which an agent is started, so one that comes back is no exception.
   instead of a tick.
 - **A plain new tab in the worktree of a task that was begun isolated is isolated too**
   (`Host::new_agent`), for an agent that has a sandbox. One that has none starts as asked.
+
+### In a container
+
+New Task can put an agent in a Linux container of its worktree instead
+(`core/crates/agent-container`, `app/src/agents/container.rs`): on a Mac, with Docker
+Desktop on this computer. What follows is what its code doesn't say at once.
+
+- **Linux and Windows say why not.** A container's user isn't the person there, so the
+  files would change owner; and a worktree of Windows can't lie at its own path in a Linux.
+- **The image is built by the person's press**, in a terminal: never by itself, never
+  pulled. Until then the sheet makes nothing, and an agent that is to be in one isn't started.
+- **git is shared and mostly read-only**: objects, refs, logs and the worktree's own git
+  folder can be written. So a branch can't be deleted or renamed in there. Git that
+  Overterm runs in such a worktree runs no hook, filter or program that its files name.
+- **The network belongs to the container**, and the file says both (`container:internet`).
+  One that is there with another network isn't entered; a saved layout says none and takes
+  the one that is there.
+- **A pane whose key went into a container stays one of a container's for the bridge**, as
+  long as it is there: whoever is in it may have kept the key.
+- **Every agent of that worktree goes in.** One that isn't in the image is asked about.
+- **The task's words aren't typed into it**: an agent in there may ask for its login first,
+  and nobody here sees that. They are offered to be copied. The setup runs in there.
+- **It rests ten seconds after the last pane that was in it**, and a minute after the app
+  started where no tab went back. With its worktree it is stopped, then removed. What was
+  left, and is this preview's by its owner's label, is swept as the app starts.
 
 ## The agents' bridge
 

@@ -12,7 +12,7 @@ use std::path::Path;
 
 /// Makes `path` and what is missing above it, each for this user alone,
 /// whatever others may do in the folder it is made in.
-pub(crate) fn make(path: &Path) -> io::Result<()> {
+pub fn make(path: &Path) -> io::Result<()> {
     system::make(path)
 }
 

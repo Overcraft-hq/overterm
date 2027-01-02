@@ -122,6 +122,11 @@ impl Agents {
         })
     }
 
+    /// It runs where no look at the panes sees it: what is known is that it was started.
+    pub(super) fn expects(&mut self, pane: EntityId, agent: Agent) {
+        self.running.insert(pane, Known { agent, had: Had::Unknown, is_seen: false });
+    }
+
     /// The pane is one of the last time, and an agent ran in it: it goes on there.
     pub fn goes_on(
         &mut self,
