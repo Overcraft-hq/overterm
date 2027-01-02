@@ -4780,7 +4780,7 @@ cluster, kind and namespaces it looks at.
   Secret only the name is known.
 - **GitOps is read in one section** (`gitops`; what it means is `kube-gitops`): Argo CD's and
   Flux's kinds, each once as rows that are followed and once as objects, and after that only
-  the object whose row changed. Where a cluster has no Applications, the apps are made of the
+  the object whose row changed, or once a minute one that was being synced. Where a cluster has no Applications, the apps are made of the
   marks that Argo CD leaves on what it deploys: rows first, then one object at a time, within
   one minute's places for all pages. What was read stays for five minutes after the section
   showed. The rows are made off the main thread and drawn here; the section tells the page
