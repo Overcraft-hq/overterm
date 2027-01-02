@@ -186,7 +186,9 @@ package enum KubeGitOpsMatch {
         guard application.role == .application, !application.images.isEmpty, application.destination?.inCluster != false else { return [] }
         let own = application.destination?.namespace.map { [$0] } ?? []
         let namespaces = application.managedNamespaces.isEmpty ? Set(own) : application.managedNamespaces
-        guard namespaces.isEmpty || namespaces.contains(namespace) else { return [] }
+        // As many as are kept: there may be more, and this one of them.
+        let isAll = namespaces.count < KubeGitOpsWire.namespacesKept
+        guard namespaces.isEmpty || namespaces.contains(namespace) || !isAll else { return [] }
         let images = Set(application.images)
         return workloads.filter { !$0.images.isEmpty && $0.images.contains(where: images.contains) }.map(\.ref)
     }

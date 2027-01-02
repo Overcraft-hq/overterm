@@ -344,6 +344,33 @@ final class KubeTerminalTests: XCTestCase {
         XCTAssertEqual(TerminalWindowController.savedKubePin(tab.terminal), saved, "saved again as it was")
     }
 
+    /// A file it was pinned with is broken now: another's context of that name isn't it.
+    func testARestoredPinWhoseFileIsBrokenIsLost() throws {
+        let files = KubeTerminalFiles(folder: dir.appendingPathComponent("Contexts"))
+        let (own, other) = (try kubeconfig("own.yaml"), try kubeconfig("other.yaml"))
+        var saved = pin("fake-dev")
+        saved.kubeconfigs = [own.path, other.path]
+        XCTAssertNotNil(KubeTerminalRestore.pane(saved, list: list([own, other]), kubeconfigs: [own, other], files: files, guarded: true, home: home).pin)
+        try "contexts: [unclosed\n".write(to: own, atomically: true, encoding: .utf8)
+        let lost = KubeTerminalRestore.pane(saved, list: list([own, other]), kubeconfigs: [other], files: files, guarded: true, home: home)
+        XCTAssertNil(lost.pin)
+        XCTAssertTrue(lost.lost?.reason.contains("own.yaml") == true, "\(String(describing: lost.lost))")
+    }
+
+    /// Another file whose name begins with the pinned one's is broken: the
+    /// pinned file still reads, and the pin holds.
+    func testABrokenFileNamedLikeThePinnedOneLeavesThePin() throws {
+        let files = KubeTerminalFiles(folder: dir.appendingPathComponent("Contexts"))
+        let own = try kubeconfig("own.yaml")
+        let backup = dir.appendingPathComponent("own.yaml backup.yaml")
+        try "contexts: [unclosed\n".write(to: backup, atomically: true, encoding: .utf8)
+        var saved = pin("fake-dev")
+        saved.kubeconfigs = [own.path]
+        let listed = list([own, backup])
+        XCTAssertEqual(listed.problemFiles, [backup.path])
+        XCTAssertNotNil(KubeTerminalRestore.pane(saved, list: listed, kubeconfigs: [own, backup], files: files, guarded: true, home: home).pin)
+    }
+
     func testARestoredPinIsTheContextAsItIsNowNotAsSaved() throws {
         let files = KubeTerminalFiles(folder: dir.appendingPathComponent("Contexts"))
         let now = try kubeconfig("now.yaml")

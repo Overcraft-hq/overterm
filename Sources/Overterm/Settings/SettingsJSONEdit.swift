@@ -28,26 +28,45 @@ extension SettingsJSON {
         if let edited = settingMember(text, key: key, json: json), isDone(edited) { return edited }
         // Nothing but comments yet: they stay above.
         if topMembers(text) == nil, let edited = settingMember(text + "\n{\n}\n", key: key, json: json), isDone(edited) { return edited }
-        return self.text(ofObject: wanted)
+        // Nothing of the file is left out in silence: not written then.
+        guard let whole = self.text(ofObject: wanted), isDone(whole) else { return nil }
+        return whole
     }
 
     /// A parsed file written whole again, sorted: what it holds, not only
     /// what Overterm understands of it.
-    private static func text(ofObject object: [String: Any]) -> String {
-        let lines = object.keys.sorted().compactMap { key in
-            canonical(object[key]!).map { "  \(SettingValue.string(key).json): \($0)" }
+    private static func text(ofObject object: [String: Any]) -> String? {
+        var lines: [String] = []
+        for key in object.keys.sorted() {
+            guard let value = canonical(object[key]!) else { return nil }
+            lines.append("  \(SettingValue.string(key).json): \(value)")
         }
         return lines.isEmpty ? "{\n}\n" : "{\n" + lines.joined(separator: ",\n") + "\n}\n"
     }
 
     /// A parsed value as JSON on one line, its keys sorted: the same text
-    /// for the same value, whatever a setting makes of it. Nil for what
-    /// JSON has no word for (JSON5's Infinity).
+    /// for the same value, whatever a setting makes of it. What JSON has no
+    /// word for is said in JSON5's (`Infinity`, `NaN`), which the file is
+    /// read with. Nil only for what no parsed file holds.
     package static func canonical(_ value: Any) -> String? {
-        guard JSONSerialization.isValidJSONObject([value]),
-            let data = try? JSONSerialization.data(withJSONObject: [value], options: [.sortedKeys, .withoutEscapingSlashes])
-        else { return nil }
-        return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
+        if JSONSerialization.isValidJSONObject([value]) {
+            guard let data = try? JSONSerialization.data(withJSONObject: [value], options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+            return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
+        }
+        if let object = value as? [String: Any] {
+            var members: [String] = []
+            for key in object.keys.sorted() {
+                guard let name = canonical(key), let written = canonical(object[key]!) else { return nil }
+                members.append(name + ":" + written)
+            }
+            return "{" + members.joined(separator: ",") + "}"
+        }
+        if let list = value as? [Any] {
+            let items = list.compactMap(canonical)
+            return items.count == list.count ? "[" + items.joined(separator: ",") + "]" : nil
+        }
+        guard let number = value as? Double, !number.isFinite else { return nil }
+        return number.isNaN ? "NaN" : number > 0 ? "Infinity" : "-Infinity"
     }
 
     // MARK: Members

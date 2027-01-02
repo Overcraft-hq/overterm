@@ -259,12 +259,14 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     /// start, mocked ones too); then `gate`, `ask` answering a question
     /// (false: declined, a failure with no message) — a mocked one's too
     /// where it starts a provider of the repository's own that nobody said
-    /// yes to (`TerraformCarried`). `show` puts the run
-    /// in the window's slot.
+    /// yes to (`TerraformCarried`). The answer may take minutes: the root's
+    /// class, the settings and `writableNow` are looked at again after it,
+    /// and what was asked about something else isn't run. `show` puts the
+    /// run in the window's slot.
     package static func begin(
         card: TerraformRootCard, checkout: URL, file: String?, agent: String?, writable: Bool, settingPath: String, binary: URL? = nil,
         results: TerraformTestResults = .shared, registry: TerraformRunRegistry = .shared, setup: TerraformWorktreeSetup = .shared,
-        ask: (TerraformPlanGate.Question) async -> Bool, show: (TerraformTestRun) -> Void
+        writableNow: ((TerraformClass) -> Bool)? = nil, ask: (TerraformPlanGate.Question) async -> Bool, show: (TerraformTestRun) -> Void
     ) async -> Result<TerraformTestRun, TerraformReadFailure> {
         if let going = results.latest(checkout: checkout, root: card.path), going.isGoing {
             show(going)
@@ -291,12 +293,45 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         } else if let carried, !providers.isAgreed(carried) {
             guard await ask(question(carried, card: card, agent: agent)) else { return .failure(TerraformReadFailure(message: "")) }
         }
+        if let why = await changedSince(prepared, checkout: checkout, card: card, file: file, agent: agent, writable: writable, writableNow: writableNow) {
+            return .failure(TerraformReadFailure(message: why))
+        }
         if let carried { providers.agree(carried) }
         let run = TerraformTestRun(checkout: checkout, card: card, file: file, agent: agent, mocking: prepared.read.mocking)
         results.add(run)
         show(run)
         Task { @MainActor in await run.start(prepared, results: results) }
         return .success(run)
+    }
+
+    /// Why what the person said yes to isn't run any more, or nil: a mark
+    /// made since, or one nobody understands, a class that rose, a root
+    /// made plan-only while the question stood.
+    private static func changedSince(
+        _ prepared: Prepared, checkout: URL, card: TerraformRootCard, file: String?, agent: String?, writable: Bool,
+        writableNow: ((TerraformClass) -> Bool)?
+    ) async -> String? {
+        guard case .real = prepared.read.mocking else { return nil }
+        let folder = card.folder
+        let (facts, names) = await TerraformPanelModel.blocking {
+            let names = Array(((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).prefix(TerraformRootGuess.maxFilesPerFolder))
+            return (TerraformRootFacts.read(root: folder, checkout: checkout), names)
+        }
+        // From here on nothing waits until the run is registered.
+        let classing = TerraformPlanRun.Classing.current
+        let now = TerraformRootCard.verdict(
+            path: card.path, folder: folder, facts: facts, varFiles: TerraformRootFolder(path: card.path, kind: .root, files: names).autoVarFiles,
+            awsProfile: prepared.base?["AWS_PROFILE"], terragruntTree: card.terragruntTree, settings: classing.settings,
+            productionIdentities: classing.identities
+        ).0
+        if now.rootClass > card.rootClass {
+            return
+                "\(card.name) is \(now.rootClass.title.lowercased()) now (\(now.reason)), not \(card.rootClass.title.lowercased()) as when you were asked: its test isn't run. Start it again."
+        }
+        // Read after the folder's read: a root made plan only while it ran is plan only.
+        let writable = writableNow?(now.rootClass) ?? writable
+        if case .refused(let why) = gate(prepared, card: card, file: file, agent: agent, writable: writable, settings: classing.settings) { return why }
+        return nil
     }
 
     /// What a test asks about when all of it is mocked, and what it starts came with the repository.

@@ -462,9 +462,21 @@ final class TerraformClassifierTests: XCTestCase {
             XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: [key: 1]), 1, key)
         }
         XCTAssertEqual(TerraformRootSettings.entry(for: "", in: ["./": 1]), 1)
+        XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: ["envs/dev/../p": 1]), 1)
+        XCTAssertNil(TerraformRootSettings.entry(for: "envs/p", in: ["../../envs/p": 1]), "out of the repository")
         XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: ["Envs/P": 1, "./envs/p": 2, "envs/p": 3]), 3, "the one written just so first")
         XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: ["Envs/P": 1, "./envs/p": 2]), 2)
         for key in ["envs", "envs/p2", "p", "../envs/p", "", "."] { XCTAssertNil(TerraformRootSettings.entry(for: "envs/p", in: [key: 1]), key) }
+        // Two spellings of one folder: the stronger guard holds, whichever sorts first.
+        let guarded: [String: TerraformRootSettings] = [
+            "envs/p/": TerraformRootSettings(rootClass: .production, writable: false),
+            "envs/dev/../p": TerraformRootSettings(displayName: "P"),
+        ]
+        let merged = TerraformRootSettings.entry(for: "envs/p", in: guarded)
+        XCTAssertEqual(merged?.rootClass, .production)
+        XCTAssertEqual(merged?.writable, false)
+        XCTAssertEqual(merged?.displayName, "P")
+        XCTAssertEqual(TerraformRootSettings.equivalentKeys(for: "envs/p", among: ["Envs/P", "envs/p/", "envs/p", "other"]), ["envs/p", "envs/p/", "Envs/P"])
         var exec = TerraformConfigFacts()
         exec.hasProvisioner = true
         XCTAssertEqual(classify(config: exec, set: .local), .remote, "local by hand is not a class the rule gave")

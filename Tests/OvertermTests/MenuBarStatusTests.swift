@@ -206,6 +206,46 @@ final class MenuBarStatusTests: XCTestCase {
         XCTAssertEqual(rows[MenuBarMenu.waitingShown].action, .inbox)
     }
 
+    /// The figures' bars, their colours and what VoiceOver says; the
+    /// Inbox's count; a symbol on every action.
+    func testTheMenusBarsBadgeAndSymbols() {
+        var figures = input()
+        figures.memoryTotal = 16 << 30
+        figures.memoryUsed = 12 << 30
+        figures.pressure = "warning"
+        figures.volumes = [
+            MenuBarMenu.Volume(name: "Macintosh HD", free: 25_000_000_000, isHome: true, low: false, total: 100_000_000_000),
+            MenuBarMenu.Volume(name: "Scratch", free: 4_000_000_000, isHome: false, low: true, total: 8_000_000_000),
+        ]
+        figures.usage[0].usedPercent = 93
+        let menu = MenuBarMenu.make(figures, now: now)
+        let mac = Dictionary(uniqueKeysWithValues: menu.sections[1].rows.map { ($0.id, $0) })
+        XCTAssertEqual(mac["mac.cpu"]?.meter, MenuBarMenu.Meter(fraction: 0.42, level: .normal))
+        XCTAssertEqual(mac["mac.memory"]?.meter, MenuBarMenu.Meter(fraction: 0.75, level: .warning), "coloured by pressure, not by the share")
+        XCTAssertEqual(mac["mac.volume.Macintosh HD"]?.meter, MenuBarMenu.Meter(fraction: 0.75, level: .normal), "how full")
+        XCTAssertEqual(mac["mac.volume.Scratch"]?.meter?.level, .critical, "low is red")
+        XCTAssertNil(mac["mac.listening"]?.meter, "a count has no whole")
+        XCTAssertTrue(mac["mac.memory"]?.detailWarns == true && mac["mac.volume.Scratch"]?.detailWarns == true)
+        XCTAssertFalse(menu.sections[2].rows[1].detailWarns, "a quota's age is no warning")
+        XCTAssertEqual(mac["mac.memory"]?.spoken, "Memory 12G used of 16G, Memory pressure: warning, 75 percent")
+        let claude = menu.sections[2].rows[1]
+        XCTAssertEqual(claude.meter?.level, .critical)
+        XCTAssertNil(menu.sections[2].rows[2].meter, "rolled over: no figure, no bar")
+        XCTAssertEqual(menu.sections[0].rows.last?.badge, 2, "the Inbox says how many")
+        XCTAssertEqual(menu.sections[0].rows.last?.symbol, "tray.full")
+        let actions = menu.sections.flatMap(\.rows).filter { $0.action != nil }
+        XCTAssertTrue(actions.allSatisfy { $0.symbol != nil }, "\(actions.filter { $0.symbol == nil }.map(\.title))")
+        var quiet = MenuBarMenu.Input()
+        quiet.cpu = 0.95
+        let calm = MenuBarMenu.make(quiet, now: now)
+        XCTAssertNil(calm.sections[0].rows.last?.badge, "nothing waits: no count")
+        XCTAssertEqual(calm.sections[1].rows[0].meter?.level, .critical)
+        XCTAssertNil(calm.sections[1].rows[1].meter, "memory unknown: no bar")
+        XCTAssertEqual(MenuBarMenu.Meter(fraction: 1.7).fraction, 1)
+        XCTAssertEqual(MenuBarMenu.Meter(fraction: .nan).fraction, 0)
+        XCTAssertEqual(MenuBarMenu.Meter.level(of: 0.75, warning: 0.75, critical: 0.9), .warning)
+    }
+
     func testAnOpenMenuKeepsItsShapeAsFiguresMove() {
         var first = input()
         let before = MenuBarMenu.make(first, now: now)

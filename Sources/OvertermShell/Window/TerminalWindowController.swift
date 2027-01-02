@@ -1692,7 +1692,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
             startAgentAgain: { [weak self] pane in self?.startAgentAgain(in: pane) },
             typeFirstLineAgain: { [weak self] pane in
-                pane.typeFirstLineAgain()
+                self?.typeFirstLineAgain(in: pane)
                 self?.window?.makeFirstResponder(pane)
             },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
@@ -3368,7 +3368,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         if kept != stored { try? TaskSetupStore.save(kept, for: repo) }
                         if request.agents.count > 1 {
                             try await self.createComparison(
-                                repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
+                                repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext, kubeOrigin: request.kubeOrigin,
                                 task: request.task, setup: setup, isolation: request.isolation, containerNetwork: request.containerNetwork,
                                 startedBy: startedBy)
                             made?(request)
@@ -3377,7 +3377,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         }
                         try await self.createTask(
                             repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
-                            kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
+                            kubeContext: request.kubeContext, kubeOrigin: request.kubeOrigin, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
                             permissionMode: request.permissionMode, isolation: request.isolation, containerNetwork: request.containerNetwork,
                             cloneDependencies: request.cloneDependencies, startedBy: startedBy)
                         made?(request)
@@ -4506,7 +4506,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if store.showingOverlay != nil, !staying { hideOverlay(focus: false) }
         // A new tab is typed into only once it is open, and only that one:
         // the PATH's warning may stand first, and its Cancel opens none.
-        let typeInto: (Tab) -> Void = { [weak self] tab in _ = self?.type(prompt, intoAgent: tab) }
+        let typeInto: (Tab) -> Void = { [weak self] tab in Task { await self?.typeOnceUp(prompt, intoAgent: tab) } }
         if let chosen {
             guard let target = store.tabs.first(where: { $0.id == chosen }) else { return }
             switch delivery {
@@ -4525,14 +4525,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// (3.3): the text would land in the agent's permission prompt. Only
     /// `AgentText`: what is typed into an agent has been scrubbed (SEC-N1).
     /// `staying`: "Stay here" — typed without switching to its tab.
+    /// `into`: the pane already waited on, kept whatever the tab's focus
+    /// or census says since.
     @discardableResult
-    package func type(_ prompt: AgentText, intoAgent target: Tab, staying: Bool = false) -> Bool {
+    package func type(_ prompt: AgentText, intoAgent target: Tab, staying: Bool = false, into chosen: TerminalView? = nil) -> Bool {
         guard !terraformAsking(target) else {
             NSSound.beep()
             return false
         }
         // The pane its agent runs in, never the shell beside it (AGT-U8).
-        let pane = target.askableAgent?.pane ?? target.terminal
+        let pane = chosen ?? target.askableAgent?.pane ?? target.terminal
         if !staying { revealAgentPane(pane, of: target) }
         checkpointBeforePrompt(in: target, pane: pane)
         // A pane locked by hand takes nothing (TERM-N3): its header says so.
@@ -5412,14 +5414,14 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// under a line saying so. Returns its tab.
     @discardableResult
     package func createTask(
-        repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
-        setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
+        repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, kubeOrigin: [URL?]? = nil,
+        task: String = "", setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
         permissionMode: String? = nil, isolation: AgentIsolation = .none, containerNetwork: AgentContainerNetwork? = nil,
         cloneDependencies: Bool = false, startedBy: TaskRecord.StartedByAgent? = nil
     ) async throws -> Tab? {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
-        if let kubeContext { checked = try await kubernetesTaskPin(kubeContext, repo: repo) }
+        if let kubeContext { checked = try await kubernetesTaskPin(kubeContext, repo: repo, offered: kubeOrigin) }
         let path = try await TaskCreator.create(repo: repo, branch: branch, base: base, location: Settings.shared.worktreeLocation)
         // Its port block, before any pane opens in it (ACT-N1): only where
         // the repository turned it on.

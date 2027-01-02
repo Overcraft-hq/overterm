@@ -709,6 +709,33 @@ final class TerraformCarriedTests: XCTestCase {
         XCTAssertEqual(state, .carried)
     }
 
+    /// Validate pressed while a save's validate looks: it asks after it.
+    @MainActor
+    func testValidatePressedDuringASavesIsNotLost() async throws {
+        let folder = TerraformFolder(url: dir, checkout: dir)
+        let providers = TerraformCarriedProviders()
+        folder.providers = providers
+        providers.read = { _, _ in
+            try? await Task.sleep(for: .milliseconds(50))
+            return TerraformCarried(files: ["one"], places: ["live/.terraform"])
+        }
+        var asked = 0
+        let no: @MainActor (TerraformCarried) async -> Bool = { _ in
+            asked += 1
+            return false
+        }
+        folder.validate(manual: false)
+        folder.validate(manual: true, ask: no)
+        for _ in 0..<500 where folder.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(folder.state, .carried)
+        // Pressed twice, it asks once.
+        folder.validate(manual: true, ask: no)
+        folder.validate(manual: true, ask: no)
+        for _ in 0..<500 where folder.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(asked, 2)
+    }
+
     /// terraform-ls: not started until it was looked, nor before a yes; a
     /// yes at Validate is one for it too, and is good for one start.
     @MainActor
