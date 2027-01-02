@@ -1,0 +1,9 @@
+name = "png-chunks-encode"
+version = "1.0.0"
+license = "MIT"
+url = "https://github.com/hughsk/png-chunks-encode"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-J1jcHgbQRsIIgx5wxW9UmCymV3wwn4qCCJl6KYgEU/yHCh/L2Mwq/nMOkRPtmV79TLxRZj5w3tH69pvygFkDqA=="
+packages = ["png-chunks-encode@1.0.0"]

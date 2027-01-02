@@ -1,0 +1,28 @@
+[package]
+name = "overterm-simulator"
+description = "The iOS simulator beside the terminal, on a Mac: what simctl lists and is asked, where a tap lands, the keys that type a text, the agents' tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# An address typed for `openurl` is read as Foundation reads it.
+overterm-browser = { path = "../../../core/crates/browser" }
+# The camera's file names, in the local time.
+jiff.workspace = true
+# simctl and xcode-select are run through it, as every program is.
+overterm-platform = { path = "../../../core/crates/platform" }
+# simctl's JSON; a tool's arguments and its schema.
+serde_json.workspace = true
+# Lengths and characters as Swift counts them: what a person sees as one.
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+# A picture drawn and read back in the masking's tests.
+image = { workspace = true, features = ["png"] }
+overterm-answers = { path = "../../../core/crates/answers" }
+tempfile.workspace = true

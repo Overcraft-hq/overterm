@@ -1,0 +1,9 @@
+{"answer":"https://meet.example.com","input":"https://Meet.Example.com/room"}
+{"answer":"http://localhost:3000","input":"http://localhost:3000/"}
+{"answer":"https://a.test","input":"https://a.test:443/"}
+{"answer":"http://a.test","input":"http://a.test:80/x"}
+{"answer":"https://a.test:8443","input":"https://a.test:8443"}
+{"answer":null,"input":"file:///tmp/a"}
+{"answer":null,"input":"about:blank"}
+{"answer":"http://::1:8080","input":"http://[::1]:8080/"}
+{"answer":null,"input":"data:text/html,hi"}

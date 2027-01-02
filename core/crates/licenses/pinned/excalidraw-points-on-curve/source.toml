@@ -1,0 +1,12 @@
+name = "points-on-curve"
+version = "in Excalidraw 0.18.1"
+license = "MIT"
+url = "https://github.com/pshihn/bezier-points"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-0mYKnYYe9ZcqMCWhUjItv/oHjvgEsfKvnUTg8sAtnHr3GVy7rGkXCb6d5cSyqrWqL4k81b9CPg3urd+T7aop3A=="
+packages = [
+  "points-on-curve@0.2.0",
+  "points-on-curve@1.0.1",
+]

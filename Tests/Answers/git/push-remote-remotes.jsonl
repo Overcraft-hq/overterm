@@ -1,0 +1,3 @@
+{"answer":["origin","upstream"],"input":{"output":"origin\nupstream\n"}}
+{"answer":["fork"],"input":{"output":"  fork \n\n"}}
+{"answer":[],"input":{"output":""}}

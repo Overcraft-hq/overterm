@@ -1,0 +1,30 @@
+{"answer":{"ansiC":"$'plain'","control":false,"path":"plain","quoted":"plain"},"input":{"word":"plain"}}
+{"answer":{"ansiC":"$'a b'","control":false,"path":"'a b'","quoted":"'a b'"},"input":{"word":"a b"}}
+{"answer":{"ansiC":"$'it\\'s'","control":false,"path":"'it'\\''s'","quoted":"'it'\\''s'"},"input":{"word":"it's"}}
+{"answer":{"ansiC":"$'=ls'","control":false,"path":"'=ls'","quoted":"'=ls'"},"input":{"word":"=ls"}}
+{"answer":{"ansiC":"$''","control":false,"path":"","quoted":"''"},"input":{"word":""}}
+{"answer":{"ansiC":"$'-rf'","control":false,"path":"-rf","quoted":"-rf"},"input":{"word":"-rf"}}
+{"answer":{"ansiC":"$'~/x'","control":false,"path":"'~/x'","quoted":"'~/x'"},"input":{"word":"~/x"}}
+{"answer":{"ansiC":"$'$HOME'","control":false,"path":"'$HOME'","quoted":"'$HOME'"},"input":{"word":"$HOME"}}
+{"answer":{"ansiC":"$'a*b'","control":false,"path":"'a*b'","quoted":"'a*b'"},"input":{"word":"a*b"}}
+{"answer":{"ansiC":"$'é'","control":false,"path":"é","quoted":"'é'"},"input":{"word":"é"}}
+{"answer":{"ansiC":"$'naïve'","control":false,"path":"naïve","quoted":"'naïve'"},"input":{"word":"naïve"}}
+{"answer":{"ansiC":"$'日本'","control":false,"path":"日本","quoted":"'日本'"},"input":{"word":"日本"}}
+{"answer":{"ansiC":"$'🙂'","control":false,"path":"'🙂'","quoted":"'🙂'"},"input":{"word":"🙂"}}
+{"answer":{"ansiC":"$'é'","control":false,"path":"é","quoted":"'é'"},"input":{"word":"é"}}
+{"answer":{"ansiC":"$'x\\x15y'","control":true,"path":"$'x\\x15y'","quoted":"$'x\\x15y'"},"input":{"word":"x\u0015y"}}
+{"answer":{"ansiC":"$'line\\x0Abreak'","control":true,"path":"$'line\\x0Abreak'","quoted":"$'line\\x0Abreak'"},"input":{"word":"line\nbreak"}}
+{"answer":{"ansiC":"$'tab\\x09here'","control":true,"path":"$'tab\\x09here'","quoted":"$'tab\\x09here'"},"input":{"word":"tab\there"}}
+{"answer":{"ansiC":"$'a\\xE2\\x80\\xAEb'","control":true,"path":"$'a\\xE2\\x80\\xAEb'","quoted":"$'a\\xE2\\x80\\xAEb'"},"input":{"word":"a‮b"}}
+{"answer":{"ansiC":"$'zero\\xE2\\x80\\x8Bwidth'","control":true,"path":"$'zero\\xE2\\x80\\x8Bwidth'","quoted":"$'zero\\xE2\\x80\\x8Bwidth'"},"input":{"word":"zero​width"}}
+{"answer":{"ansiC":"$'a\\xE2\\x80\\xA8b'","control":true,"path":"$'a\\xE2\\x80\\xA8b'","quoted":"$'a\\xE2\\x80\\xA8b'"},"input":{"word":"a b"}}
+{"answer":{"ansiC":"$'back\\\\slash'","control":false,"path":"'back\\slash'","quoted":"'back\\slash'"},"input":{"word":"back\\slash"}}
+{"answer":{"ansiC":"$'ESC\\x1B[31m'","control":true,"path":"$'ESC\\x1B[31m'","quoted":"$'ESC\\x1B[31m'"},"input":{"word":"ESC\u001b[31m"}}
+{"answer":{"ansiC":"$'bell\\x07'","control":true,"path":"$'bell\\x07'","quoted":"$'bell\\x07'"},"input":{"word":"bell\u0007"}}
+{"answer":{"ansiC":"$'q\\'\\x15'","control":true,"path":"$'q\\'\\x15'","quoted":"$'q\\'\\x15'"},"input":{"word":"q'\u0015"}}
+{"answer":{"ansiC":"$'@%+=:,./-_'","control":false,"path":"'@%+=:,./-_'","quoted":"@%+=:,./-_"},"input":{"word":"@%+=:,./-_"}}
+{"answer":{"ansiC":"$'a;b'","control":false,"path":"'a;b'","quoted":"'a;b'"},"input":{"word":"a;b"}}
+{"answer":{"ansiC":"$'a|b'","control":false,"path":"'a|b'","quoted":"'a|b'"},"input":{"word":"a|b"}}
+{"answer":{"ansiC":"$'/Users/acme/My Folder/file.txt'","control":false,"path":"'/Users/acme/My Folder/file.txt'","quoted":"'/Users/acme/My Folder/file.txt'"},"input":{"word":"/Users/acme/My Folder/file.txt"}}
+{"answer":{"ansiC":"$'/tmp/a(b)'","control":false,"path":"'/tmp/a(b)'","quoted":"'/tmp/a(b)'"},"input":{"word":"/tmp/a(b)"}}
+{"answer":{"ansiC":"$'\\xEF\\xBB\\xBFbom'","control":true,"path":"$'\\xEF\\xBB\\xBFbom'","quoted":"$'\\xEF\\xBB\\xBFbom'"},"input":{"word":"﻿bom"}}

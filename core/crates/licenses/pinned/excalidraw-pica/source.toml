@@ -1,0 +1,9 @@
+name = "pica"
+version = "7.1.1"
+license = "MIT"
+url = "https://github.com/nodeca/pica"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-WY73tMvNzXWEld2LicT9Y260L43isrZ85tPuqRyvtkljSDLmnNFQmZICt4xUJMVulmcc6L9O7jbBrtx3DOz/YQ=="
+packages = ["pica@7.1.1"]

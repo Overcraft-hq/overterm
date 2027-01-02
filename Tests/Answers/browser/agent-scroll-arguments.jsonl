@@ -1,0 +1,14 @@
+{"answer":{"error":"browser_scroll needs a direction, a “to” edge, or a ref to scroll into view."},"input":{}}
+{"answer":{"arguments":{"amount":0,"direction":"","ref":"e3","to":""}},"input":{"ref":"e3"}}
+{"answer":{"error":"browser_scroll needs a direction, a “to” edge, or a ref to scroll into view."},"input":{"ref":""}}
+{"answer":{"arguments":{"amount":0,"direction":"down","ref":"","to":""}},"input":{"direction":"down"}}
+{"answer":{"error":"browser_scroll's direction is up, down, left or right."},"input":{"direction":"sideways"}}
+{"answer":{"arguments":{"amount":0,"direction":"","ref":"","to":"bottom"}},"input":{"to":"bottom"}}
+{"answer":{"error":"browser_scroll's to is top, bottom, left or right."},"input":{"to":"middle"}}
+{"answer":{"arguments":{"amount":250,"direction":"up","ref":"","to":""}},"input":{"amount":250,"direction":"up"}}
+{"answer":{"arguments":{"amount":1,"direction":"left","ref":"","to":""}},"input":{"amount":0.5,"direction":"left"}}
+{"answer":{"arguments":{"amount":100000,"direction":"right","ref":"","to":""}},"input":{"amount":1000000000,"direction":"right"}}
+{"answer":{"arguments":{"amount":0,"direction":"down","ref":"","to":""}},"input":{"amount":"300","direction":"down"}}
+{"answer":{"arguments":{"amount":12.5,"direction":"","ref":"e1","to":"top"}},"input":{"amount":12.5,"ref":"e1","to":"top"}}
+{"answer":{"arguments":{"amount":0,"direction":"down","ref":"","to":""}},"input":{"direction":"down","ref":7}}
+{"answer":{"error":"browser_scroll needs a direction, a “to” edge, or a ref to scroll into view."},"input":{"direction":3}}

@@ -1,0 +1,7 @@
+{"answer":{"listed":"this checkout's","titleNote":null},"input":{"checkout":"/work/shop","configFiles":[],"workingDir":"/work/shop"}}
+{"answer":{"listed":"this checkout's","titleNote":null},"input":{"checkout":"/work/shop/","configFiles":[],"workingDir":"/work/shop/api"}}
+{"answer":{"listed":"another checkout's (/work/shopping)","titleNote":" — another checkout's (shopping)"},"input":{"checkout":"/work/shop","configFiles":[],"workingDir":"/work/shopping"}}
+{"answer":{"listed":"this checkout's","titleNote":null},"input":{"checkout":"/work/shop","configFiles":["/work/shop/compose.yaml"],"workingDir":"/elsewhere"}}
+{"answer":{"listed":"another checkout's (/work/other/)","titleNote":" — another checkout's (other)"},"input":{"checkout":"/work/shop","configFiles":[],"workingDir":"/work/other/"}}
+{"answer":{"listed":"another checkout's (/work/shop)","titleNote":" — another checkout's (shop)"},"input":{"checkout":"/","configFiles":[],"workingDir":"/work/shop"}}
+{"answer":{"listed":"another checkout's (/a/b‮c)","titleNote":" — another checkout's (b\\u{202E}c)"},"input":{"checkout":"/x","configFiles":[],"workingDir":"/a/b‮c"}}

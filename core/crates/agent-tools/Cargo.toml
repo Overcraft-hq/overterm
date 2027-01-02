@@ -1,0 +1,25 @@
+[package]
+name = "overterm-agent-tools"
+description = "What an agent tells and asks the person of itself, and asks of the computer: tools for the agents' bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+overterm-activity = { path = "../activity" }
+overterm-agents = { path = "../agents" }
+overterm-bridge = { path = "../bridge" }
+overterm-disk = { path = "../disk" }
+overterm-git = { path = "../git" }
+overterm-github = { path = "../github" }
+overterm-platform = { path = "../platform" }
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

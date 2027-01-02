@@ -1,0 +1,46 @@
+[package]
+name = "overterm-kube"
+description = "The way to a cluster: whose contexts there are, and what is asked of one through kubectl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+# What a typed line runs.
+overterm-command-line = { path = "../command-line" }
+# One object, as somebody looks at it.
+overterm-kube-detail = { path = "../kube-detail" }
+# What Argo CD and Flux deploy, and which objects tell of it.
+overterm-kube-gitops = { path = "../kube-gitops" }
+# The paths of a Prometheus that are let through, and what is asked of it.
+overterm-kube-metrics = { path = "../kube-metrics" }
+overterm-kube-prometheus = { path = "../kube-prometheus" }
+# How a context signs in, in the words its problems are said with.
+overterm-kube-rows = { path = "../kube-rows" }
+# A server's address without the password somebody wrote into it.
+overterm-masking = { path = "../masking" }
+overterm-net = { path = "../net" }
+# The tar that a folder comes out of a container as.
+overterm-docker = { path = "../docker" }
+# The person's home, and that a test has none of theirs.
+overterm-platform = { path = "../platform" }
+# What a person set for a context.
+overterm-settings = { path = "../settings" }
+saphyr-parser.workspace = true
+# YAML that no name in it can break.
+serde_json = { workspace = true, features = ["raw_value"] }
+# What is written beside its place, before it has it.
+tempfile.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor", "thread-pool"] }
+overterm-kube-fake = { path = "../kube-fake" }
+proptest.workspace = true
+# A unix socket on Windows too, where the standard library has none.
+socket2.workspace = true

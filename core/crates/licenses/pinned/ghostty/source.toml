@@ -1,0 +1,6 @@
+name = "Ghostty's terminal core"
+version = "1.4.0"
+license = "MIT"
+url = "https://github.com/ghostty-org/ghostty"
+pin_file = "core/crates/ghostty-vt-sys/ghostty/build.zig.zon"
+pin = "ghostty-1.4.0-5UdBC-qohwWqLS0BImOz05t4hVyTwbaKslyTPvKYvAtE"

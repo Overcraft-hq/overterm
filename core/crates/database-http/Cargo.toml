@@ -1,0 +1,35 @@
+[package]
+name = "overterm-database-http"
+description = "The database kinds reached over HTTP: ClickHouse, InfluxDB, Neo4j and the rest, each a driver over overterm-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+overterm-database = { path = "../database" }
+overterm-database-tls = { path = "../database-tls" }
+overterm-net = { path = "../net" }
+overterm-platform = { path = "../platform" }
+# Neo4j's node queries read, as Swift's NSRegularExpression read them.
+regex.workspace = true
+# A service account's JWT, signed RS256.
+ring.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# DeleteObjects' Content-MD5, as S3 asks.
+md-5.workspace = true
+getrandom.workspace = true
+# A password's length as Swift counts it: characters a person sees.
+unicode-segmentation.workspace = true
+jiff.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+futures = { workspace = true, features = ["executor"] }
+tempfile.workspace = true

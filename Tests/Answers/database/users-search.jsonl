@@ -1,0 +1,659 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[],"grant-option":false,"grants-note":null,"login":false,"no-grants":"No roles of its own.","noun":"User","password-note":"The password is sent once, in the request's body, over this connection — https keeps it off the wire in the clear, http doesn't. The server keeps only its hash; nothing is kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"case":{"form":"elasticsearch"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/ann\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/ann\n{\"password\":\"s3cret'\",\"roles\":[]}"}],"input":{"case":{"create":"plain"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/%20Ann_1%24%23%20\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/%20Ann_1%24%23%20\n{\"password\":\"p\\\\w\",\"roles\":[]}"}],"input":{"case":{"create":"mixed"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"create":"no-password"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"create":"role"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/readers\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/readers\n{\"password\":\"x\",\"roles\":[]}"}],"input":{"case":{"create":"role-password"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/ann\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/ann\n{\"password\":\"x\",\"roles\":[]}"}],"input":{"case":{"create":"dated"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/ann\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/ann\n{\"password\":\"x\",\"roles\":[]}"}],"input":{"case":{"create":"bad-date"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/a%22b\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/a%22b\n{\"password\":\"x\",\"roles\":[]}"}],"input":{"case":{"create":"quoted"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/ann\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/ann\n{\"password\":\"x\\\"y\",\"roles\":[]}"}],"input":{"case":{"create":"quoted-password"},"opensearch":false}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"create":"blank"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/%C3%9Cnal\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/%C3%9Cnal\n{\"password\":\"ü\",\"roles\":[]}"}],"input":{"case":{"create":"unicode"},"opensearch":false}}
+{"answer":[{"shown":"POST /_security/user/1st\n{\"password\":\"••••••••\",\"roles\":[]}","sql":"POST /_security/user/1st\n{\"password\":\"x\",\"roles\":[]}"}],"input":{"case":{"create":"digit"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann/_password\n{\"password\":\"••••••••\"}","sql":"POST /_security/user/ann/_password\n{\"password\":\"n3w'\"}"},"input":{"case":{"password":"ann","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"ann","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/user/ann","sql":"DELETE /_security/user/ann"},"input":{"case":{"drop":"ann"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"readers\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"readers\"]}"},"input":{"case":{"grant-role":"ann"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"ann\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"ann\"]}"},"input":{"case":{"role-of":"ann"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"ann"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"ann"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"ann"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"ann"},"opensearch":false}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"ann"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":10},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/mixed%20Case/_password\n{\"password\":\"••••••••\"}","sql":"POST /_security/user/mixed%20Case/_password\n{\"password\":\"n3w'\"}"},"input":{"case":{"password":"mixed Case","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"mixed Case","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/user/mixed%20Case","sql":"DELETE /_security/user/mixed%20Case"},"input":{"case":{"drop":"mixed Case"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/mixed%20Case\n{\"enabled\":true,\"roles\":[\"readers\"]}","sql":"POST /_security/user/mixed%20Case\n{\"enabled\":true,\"roles\":[\"readers\"]}"},"input":{"case":{"grant-role":"mixed Case"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"mixed Case\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"mixed Case\"]}"},"input":{"case":{"role-of":"mixed Case"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"mixed Case"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"mixed Case"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"mixed Case"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"mixed Case"},"opensearch":false}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"mixed Case"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":10},"opensearch":false}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"role","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"role","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/role/readers","sql":"DELETE /_security/role/readers"},"input":{"case":{"drop":"role"},"opensearch":false}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"case":{"grant-role":"role"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"readers\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"readers\"]}"},"input":{"case":{"role-of":"role"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"password","on":"role"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"role"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant-role","on":"role"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"role"},"opensearch":false}}
+{"answer":["DBA"],"input":{"case":{"role-candidates":"role"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"role","revoke":10},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/default/_password\n{\"password\":\"••••••••\"}","sql":"POST /_security/user/default/_password\n{\"password\":\"n3w'\"}"},"input":{"case":{"password":"config","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"config","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/user/default","sql":"DELETE /_security/user/default"},"input":{"case":{"drop":"config"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/default\n{\"enabled\":true,\"roles\":[\"readers\"]}","sql":"POST /_security/user/default\n{\"enabled\":true,\"roles\":[\"readers\"]}"},"input":{"case":{"grant-role":"config"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"default\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"default\"]}"},"input":{"case":{"role-of":"config"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"config"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"config"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"config"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"config"},"opensearch":false}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"config"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"config","revoke":10},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ldapper/_password\n{\"password\":\"••••••••\"}","sql":"POST /_security/user/ldapper/_password\n{\"password\":\"n3w'\"}"},"input":{"case":{"password":"ldap","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"ldap","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/user/ldapper","sql":"DELETE /_security/user/ldapper"},"input":{"case":{"drop":"ldap"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ldapper\n{\"enabled\":true,\"roles\":[\"readers\"]}","sql":"POST /_security/user/ldapper\n{\"enabled\":true,\"roles\":[\"readers\"]}"},"input":{"case":{"grant-role":"ldap"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"ldapper\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"ldapper\"]}"},"input":{"case":{"role-of":"ldap"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"ldap"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"ldap"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"ldap"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"ldap"},"opensearch":false}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"ldap"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":10},"opensearch":false}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"oracles","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"oracles","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/role/DBA","sql":"DELETE /_security/role/DBA"},"input":{"case":{"drop":"oracles"},"opensearch":false}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"case":{"grant-role":"oracles"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"DBA\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"DBA\"]}"},"input":{"case":{"role-of":"oracles"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"password","on":"oracles"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"oracles"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant-role","on":"oracles"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"oracles"},"opensearch":false}}
+{"answer":["readers"],"input":{"case":{"role-candidates":"oracles"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":10},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/we%22ird/_password\n{\"password\":\"••••••••\"}","sql":"POST /_security/user/we%22ird/_password\n{\"password\":\"n3w'\"}"},"input":{"case":{"password":"quoted","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"quoted","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/user/we%22ird","sql":"DELETE /_security/user/we%22ird"},"input":{"case":{"drop":"quoted"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/we%22ird\n{\"enabled\":true,\"roles\":[\"readers\"]}","sql":"POST /_security/user/we%22ird\n{\"enabled\":true,\"roles\":[\"readers\"]}"},"input":{"case":{"grant-role":"quoted"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"we\\\"ird\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"we\\\"ird\"]}"},"input":{"case":{"role-of":"quoted"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"quoted"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"quoted"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"quoted"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"quoted"},"opensearch":false}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"quoted"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":10},"opensearch":false}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"password":"blank","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"password":"blank","to":""},"opensearch":false}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"drop":"blank"},"opensearch":false}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"grant-role":"blank"},"opensearch":false}}
+{"answer":{"refused":"A role, please."},"input":{"case":{"role-of":"blank"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"blank"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"blank"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"blank"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"blank"},"opensearch":false}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"blank"},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":10},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann/_password\n{\"password\":\"••••••••\"}","sql":"POST /_security/user/ann/_password\n{\"password\":\"n3w'\"}"},"input":{"case":{"password":"member","to":"n3w'"},"opensearch":false}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"member","to":""},"opensearch":false}}
+{"answer":{"shown":"DELETE /_security/user/ann","sql":"DELETE /_security/user/ann"},"input":{"case":{"drop":"member"},"opensearch":false}}
+{"answer":{"refused":"ann has readers already."},"input":{"case":{"grant-role":"member"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"ann\"]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[\"ann\"]}"},"input":{"case":{"role-of":"member"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"password","on":"member"},"opensearch":false}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"member"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"member"},"opensearch":false}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"member"},"opensearch":false}}
+{"answer":["DBA"],"input":{"case":{"role-candidates":"member"},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[]}","sql":"POST /_security/user/ann\n{\"enabled\":true,\"roles\":[]}"},"input":{"case":{"from":"member","revoke":0},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":1},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":2},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":3},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":4},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":5},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":6},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":7},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":8},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":9},"opensearch":false}}
+{"answer":null,"input":{"case":{"from":"member","revoke":10},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"server"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"server","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"server","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"server","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"server","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"server","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"server","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"server","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"server","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"server","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"server","option":true},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"database"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"database","option":true},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"table"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"table","option":true},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"bare-table"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"bare-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"bare-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"bare-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"bare-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"bare-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"bare-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"bare-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"bare-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"bare-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"bare-table","option":true},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"odd-table"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"odd-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"odd-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"odd-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"odd-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"odd-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"odd-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"odd-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"odd-table","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"odd-table","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"odd-table","option":true},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"schema"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"schema","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"schema","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"schema","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"schema","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"schema","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"schema","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"schema","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"schema","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"schema","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"schema","option":true},"opensearch":false}}
+{"answer":[],"input":{"case":{"privileges":"empty-database"},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"empty-database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"empty-database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"empty-database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"empty-database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"empty-database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"empty-database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"empty-database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"empty-database","option":true},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"empty-database","option":false},"opensearch":false}}
+{"answer":{"refused":"Elasticsearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"empty-database","option":true},"opensearch":false}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"email\":\"ann@x.io\",\"enabled\":true,\"full_name\":\"Ann A\",\"roles\":[\"reader\",\"writer\"]}","sql":"POST /_security/user/ann\n{\"email\":\"ann@x.io\",\"enabled\":true,\"full_name\":\"Ann A\",\"roles\":[\"reader\",\"writer\"]}"},"input":{"grant-role":"writer","opensearch":false,"to":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"}}}
+{"answer":{"refused":"writer isn't one of ann's own roles."},"input":{"from":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"},"opensearch":false,"revoke-role":"writer"}}
+{"answer":{"refused":"ann has reader already."},"input":{"grant-role":"reader","opensearch":false,"to":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"}}}
+{"answer":{"shown":"POST /_security/user/ann\n{\"email\":\"ann@x.io\",\"enabled\":true,\"full_name\":\"Ann A\",\"roles\":[]}","sql":"POST /_security/user/ann\n{\"email\":\"ann@x.io\",\"enabled\":true,\"full_name\":\"Ann A\",\"roles\":[]}"},"input":{"from":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"},"opensearch":false,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":false,"to":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"}}}
+{"answer":{"refused":"  isn't one of ann's own roles."},"input":{"from":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"},"opensearch":false,"revoke-role":" "}}
+{"answer":{"shown":"POST /_security/user/off\n{\"enabled\":false,\"roles\":[\"writer\"]}","sql":"POST /_security/user/off\n{\"enabled\":false,\"roles\":[\"writer\"]}"},"input":{"grant-role":"writer","opensearch":false,"to":{"login":false,"member-of":[],"name":"off"}}}
+{"answer":{"refused":"writer isn't one of off's own roles."},"input":{"from":{"login":false,"member-of":[],"name":"off"},"opensearch":false,"revoke-role":"writer"}}
+{"answer":{"shown":"POST /_security/user/off\n{\"enabled\":false,\"roles\":[\"reader\"]}","sql":"POST /_security/user/off\n{\"enabled\":false,\"roles\":[\"reader\"]}"},"input":{"grant-role":"reader","opensearch":false,"to":{"login":false,"member-of":[],"name":"off"}}}
+{"answer":{"refused":"reader isn't one of off's own roles."},"input":{"from":{"login":false,"member-of":[],"name":"off"},"opensearch":false,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":false,"to":{"login":false,"member-of":[],"name":"off"}}}
+{"answer":{"refused":"  isn't one of off's own roles."},"input":{"from":{"login":false,"member-of":[],"name":"off"},"opensearch":false,"revoke-role":" "}}
+{"answer":{"refused":"meta has metadata of its own, which writing its roles would drop — change them in Kibana."},"input":{"grant-role":"writer","opensearch":false,"to":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"}}}
+{"answer":{"refused":"writer isn't one of meta's own roles."},"input":{"from":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"},"opensearch":false,"revoke-role":"writer"}}
+{"answer":{"refused":"meta has reader already."},"input":{"grant-role":"reader","opensearch":false,"to":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"}}}
+{"answer":{"refused":"meta has metadata of its own, which writing its roles would drop — change them in Kibana."},"input":{"from":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"},"opensearch":false,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":false,"to":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"}}}
+{"answer":{"refused":"  isn't one of meta's own roles."},"input":{"from":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"},"opensearch":false,"revoke-role":" "}}
+{"answer":{"refused":"a/b has writer already."},"input":{"grant-role":"writer","opensearch":false,"to":{"member-of":["reader","writer"],"name":"a/b"}}}
+{"answer":{"shown":"POST /_security/user/a%2Fb\n{\"enabled\":true,\"roles\":[\"reader\"]}","sql":"POST /_security/user/a%2Fb\n{\"enabled\":true,\"roles\":[\"reader\"]}"},"input":{"from":{"member-of":["reader","writer"],"name":"a/b"},"opensearch":false,"revoke-role":"writer"}}
+{"answer":{"refused":"a/b has reader already."},"input":{"grant-role":"reader","opensearch":false,"to":{"member-of":["reader","writer"],"name":"a/b"}}}
+{"answer":{"shown":"POST /_security/user/a%2Fb\n{\"enabled\":true,\"roles\":[\"writer\"]}","sql":"POST /_security/user/a%2Fb\n{\"enabled\":true,\"roles\":[\"writer\"]}"},"input":{"from":{"member-of":["reader","writer"],"name":"a/b"},"opensearch":false,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":false,"to":{"member-of":["reader","writer"],"name":"a/b"}}}
+{"answer":{"refused":"  isn't one of a/b's own roles."},"input":{"from":{"member-of":["reader","writer"],"name":"a/b"},"opensearch":false,"revoke-role":" "}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"grant-role":"writer","opensearch":false,"to":{"name":"reader","role":true}}}
+{"answer":{"refused":"writer isn't one of reader's own roles."},"input":{"from":{"name":"reader","role":true},"opensearch":false,"revoke-role":"writer"}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"grant-role":"reader","opensearch":false,"to":{"name":"reader","role":true}}}
+{"answer":{"refused":"reader isn't one of reader's own roles."},"input":{"from":{"name":"reader","role":true},"opensearch":false,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":false,"to":{"name":"reader","role":true}}}
+{"answer":{"refused":"  isn't one of reader's own roles."},"input":{"from":{"name":"reader","role":true},"opensearch":false,"revoke-role":" "}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (xpack.security.enabled is false)."},"input":{"gap":500,"opensearch":false,"said":"Security must be explicitly enabled when using a [basic] license","user":""}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (xpack.security.enabled is false)."},"input":{"gap":500,"opensearch":false,"said":"Security must be explicitly enabled when using a [basic] license","user":"ann"}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (xpack.security.enabled is false)."},"input":{"gap":400,"opensearch":false,"said":"no handler found for uri","user":""}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (xpack.security.enabled is false)."},"input":{"gap":400,"opensearch":false,"said":"no handler found for uri","user":"ann"}}
+{"answer":{"fix":null,"reason":"The users couldn't be read: bad"},"input":{"gap":400,"opensearch":false,"said":"bad","user":""}}
+{"answer":{"fix":null,"reason":"The users couldn't be read: bad"},"input":{"gap":400,"opensearch":false,"said":"bad","user":"ann"}}
+{"answer":{"fix":null,"reason":"This connection's credentials may not read the users — that takes the manage_security cluster privilege (read_security to read only). denied"},"input":{"gap":403,"opensearch":false,"said":"denied","user":""}}
+{"answer":{"fix":null,"reason":"ann may not read the users — that takes the manage_security cluster privilege (read_security to read only). denied"},"input":{"gap":403,"opensearch":false,"said":"denied","user":"ann"}}
+{"answer":{"fix":null,"reason":"This connection's credentials may not read the users — that takes the manage_security cluster privilege (read_security to read only). who"},"input":{"gap":401,"opensearch":false,"said":"who","user":""}}
+{"answer":{"fix":null,"reason":"ann may not read the users — that takes the manage_security cluster privilege (read_security to read only). who"},"input":{"gap":401,"opensearch":false,"said":"who","user":"ann"}}
+{"answer":{"fix":null,"reason":"The users couldn't be read: boom"},"input":{"gap":500,"opensearch":false,"said":"boom","user":""}}
+{"answer":{"fix":null,"reason":"The users couldn't be read: boom"},"input":{"gap":500,"opensearch":false,"said":"boom","user":"ann"}}
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[],"grant-option":false,"grants-note":null,"login":false,"no-grants":"No roles of its own.","noun":"User","password-note":"The password is sent once, in the request's body, over this connection — https keeps it off the wire in the clear, http doesn't. The server keeps only its hash; nothing is kept here.","sql":false,"superuser":null,"valid-until":false},"input":{"case":{"form":"opensearch"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"s3cret'\"}"}],"input":{"case":{"create":"plain"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/%20Ann_1%24%23%20\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/%20Ann_1%24%23%20\n{\"opendistro_security_roles\":[],\"password\":\"p\\\\w\"}"}],"input":{"case":{"create":"mixed"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"create":"no-password"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"create":"role"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/readers\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/readers\n{\"opendistro_security_roles\":[],\"password\":\"x\"}"}],"input":{"case":{"create":"role-password"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"x\"}"}],"input":{"case":{"create":"dated"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"x\"}"}],"input":{"case":{"create":"bad-date"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/a%22b\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/a%22b\n{\"opendistro_security_roles\":[],\"password\":\"x\"}"}],"input":{"case":{"create":"quoted"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/ann\n{\"opendistro_security_roles\":[],\"password\":\"x\\\"y\"}"}],"input":{"case":{"create":"quoted-password"},"opensearch":true}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"create":"blank"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/%C3%9Cnal\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/%C3%9Cnal\n{\"opendistro_security_roles\":[],\"password\":\"ü\"}"}],"input":{"case":{"create":"unicode"},"opensearch":true}}
+{"answer":[{"shown":"PUT /_plugins/_security/api/internalusers/1st\n{\"opendistro_security_roles\":[],\"password\":\"••••••••\"}","sql":"PUT /_plugins/_security/api/internalusers/1st\n{\"opendistro_security_roles\":[],\"password\":\"x\"}"}],"input":{"case":{"create":"digit"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"••••••••\"}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"n3w'\"}]"},"input":{"case":{"password":"ann","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"ann","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/internalusers/ann","sql":"DELETE /_plugins/_security/api/internalusers/ann"},"input":{"case":{"drop":"ann"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]"},"input":{"case":{"grant-role":"ann"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"ann\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"ann\"]}]"},"input":{"case":{"role-of":"ann"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"ann"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"ann"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"ann"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"ann"},"opensearch":true}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"ann"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ann","revoke":10},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/mixed%20Case\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"••••••••\"}]","sql":"PATCH /_plugins/_security/api/internalusers/mixed%20Case\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"n3w'\"}]"},"input":{"case":{"password":"mixed Case","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"mixed Case","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/internalusers/mixed%20Case","sql":"DELETE /_plugins/_security/api/internalusers/mixed%20Case"},"input":{"case":{"drop":"mixed Case"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/mixed%20Case\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/mixed%20Case\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]"},"input":{"case":{"grant-role":"mixed Case"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"mixed Case\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"mixed Case\"]}]"},"input":{"case":{"role-of":"mixed Case"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"mixed Case"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"mixed Case"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"mixed Case"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"mixed Case"},"opensearch":true}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"mixed Case"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"mixed Case","revoke":10},"opensearch":true}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"role","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"role","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/roles/readers","sql":"DELETE /_plugins/_security/api/roles/readers"},"input":{"case":{"drop":"role"},"opensearch":true}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"case":{"grant-role":"role"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]"},"input":{"case":{"role-of":"role"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"password","on":"role"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"role"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant-role","on":"role"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"role"},"opensearch":true}}
+{"answer":["DBA"],"input":{"case":{"role-candidates":"role"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"role","revoke":10},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/default\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"••••••••\"}]","sql":"PATCH /_plugins/_security/api/internalusers/default\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"n3w'\"}]"},"input":{"case":{"password":"config","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"config","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/internalusers/default","sql":"DELETE /_plugins/_security/api/internalusers/default"},"input":{"case":{"drop":"config"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/default\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/default\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]"},"input":{"case":{"grant-role":"config"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"default\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"default\"]}]"},"input":{"case":{"role-of":"config"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"config"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"config"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"config"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"config"},"opensearch":true}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"config"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"config","revoke":10},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ldapper\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"••••••••\"}]","sql":"PATCH /_plugins/_security/api/internalusers/ldapper\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"n3w'\"}]"},"input":{"case":{"password":"ldap","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"ldap","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/internalusers/ldapper","sql":"DELETE /_plugins/_security/api/internalusers/ldapper"},"input":{"case":{"drop":"ldap"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ldapper\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ldapper\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]"},"input":{"case":{"grant-role":"ldap"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"ldapper\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"ldapper\"]}]"},"input":{"case":{"role-of":"ldap"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"ldap"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"ldap"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"ldap"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"ldap"},"opensearch":true}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"ldap"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"ldap","revoke":10},"opensearch":true}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"oracles","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A role has no password."},"input":{"case":{"password":"oracles","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/roles/DBA","sql":"DELETE /_plugins/_security/api/roles/DBA"},"input":{"case":{"drop":"oracles"},"opensearch":true}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"case":{"grant-role":"oracles"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"DBA\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"DBA\"]}]"},"input":{"case":{"role-of":"oracles"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"password","on":"oracles"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"oracles"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant-role","on":"oracles"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"oracles"},"opensearch":true}}
+{"answer":["readers"],"input":{"case":{"role-candidates":"oracles"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"oracles","revoke":10},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/we%22ird\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"••••••••\"}]","sql":"PATCH /_plugins/_security/api/internalusers/we%22ird\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"n3w'\"}]"},"input":{"case":{"password":"quoted","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"quoted","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/internalusers/we%22ird","sql":"DELETE /_plugins/_security/api/internalusers/we%22ird"},"input":{"case":{"drop":"quoted"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/we%22ird\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/we%22ird\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"readers\"]}]"},"input":{"case":{"grant-role":"quoted"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"we\\\"ird\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"we\\\"ird\"]}]"},"input":{"case":{"role-of":"quoted"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"quoted"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"quoted"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"quoted"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"quoted"},"opensearch":true}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"quoted"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"quoted","revoke":10},"opensearch":true}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"password":"blank","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"password":"blank","to":""},"opensearch":true}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"drop":"blank"},"opensearch":true}}
+{"answer":{"refused":"A name, please."},"input":{"case":{"grant-role":"blank"},"opensearch":true}}
+{"answer":{"refused":"A role, please."},"input":{"case":{"role-of":"blank"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"blank"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"blank"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"blank"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"blank"},"opensearch":true}}
+{"answer":["readers","DBA"],"input":{"case":{"role-candidates":"blank"},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"blank","revoke":10},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"••••••••\"}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/password\",\"value\":\"n3w'\"}]"},"input":{"case":{"password":"member","to":"n3w'"},"opensearch":true}}
+{"answer":{"refused":"A password, please."},"input":{"case":{"password":"member","to":""},"opensearch":true}}
+{"answer":{"shown":"DELETE /_plugins/_security/api/internalusers/ann","sql":"DELETE /_plugins/_security/api/internalusers/ann"},"input":{"case":{"drop":"member"},"opensearch":true}}
+{"answer":{"refused":"ann has readers already."},"input":{"case":{"grant-role":"member"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"ann\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"ann\"]}]"},"input":{"case":{"role-of":"member"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"password","on":"member"},"opensearch":true}}
+{"answer":false,"input":{"case":{"offers":"grant","on":"member"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"grant-role","on":"member"},"opensearch":true}}
+{"answer":true,"input":{"case":{"offers":"drop","on":"member"},"opensearch":true}}
+{"answer":["DBA"],"input":{"case":{"role-candidates":"member"},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[]}]"},"input":{"case":{"from":"member","revoke":0},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":1},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":2},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":3},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":4},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":5},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":6},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":7},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":8},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":9},"opensearch":true}}
+{"answer":null,"input":{"case":{"from":"member","revoke":10},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"server"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"server","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"server","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"server","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"server","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"server","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"server","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"server","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"server","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"server","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"server","option":true},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"database"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"database","option":true},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"table"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"table","option":true},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"bare-table"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"bare-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"bare-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"bare-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"bare-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"bare-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"bare-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"bare-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"bare-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"bare-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"bare-table","option":true},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"odd-table"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"odd-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"odd-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"odd-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"odd-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"odd-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"odd-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"odd-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"odd-table","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"odd-table","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"odd-table","option":true},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"schema"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"schema","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"schema","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"schema","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"schema","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"schema","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"schema","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"schema","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"schema","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"schema","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"schema","option":true},"opensearch":true}}
+{"answer":[],"input":{"case":{"privileges":"empty-database"},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"empty-database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":0,"on":"empty-database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"empty-database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":1,"on":"empty-database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"empty-database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":2,"on":"empty-database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"empty-database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":3,"on":"empty-database","option":true},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"empty-database","option":false},"opensearch":true}}
+{"answer":{"refused":"OpenSearch grants through roles: Grant Role…."},"input":{"case":{"grant":4,"on":"empty-database","option":true},"opensearch":true}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\",\"writer\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\",\"writer\"]}]"},"input":{"grant-role":"writer","opensearch":true,"to":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"}}}
+{"answer":{"refused":"writer isn't one of ann's own roles."},"input":{"from":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"},"opensearch":true,"revoke-role":"writer"}}
+{"answer":{"refused":"ann has reader already."},"input":{"grant-role":"reader","opensearch":true,"to":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"}}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[]}]","sql":"PATCH /_plugins/_security/api/internalusers/ann\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[]}]"},"input":{"from":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"},"opensearch":true,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":true,"to":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"}}}
+{"answer":{"refused":"  isn't one of ann's own roles."},"input":{"from":{"attributes":["name: Ann A","email: ann@x.io","built-in"],"member-of":["reader"],"name":"ann"},"opensearch":true,"revoke-role":" "}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/off\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"writer\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/off\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"writer\"]}]"},"input":{"grant-role":"writer","opensearch":true,"to":{"login":false,"member-of":[],"name":"off"}}}
+{"answer":{"refused":"writer isn't one of off's own roles."},"input":{"from":{"login":false,"member-of":[],"name":"off"},"opensearch":true,"revoke-role":"writer"}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/off\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/off\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\"]}]"},"input":{"grant-role":"reader","opensearch":true,"to":{"login":false,"member-of":[],"name":"off"}}}
+{"answer":{"refused":"reader isn't one of off's own roles."},"input":{"from":{"login":false,"member-of":[],"name":"off"},"opensearch":true,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":true,"to":{"login":false,"member-of":[],"name":"off"}}}
+{"answer":{"refused":"  isn't one of off's own roles."},"input":{"from":{"login":false,"member-of":[],"name":"off"},"opensearch":true,"revoke-role":" "}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/meta\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\",\"writer\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/meta\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\",\"writer\"]}]"},"input":{"grant-role":"writer","opensearch":true,"to":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"}}}
+{"answer":{"refused":"writer isn't one of meta's own roles."},"input":{"from":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"},"opensearch":true,"revoke-role":"writer"}}
+{"answer":{"refused":"meta has reader already."},"input":{"grant-role":"reader","opensearch":true,"to":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"}}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/meta\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[]}]","sql":"PATCH /_plugins/_security/api/internalusers/meta\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[]}]"},"input":{"from":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"},"opensearch":true,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":true,"to":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"}}}
+{"answer":{"refused":"  isn't one of meta's own roles."},"input":{"from":{"attributes":["has metadata"],"member-of":["reader"],"name":"meta"},"opensearch":true,"revoke-role":" "}}
+{"answer":{"refused":"a/b has writer already."},"input":{"grant-role":"writer","opensearch":true,"to":{"member-of":["reader","writer"],"name":"a/b"}}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/a%2Fb\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/a%2Fb\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"reader\"]}]"},"input":{"from":{"member-of":["reader","writer"],"name":"a/b"},"opensearch":true,"revoke-role":"writer"}}
+{"answer":{"refused":"a/b has reader already."},"input":{"grant-role":"reader","opensearch":true,"to":{"member-of":["reader","writer"],"name":"a/b"}}}
+{"answer":{"shown":"PATCH /_plugins/_security/api/internalusers/a%2Fb\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"writer\"]}]","sql":"PATCH /_plugins/_security/api/internalusers/a%2Fb\n[{\"op\":\"add\",\"path\":\"/opendistro_security_roles\",\"value\":[\"writer\"]}]"},"input":{"from":{"member-of":["reader","writer"],"name":"a/b"},"opensearch":true,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":true,"to":{"member-of":["reader","writer"],"name":"a/b"}}}
+{"answer":{"refused":"  isn't one of a/b's own roles."},"input":{"from":{"member-of":["reader","writer"],"name":"a/b"},"opensearch":true,"revoke-role":" "}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"grant-role":"writer","opensearch":true,"to":{"name":"reader","role":true}}}
+{"answer":{"refused":"writer isn't one of reader's own roles."},"input":{"from":{"name":"reader","role":true},"opensearch":true,"revoke-role":"writer"}}
+{"answer":{"refused":"A role holds privileges, not roles."},"input":{"grant-role":"reader","opensearch":true,"to":{"name":"reader","role":true}}}
+{"answer":{"refused":"reader isn't one of reader's own roles."},"input":{"from":{"name":"reader","role":true},"opensearch":true,"revoke-role":"reader"}}
+{"answer":{"refused":"A role, please."},"input":{"grant-role":" ","opensearch":true,"to":{"name":"reader","role":true}}}
+{"answer":{"refused":"  isn't one of reader's own roles."},"input":{"from":{"name":"reader","role":true},"opensearch":true,"revoke-role":" "}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (the security plugin isn't on)."},"input":{"gap":500,"opensearch":true,"said":"Security must be explicitly enabled when using a [basic] license","user":""}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (the security plugin isn't on)."},"input":{"gap":500,"opensearch":true,"said":"Security must be explicitly enabled when using a [basic] license","user":"ann"}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (the security plugin isn't on)."},"input":{"gap":400,"opensearch":true,"said":"no handler found for uri","user":""}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (the security plugin isn't on)."},"input":{"gap":400,"opensearch":true,"said":"no handler found for uri","user":"ann"}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (the security plugin isn't on)."},"input":{"gap":400,"opensearch":true,"said":"bad","user":""}}
+{"answer":{"fix":null,"reason":"Security is off on this cluster: it has no users or roles (the security plugin isn't on)."},"input":{"gap":400,"opensearch":true,"said":"bad","user":"ann"}}
+{"answer":{"fix":null,"reason":"This connection's credentials may not read the users — that takes the security REST API (an admin's certificate, or a role with restapi:admin/internalusers). denied"},"input":{"gap":403,"opensearch":true,"said":"denied","user":""}}
+{"answer":{"fix":null,"reason":"ann may not read the users — that takes the security REST API (an admin's certificate, or a role with restapi:admin/internalusers). denied"},"input":{"gap":403,"opensearch":true,"said":"denied","user":"ann"}}
+{"answer":{"fix":null,"reason":"This connection's credentials may not read the users — that takes the security REST API (an admin's certificate, or a role with restapi:admin/internalusers). who"},"input":{"gap":401,"opensearch":true,"said":"who","user":""}}
+{"answer":{"fix":null,"reason":"ann may not read the users — that takes the security REST API (an admin's certificate, or a role with restapi:admin/internalusers). who"},"input":{"gap":401,"opensearch":true,"said":"who","user":"ann"}}
+{"answer":{"fix":null,"reason":"The users couldn't be read: boom"},"input":{"gap":500,"opensearch":true,"said":"boom","user":""}}
+{"answer":{"fix":null,"reason":"The users couldn't be read: boom"},"input":{"gap":500,"opensearch":true,"said":"boom","user":"ann"}}
+{"answer":[{"attributes":["name: Ann A","email: ann@x.io","has metadata"],"host":null,"limit":null,"login":false,"member-of":["reader","writer"],"name":"ann","role":false,"superuser":false,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"bob","role":false,"superuser":false,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"cem","role":false,"superuser":false,"valid-until":null},{"attributes":["built-in"],"host":null,"limit":null,"login":true,"member-of":["superuser"],"name":"elastic","role":false,"superuser":true,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"odd","role":true,"superuser":false,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null},{"attributes":["built-in"],"host":null,"limit":null,"login":false,"member-of":[],"name":"superuser","role":true,"superuser":true,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"writer","role":true,"superuser":false,"valid-until":null}],"input":{"elastic-users":{"ann":{"email":"ann@x.io","enabled":false,"full_name":"Ann A","metadata":{"team":"a"},"roles":["writer","reader"]},"bob":{"full_name":"","metadata":{"_private":1},"roles":["reader",1]},"cem":{},"elastic":{"enabled":true,"metadata":{"_reserved":true},"roles":["superuser"]}},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[{"attributes":["built-in","mapped: all_access","backend roles: admin"],"host":null,"limit":null,"login":true,"member-of":[],"name":"admin","role":false,"superuser":true,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":true,"member-of":["all_access","writer"],"name":"ann","role":false,"superuser":true,"valid-until":null},{"attributes":["built-in","mapped: ops_role, writer","backend roles: team-b, ops"],"host":null,"limit":null,"login":true,"member-of":[],"name":"bob","role":false,"superuser":false,"valid-until":null},{"attributes":["mapped: ops_role"],"host":null,"limit":null,"login":true,"member-of":[],"name":"cem","role":false,"superuser":false,"valid-until":null},{"attributes":["built-in"],"host":null,"limit":null,"login":false,"member-of":[],"name":"all_access","role":true,"superuser":true,"valid-until":null},{"attributes":["built-in"],"host":null,"limit":null,"login":false,"member-of":[],"name":"ops_role","role":true,"superuser":false,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"writer","role":true,"superuser":false,"valid-until":null}],"input":{"mapping":{"all_access":{"backend_roles":["admin"]},"nobody":{"users":["zed"]},"ops_role":{"backend_roles":["ops"],"users":["cem"]},"writer":{"users":["bob"]}},"opensearch-users":{"admin":{"backend_roles":["admin"],"hash":"","opendistro_security_roles":[],"reserved":true},"ann":{"backend_roles":[],"opendistro_security_roles":["writer","all_access"]},"bob":{"backend_roles":["team-b","ops"],"static":true},"cem":{},"ghost":{"hidden":true}},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"role","object":"reader","privileges":["granted role"],"target":null},{"grantable":false,"kind":"role","object":"writer","privileges":["granted role"],"target":null},{"grantable":false,"kind":"server","object":"cluster (reader)","privileges":["monitor"],"target":null},{"grantable":false,"kind":"index","object":"logs-*,orders (reader)","privileges":["read","view_index_metadata"],"target":null},{"grantable":false,"kind":"index","object":" (reader)","privileges":[],"target":null},{"grantable":false,"kind":"index","object":"orders (writer)","privileges":["write"],"target":null}],"input":{"grants":{"attributes":["name: Ann A","email: ann@x.io","has metadata"],"host":null,"limit":null,"login":false,"member-of":["reader","writer"],"name":"ann","role":false,"superuser":false,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"bob","role":false,"superuser":false,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"cem","role":false,"superuser":false,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[{"grantable":false,"kind":"role","object":"superuser","privileges":["granted role"],"target":null},{"grantable":false,"kind":"server","object":"cluster (superuser)","privileges":["all"],"target":null},{"grantable":false,"kind":"index","object":"* (superuser)","privileges":["all"],"target":null}],"input":{"grants":{"attributes":["built-in"],"host":null,"limit":null,"login":true,"member-of":["superuser"],"name":"elastic","role":false,"superuser":true,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"odd","role":true,"superuser":false,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[{"grantable":false,"kind":"server","object":"cluster (reader)","privileges":["monitor"],"target":null},{"grantable":false,"kind":"index","object":"logs-*,orders (reader)","privileges":["read","view_index_metadata"],"target":null},{"grantable":false,"kind":"index","object":" (reader)","privileges":[],"target":null}],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[{"grantable":false,"kind":"server","object":"cluster (superuser)","privileges":["all"],"target":null},{"grantable":false,"kind":"index","object":"* (superuser)","privileges":["all"],"target":null}],"input":{"grants":{"attributes":["built-in"],"host":null,"limit":null,"login":false,"member-of":[],"name":"superuser","role":true,"superuser":true,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[{"grantable":false,"kind":"index","object":"orders (writer)","privileges":["write"],"target":null}],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"writer","role":true,"superuser":false,"valid-until":null},"roles":{"odd":{"cluster":"all","indices":"x"},"reader":{"cluster":["monitor"],"indices":[{"names":["logs-*","orders"],"privileges":["read","view_index_metadata"]},{"names":[],"privileges":[]}]},"superuser":{"cluster":["all"],"indices":[{"names":["*"],"privileges":["all"]}],"metadata":{"_reserved":true}},"writer":{"indices":[{"names":["orders"],"privileges":["write"]}]}}}}
+{"answer":[{"grantable":false,"kind":"mapped role","object":"all_access","privileges":["by rolesmapping"],"target":null},{"grantable":false,"kind":"server","object":"cluster (all_access)","privileges":["*"],"target":null},{"grantable":false,"kind":"index","object":"* (all_access)","privileges":["*"],"target":null}],"input":{"grants":{"attributes":["built-in","mapped: all_access","backend roles: admin"],"host":null,"limit":null,"login":true,"member-of":[],"name":"admin","role":false,"superuser":true,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"role","object":"all_access","privileges":["granted role"],"target":null},{"grantable":false,"kind":"role","object":"writer","privileges":["granted role"],"target":null},{"grantable":false,"kind":"server","object":"cluster (all_access)","privileges":["*"],"target":null},{"grantable":false,"kind":"index","object":"* (all_access)","privileges":["*"],"target":null},{"grantable":false,"kind":"index","object":"orders* (writer)","privileges":["write","read"],"target":null}],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":true,"member-of":["all_access","writer"],"name":"ann","role":false,"superuser":true,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"mapped role","object":"ops_role","privileges":["by rolesmapping"],"target":null},{"grantable":false,"kind":"mapped role","object":"writer","privileges":["by rolesmapping"],"target":null},{"grantable":false,"kind":"server","object":"cluster (ops_role)","privileges":["cluster_monitor"],"target":null},{"grantable":false,"kind":"index","object":"orders* (writer)","privileges":["write","read"],"target":null}],"input":{"grants":{"attributes":["built-in","mapped: ops_role, writer","backend roles: team-b, ops"],"host":null,"limit":null,"login":true,"member-of":[],"name":"bob","role":false,"superuser":false,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"mapped role","object":"ops_role","privileges":["by rolesmapping"],"target":null},{"grantable":false,"kind":"server","object":"cluster (ops_role)","privileges":["cluster_monitor"],"target":null}],"input":{"grants":{"attributes":["mapped: ops_role"],"host":null,"limit":null,"login":true,"member-of":[],"name":"cem","role":false,"superuser":false,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"server","object":"cluster (all_access)","privileges":["*"],"target":null},{"grantable":false,"kind":"index","object":"* (all_access)","privileges":["*"],"target":null}],"input":{"grants":{"attributes":["built-in"],"host":null,"limit":null,"login":false,"member-of":[],"name":"all_access","role":true,"superuser":true,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"server","object":"cluster (ops_role)","privileges":["cluster_monitor"],"target":null}],"input":{"grants":{"attributes":["built-in"],"host":null,"limit":null,"login":false,"member-of":[],"name":"ops_role","role":true,"superuser":false,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}
+{"answer":[{"grantable":false,"kind":"index","object":"orders* (writer)","privileges":["write","read"],"target":null}],"input":{"grants":{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"writer","role":true,"superuser":false,"valid-until":null},"roles":{"all_access":{"cluster_permissions":["*"],"index_permissions":[{"allowed_actions":["*"],"index_patterns":["*"]}],"reserved":true},"ops_role":{"cluster_permissions":["cluster_monitor"],"static":true},"secret":{"hidden":true},"writer":{"index_permissions":[{"allowed_actions":["write","read"],"index_patterns":["orders*"]}]}}}}

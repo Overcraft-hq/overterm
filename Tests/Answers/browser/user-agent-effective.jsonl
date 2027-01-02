@@ -1,0 +1,12 @@
+{"answer":null,"input":{"custom":false,"develop":null,"deviceAgent":false,"preset":null}}
+{"answer":null,"input":{"custom":false,"develop":null,"deviceAgent":false,"preset":"iPhone"}}
+{"answer":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1","input":{"custom":false,"develop":null,"deviceAgent":true,"preset":"iPhone"}}
+{"answer":"Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1","input":{"custom":false,"develop":null,"deviceAgent":true,"preset":"iPad"}}
+{"answer":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15","input":{"custom":false,"develop":null,"deviceAgent":true,"preset":"laptop"}}
+{"answer":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1","input":{"custom":true,"develop":null,"deviceAgent":true,"preset":""}}
+{"answer":"Develop/1","input":{"custom":false,"develop":"Develop/1","deviceAgent":false,"preset":null}}
+{"answer":"Develop/1","input":{"custom":false,"develop":"Develop/1","deviceAgent":false,"preset":"iPhone"}}
+{"answer":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1","input":{"custom":false,"develop":"Develop/1","deviceAgent":true,"preset":"iPhone"}}
+{"answer":"Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1","input":{"custom":false,"develop":"Develop/1","deviceAgent":true,"preset":"iPad"}}
+{"answer":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15","input":{"custom":false,"develop":"Develop/1","deviceAgent":true,"preset":"laptop"}}
+{"answer":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1","input":{"custom":true,"develop":"Develop/1","deviceAgent":true,"preset":""}}

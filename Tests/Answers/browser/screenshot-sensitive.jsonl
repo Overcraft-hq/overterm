@@ -1,0 +1,20 @@
+{"answer":true,"input":{"type":"password"}}
+{"answer":true,"input":{"type":"PASSWORD"}}
+{"answer":false,"input":{"ac":"username","type":"text"}}
+{"answer":true,"input":{"ac":"current-password"}}
+{"answer":true,"input":{"ac":"section-a cc-number"}}
+{"answer":true,"input":{"ac":"one-time-code"}}
+{"answer":true,"input":{"name":"api_token"}}
+{"answer":true,"input":{"id":"userPassword"}}
+{"answer":false,"input":{"name":"email"}}
+{"answer":true,"input":{"label":"API key"}}
+{"answer":true,"input":{"label":"Your PIN"}}
+{"answer":true,"input":{"label":"Pin the tab"}}
+{"answer":true,"input":{"label":"Secret key (keep it)"}}
+{"answer":false,"input":{"label":"Search"}}
+{"answer":true,"input":{"value":"ghp_abcdefghijklmnopqrstuvwxyz0123456789"}}
+{"answer":true,"input":{"value":"the s3cr3t-value here"}}
+{"answer":false,"input":{"value":"plain"}}
+{"answer":false,"input":{"value":""}}
+{"answer":true,"input":{"name":"db_pass"}}
+{"answer":true,"input":{"label":"One-time code (OTP)"}}

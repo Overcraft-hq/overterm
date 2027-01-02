@@ -1,0 +1,33 @@
+{"answer":{"layout":"separate","restsAsDomain":false},"input":{"layout":"separate","pages":"asSet"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"separate","pages":"none"}}
+{"answer":{"layout":"folded","restsAsDomain":false},"input":{"layout":"separate","pages":"folded"}}
+{"answer":{"layout":"inline","restsAsDomain":false},"input":{"layout":"inline","pages":"asSet"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"inline","pages":"none"}}
+{"answer":{"layout":"folded","restsAsDomain":false},"input":{"layout":"inline","pages":"folded"}}
+{"answer":{"layout":"folded","restsAsDomain":false},"input":{"layout":"folded","pages":"asSet"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"folded","pages":"none"}}
+{"answer":{"layout":"folded","restsAsDomain":false},"input":{"layout":"folded","pages":"folded"}}
+{"answer":{"layout":"compact","restsAsDomain":true},"input":{"layout":"compact","pages":"asSet"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"compact","pages":"none"}}
+{"answer":{"layout":"compactFolded","restsAsDomain":true},"input":{"layout":"compact","pages":"folded"}}
+{"answer":{"layout":"compactFolded","restsAsDomain":true},"input":{"layout":"compactFolded","pages":"asSet"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"compactFolded","pages":"none"}}
+{"answer":{"layout":"compactFolded","restsAsDomain":true},"input":{"layout":"compactFolded","pages":"folded"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"addressOnly","pages":"asSet"}}
+{"answer":{"layout":"addressOnly","restsAsDomain":false},"input":{"layout":"addressOnly","pages":"none"}}
+{"answer":{"layout":"folded","restsAsDomain":false},"input":{"layout":"addressOnly","pages":"folded"}}
+{"answer":"0 ▾","input":{"foldTitle":0}}
+{"answer":"1 ▾","input":{"foldTitle":1}}
+{"answer":"12 ▾","input":{"foldTitle":12}}
+{"answer":-56,"input":{"roomForPages":300}}
+{"answer":118,"input":{"roomForPages":600}}
+{"answer":350,"input":{"roomForPages":1000}}
+{"answer":132,"input":{"pagesNeed":0}}
+{"answer":132,"input":{"pagesNeed":1}}
+{"answer":500,"input":{"pagesNeed":5}}
+{"answer":"Compact: the page showing is the address","input":{"rowLabel":"compact"}}
+{"answer":"The address, then the pages beside it","input":{"rowLabel":"split"}}
+{"answer":"In a row of their own, under the toolbar","input":{"rowLabel":"separate"}}
+{"answer":"When the browser is narrow","input":{"foldLabel":"auto"}}
+{"answer":"Always","input":{"foldLabel":"always"}}
+{"answer":"Never","input":{"foldLabel":"never"}}

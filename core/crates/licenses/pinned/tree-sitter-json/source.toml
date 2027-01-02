@@ -1,0 +1,6 @@
+name = "tree-sitter-json"
+version = "73076754005a"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-json"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "73076754005a460947cafe8e03a8cf5fa4fa2938"

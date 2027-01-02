@@ -1,0 +1,78 @@
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders","UPDATE users SET name = 'Çağla'","DROP TABLE users","select count(*) from ÜRÜNLER"],"input":{"connection":"shop","search":"","who":"All"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders","select count(*) from ÜRÜNLER"],"input":{"connection":"shop","search":"","who":"You"}}
+{"answer":["UPDATE users SET name = 'Çağla'","DROP TABLE users"],"input":{"connection":"shop","search":"","who":"Agents"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders"],"input":{"connection":"shop","search":"orders","who":"All"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders"],"input":{"connection":"shop","search":"orders","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"orders","who":"Agents"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders"],"input":{"connection":"shop","search":"ORDERS","who":"All"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders"],"input":{"connection":"shop","search":"ORDERS","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"ORDERS","who":"Agents"}}
+{"answer":["DELETE FROM orders"],"input":{"connection":"shop","search":"denied","who":"All"}}
+{"answer":["DELETE FROM orders"],"input":{"connection":"shop","search":"denied","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"denied","who":"Agents"}}
+{"answer":["UPDATE users SET name = 'Çağla'"],"input":{"connection":"shop","search":"claude","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"claude","who":"You"}}
+{"answer":["UPDATE users SET name = 'Çağla'"],"input":{"connection":"shop","search":"claude","who":"Agents"}}
+{"answer":["DROP TABLE users"],"input":{"connection":"shop","search":"codex users","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"codex users","who":"You"}}
+{"answer":["DROP TABLE users"],"input":{"connection":"shop","search":"codex users","who":"Agents"}}
+{"answer":["UPDATE users SET name = 'Çağla'","DROP TABLE users"],"input":{"connection":"shop","search":"users","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"users","who":"You"}}
+{"answer":["UPDATE users SET name = 'Çağla'","DROP TABLE users"],"input":{"connection":"shop","search":"users","who":"Agents"}}
+{"answer":["UPDATE users SET name = 'Çağla'"],"input":{"connection":"shop","search":"çağla","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"çağla","who":"You"}}
+{"answer":["UPDATE users SET name = 'Çağla'"],"input":{"connection":"shop","search":"çağla","who":"Agents"}}
+{"answer":["UPDATE users SET name = 'Çağla'"],"input":{"connection":"shop","search":"ÇAĞLA","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"ÇAĞLA","who":"You"}}
+{"answer":["UPDATE users SET name = 'Çağla'"],"input":{"connection":"shop","search":"ÇAĞLA","who":"Agents"}}
+{"answer":["select count(*) from ÜRÜNLER"],"input":{"connection":"shop","search":"ürünler","who":"All"}}
+{"answer":["select count(*) from ÜRÜNLER"],"input":{"connection":"shop","search":"ürünler","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"ürünler","who":"Agents"}}
+{"answer":[],"input":{"connection":"shop","search":"nothing","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"nothing","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"nothing","who":"Agents"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders"],"input":{"connection":"shop","search":"  from   orders ","who":"All"}}
+{"answer":["SELECT * FROM Orders WHERE id = 1","DELETE FROM orders"],"input":{"connection":"shop","search":"  from   orders ","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"  from   orders ","who":"Agents"}}
+{"answer":[],"input":{"connection":"shop","search":"session","who":"All"}}
+{"answer":[],"input":{"connection":"shop","search":"session","who":"You"}}
+{"answer":[],"input":{"connection":"shop","search":"session","who":"Agents"}}
+{"answer":["GET session:1"],"input":{"connection":"cache","search":"","who":"All"}}
+{"answer":["GET session:1"],"input":{"connection":"cache","search":"","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"orders","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"orders","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"orders","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"ORDERS","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"ORDERS","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"ORDERS","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"denied","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"denied","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"denied","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"claude","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"claude","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"claude","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"codex users","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"codex users","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"codex users","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"users","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"users","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"users","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"çağla","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"çağla","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"çağla","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"ÇAĞLA","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"ÇAĞLA","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"ÇAĞLA","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"ürünler","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"ürünler","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"ürünler","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"nothing","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"nothing","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"nothing","who":"Agents"}}
+{"answer":[],"input":{"connection":"cache","search":"  from   orders ","who":"All"}}
+{"answer":[],"input":{"connection":"cache","search":"  from   orders ","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"  from   orders ","who":"Agents"}}
+{"answer":["GET session:1"],"input":{"connection":"cache","search":"session","who":"All"}}
+{"answer":["GET session:1"],"input":{"connection":"cache","search":"session","who":"You"}}
+{"answer":[],"input":{"connection":"cache","search":"session","who":"Agents"}}

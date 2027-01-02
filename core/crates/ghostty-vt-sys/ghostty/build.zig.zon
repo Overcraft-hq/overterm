@@ -1,0 +1,17 @@
+// Ghostty's source, for build.rs: v1.4.0's commit, and the hash of what is in
+// it, which Zig checks when it fetches. Its own dependencies are pinned the
+// same way by its build.zig.zon. To bump: the commit in `url` and in
+// build.rs, then `zig build --fetch` here says the new hash.
+.{
+    .name = .overterm_ghostty_vt,
+    .version = "0.0.0",
+    .paths = .{""},
+    .fingerprint = 0x2a3fb3ea628fe7ec,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .ghostty = .{
+            .url = "https://github.com/ghostty-org/ghostty/archive/83fb95624b0439ee660c2679b43b38c8b63769cd.tar.gz",
+            .hash = "ghostty-1.4.0-5UdBC-qohwWqLS0BImOz05t4hVyTwbaKslyTPvKYvAtE",
+        },
+    },
+}

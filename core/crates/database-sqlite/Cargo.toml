@@ -1,0 +1,23 @@
+[package]
+name = "overterm-database-sqlite"
+description = "A SQLite file as a database connection: SQLite's own library, built in, read through its C interface as the Swift app reads the system's"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures = { workspace = true, features = ["executor"] }
+# The page's "changed" time, in this computer's zone.
+jiff.workspace = true
+# SQLite itself, compiled in: macOS has one, Linux and Windows may not.
+libsqlite3-sys = { version = "0.41", features = ["bundled"] }
+overterm-database = { path = "../database" }
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
+tempfile.workspace = true

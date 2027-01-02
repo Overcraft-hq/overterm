@@ -1,0 +1,97 @@
+* [33mcommit 119cc0ab3202639d4d2e0a19d419348e584cccfa[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+[31m|[m Author: Someone <someone@example.com>
+[31m|[m Date:   Tue Nov 14 22:31:40 2023 +0000
+[31m|[m 
+[31m|[m     area: change 11, with a subject that is long enough to be wrapped or cut at the side
+[31m|[m 
+* [33mcommit ae9da06532178a605a16c805b431f53ebf6a919b[m
+[31m|[m Author: Someone <someone@example.com>
+[31m|[m Date:   Tue Nov 14 22:30:00 2023 +0000
+[31m|[m 
+[31m|[m     area: change 10, with a subject that is long enough to be wrapped or cut at the side
+[31m|[m   
+*   [33mcommit 94ca9016979a7ad11f338c5fdb07c50619b4cc48[m
+[32m|[m[33m\[m  Merge: 3730190 c06d96f
+[32m|[m [33m|[m Author: Someone <someone@example.com>
+[32m|[m [33m|[m Date:   Tue Nov 14 22:28:40 2023 +0000
+[32m|[m [33m|[m 
+[32m|[m [33m|[m     Merge topic-6
+[32m|[m [33m|[m 
+[32m|[m * [33mcommit c06d96f3c946bb4bcd52a0047363364d5f5c5496[m[33m ([m[1;32mtopic-6[m[33m)[m
+[32m|[m [33m|[m Author: Someone <someone@example.com>
+[32m|[m [33m|[m Date:   Tue Nov 14 22:28:30 2023 +0000
+[32m|[m [33m|[m 
+[32m|[m [33m|[m     topic-6: düzeltme 修正
+[32m|[m [33m|[m 
+* [33m|[m [33mcommit 3730190defbe4ad7c83a28bc232856ea60bd721e[m
+[33m|[m [33m|[m Author: Someone <someone@example.com>
+[33m|[m [33m|[m Date:   Tue Nov 14 22:28:20 2023 +0000
+[33m|[m [33m|[m 
+[33m|[m [33m|[m     area: change 9, with a subject that is long enough to be wrapped or cut at the side
+[33m|[m [33m|[m 
+* [33m|[m [33mcommit a4e8bd4910a4b4ddd1226d73b84f420d01d42291[m
+[33m|[m [33m|[m Author: Someone <someone@example.com>
+[33m|[m [33m|[m Date:   Tue Nov 14 22:26:40 2023 +0000
+[33m|[m [33m|[m 
+[33m|[m [33m|[m     area: change 8, with a subject that is long enough to be wrapped or cut at the side
+[33m|[m [33m|[m 
+* [33m|[m [33mcommit 8835fd512ed8321d7bd5ab2069a65bd48cddb1d5[m
+[33m|[m[33m/[m  Author: Someone <someone@example.com>
+[33m|[m   Date:   Tue Nov 14 22:25:00 2023 +0000
+[33m|[m   
+[33m|[m       area: change 7, with a subject that is long enough to be wrapped or cut at the side
+[33m|[m 
+* [33mcommit cb83a29a08f8aca3210300cdc1441f09155cf76d[m
+[33m|[m Author: Someone <someone@example.com>
+[33m|[m Date:   Tue Nov 14 22:23:20 2023 +0000
+[33m|[m 
+[33m|[m     area: change 6, with a subject that is long enough to be wrapped or cut at the side
+[33m|[m   
+*   [33mcommit 11104b191967c629892cc67dfac3f19f67c503fc[m
+[34m|[m[35m\[m  Merge: 4edb1eb cb14088
+[34m|[m [35m|[m Author: Someone <someone@example.com>
+[34m|[m [35m|[m Date:   Tue Nov 14 22:22:00 2023 +0000
+[34m|[m [35m|[m 
+[34m|[m [35m|[m     Merge topic-3
+[34m|[m [35m|[m 
+[34m|[m * [33mcommit cb140887fa4d717dfc8940ba5cb8dee1577167e4[m[33m ([m[1;32mtopic-3[m[33m)[m
+[34m|[m [35m|[m Author: Someone <someone@example.com>
+[34m|[m [35m|[m Date:   Tue Nov 14 22:21:50 2023 +0000
+[34m|[m [35m|[m 
+[34m|[m [35m|[m     topic-3: düzeltme 修正
+[34m|[m [35m|[m 
+* [35m|[m [33mcommit 4edb1eb747359134ecf4740cf64d7a32919df6e7[m
+[35m|[m [35m|[m Author: Someone <someone@example.com>
+[35m|[m [35m|[m Date:   Tue Nov 14 22:21:40 2023 +0000
+[35m|[m [35m|[m 
+[35m|[m [35m|[m     area: change 5, with a subject that is long enough to be wrapped or cut at the side
+[35m|[m [35m|[m 
+* [35m|[m [33mcommit b0d45d752af5e3c10b69b90e7d580337237ae4ea[m
+[35m|[m[35m/[m  Author: Someone <someone@example.com>
+[35m|[m   Date:   Tue Nov 14 22:20:00 2023 +0000
+[35m|[m   
+[35m|[m       area: change 4, with a subject that is long enough to be wrapped or cut at the side
+[35m|[m 
+* [33mcommit 328333e192f15947749f4d331071498b26771c64[m
+[35m|[m Author: Someone <someone@example.com>
+[35m|[m Date:   Tue Nov 14 22:18:20 2023 +0000
+[35m|[m 
+[35m|[m     area: change 3, with a subject that is long enough to be wrapped or cut at the side
+[35m|[m 
+* [33mcommit 2b95e3d2efe7b08a0110664e3238917c9a96331f[m
+[35m|[m Author: Someone <someone@example.com>
+[35m|[m Date:   Tue Nov 14 22:16:40 2023 +0000
+[35m|[m 
+[35m|[m     area: change 2, with a subject that is long enough to be wrapped or cut at the side
+[35m|[m 
+* [33mcommit fd876001dc49b626e14ceb70d8232374b1de60ce[m
+[35m|[m Author: Someone <someone@example.com>
+[35m|[m Date:   Tue Nov 14 22:15:00 2023 +0000
+[35m|[m 
+[35m|[m     area: change 1, with a subject that is long enough to be wrapped or cut at the side
+[35m|[m 
+* [33mcommit fce2eefa7763aca4c8d76f8ef2deca79c5014301[m
+  Author: Someone <someone@example.com>
+  Date:   Tue Nov 14 22:13:20 2023 +0000
+  
+      area: change 0, with a subject that is long enough to be wrapped or cut at the side

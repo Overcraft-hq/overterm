@@ -1,0 +1,9 @@
+name = "image-blob-reduce"
+version = "3.0.1"
+license = "MIT"
+url = "https://github.com/nodeca/image-blob-reduce"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-/VmmWgIryG/wcn4TVrV7cC4mlfUC/oyiKIfSg5eVM3Ten/c1c34RJhMYKCWTnoSMHSqXLt3tsrBR4Q2HInvN+Q=="
+packages = ["image-blob-reduce@3.0.1"]

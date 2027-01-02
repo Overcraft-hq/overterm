@@ -1,0 +1,5 @@
+{"answer":{"line":null,"panels":[]},"input":[]}
+{"answer":{"line":"Docker hidden — not found on this Mac","panels":["docker"]},"input":["docker"]}
+{"answer":{"line":"Docker, Terraform hidden — not found on this Mac","panels":["docker","terraform"]},"input":["terraform","docker"]}
+{"answer":{"line":"Kubernetes hidden — not found on this Mac","panels":["kubernetes"]},"input":["notes","kubernetes","nothing"]}
+{"answer":{"line":"Docker hidden — not found on this Mac","panels":["docker"]},"input":["docker","docker"]}

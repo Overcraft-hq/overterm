@@ -1,0 +1,10 @@
+{"answer":{"line":2,"text":"a\nmoved {}\n\nb\nc\n"},"input":{"insert":"moved {}\n\n","line":2,"text":"a\nb\nc\n"}}
+{"answer":{"line":1,"text":"x\na\nb"},"input":{"insert":"x","line":1,"text":"a\nb"}}
+{"answer":{"line":3,"text":"a\nb\nx\n"},"input":{"insert":"x\n","line":3,"text":"a\nb"}}
+{"answer":{"line":3,"text":"a\nb\nx\n"},"input":{"insert":"x\n","line":9,"text":"a\nb"}}
+{"answer":{"line":3,"text":"a\nb\nx\n"},"input":{"insert":"x\n","line":0,"text":"a\nb"}}
+{"answer":{"line":4,"text":"a\nb\n\nremoved {}\n"},"input":{"insert":"\nremoved {}\n","line":null,"text":"a\nb"}}
+{"answer":{"line":2,"text":"a\nx"},"input":{"insert":"x","line":null,"text":"a\n"}}
+{"answer":{"line":2,"text":"\nx\n"},"input":{"insert":"\nx\n","line":null,"text":""}}
+{"answer":{"line":1,"text":"x\n"},"input":{"insert":"x\n","line":1,"text":""}}
+{"answer":{"line":1,"text":"moved {\n  from = a.b\n}\n  indented\n"},"input":{"insert":"moved {\n  from = a.b\n}\n","line":1,"text":"  indented\n"}}

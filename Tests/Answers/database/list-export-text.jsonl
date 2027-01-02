@@ -1,0 +1,12 @@
+{"answer":"NAME,STATUS,AGE\nweb-1,Running,3m\n'=evil(),-1,'-x\n","input":{"columns":["NAME","STATUS","AGE"],"format":"csv","list":"pods","rows":[["web-1","Running","3m"],["=evil()","-1","-x"]]}}
+{"answer":"NAME\tSTATUS\tAGE\nweb-1\tRunning\t3m\n'=evil()\t-1\t'-x","input":{"columns":["NAME","STATUS","AGE"],"format":"tsv","list":"pods","rows":[["web-1","Running","3m"],["=evil()","-1","-x"]]}}
+{"answer":"\"a,b\",\"c\"\"d\"\n\"one, two\",\"say \"\"hi\"\"\"\n\"line\nbreak\",\"cr\rhere\"\n","input":{"columns":["a,b","c\"d"],"format":"csv","list":"quoted","rows":[["one, two","say \"hi\""],["line\nbreak","cr\rhere"]]}}
+{"answer":"a,b\tc\"d\none, two\tsay \"hi\"\nline break\tcr here","input":{"columns":["a,b","c\"d"],"format":"tsv","list":"quoted","rows":[["one, two","say \"hi\""],["line\nbreak","cr\rhere"]]}}
+{"answer":"'=NAME,'@who\n'+1,'\tTab\n","input":{"columns":["=NAME","@who"],"format":"csv","list":"formula header","rows":[["+1","\tTab"]]}}
+{"answer":"'=NAME\t'@who\n'+1\t' Tab","input":{"columns":["=NAME","@who"],"format":"tsv","list":"formula header","rows":[["+1","\tTab"]]}}
+{"answer":"A\n","input":{"columns":["A"],"format":"csv","list":"empty","rows":[]}}
+{"answer":"A","input":{"columns":["A"],"format":"tsv","list":"empty","rows":[]}}
+{"answer":"A,B\nonly\nx,y,z\n","input":{"columns":["A","B"],"format":"csv","list":"ragged","rows":[["only"],["x","y","z"]]}}
+{"answer":"A\tB\nonly\nx\ty\tz","input":{"columns":["A","B"],"format":"tsv","list":"ragged","rows":[["only"],["x","y","z"]]}}
+{"answer":"名前\né\n'-😀\n","input":{"columns":["名前"],"format":"csv","list":"unicode","rows":[["é"],["-😀"]]}}
+{"answer":"名前\né\n'-😀","input":{"columns":["名前"],"format":"tsv","list":"unicode","rows":[["é"],["-😀"]]}}

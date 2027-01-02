@@ -1,0 +1,293 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[],"title":"Server"},{"fields":[["Database","database"]],"title":"Database"},{"fields":[["Database","database"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":"As system.grants says them; “revoked” is a partial revoke.","login":true,"no-grants":"None of its own — it may still have its roles'.","noun":"User","password-note":"The password is sent as its salted SHA-256 hash (sha256_hash) — never in the clear, and never kept here.","sql":true,"superuser":null,"valid-until":true},"input":{"form":"clickhouse"}}
+{"answer":[{"shown":"CREATE USER `ann` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"CREATE USER `ann` IDENTIFIED WITH sha256_hash BY 'fdd7677991095fd0f1bc0d28dd89d828d7a97c5dd38bb190240d72ad3a33c570' SALT '000306090c0f1215181b1e2124272a2d'"}],"input":{"create":"plain"}}
+{"answer":[{"shown":"CREATE USER `Ann_1$#` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"CREATE USER `Ann_1$#` IDENTIFIED WITH sha256_hash BY '788e6a6aeacfcd8323d1198b71c3bef1620831d3caeebbd9f9d3b9e9a19a9e6a' SALT '000306090c0f1215181b1e2124272a2d'"}],"input":{"create":"mixed"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":[{"shown":"CREATE ROLE `readers`","sql":"CREATE ROLE `readers`"}],"input":{"create":"role"}}
+{"answer":{"refused":"A role has no password — or tick Logs in."},"input":{"create":"role-password"}}
+{"answer":[{"shown":"CREATE USER `ann` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d' VALID UNTIL '2027-01-31'","sql":"CREATE USER `ann` IDENTIFIED WITH sha256_hash BY '12f36c78e144842418781f313679f971a3c5f470b66518e957c4fb93e34b881f' SALT '000306090c0f1215181b1e2124272a2d' VALID UNTIL '2027-01-31'"}],"input":{"create":"dated"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"bad-date"}}
+{"answer":[{"shown":"CREATE USER `a\"b` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"CREATE USER `a\"b` IDENTIFIED WITH sha256_hash BY '12f36c78e144842418781f313679f971a3c5f470b66518e957c4fb93e34b881f' SALT '000306090c0f1215181b1e2124272a2d'"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"CREATE USER `ann` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"CREATE USER `ann` IDENTIFIED WITH sha256_hash BY '195b9f44114f69db092c71ec875810ea7a4b40e0944c56b7c934bfc5338af0fc' SALT '000306090c0f1215181b1e2124272a2d'"}],"input":{"create":"quoted-password"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"CREATE USER `Ünal` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"CREATE USER `Ünal` IDENTIFIED WITH sha256_hash BY '41db50b20b12ceaadf732f3306be8812c2b3f34b3507f560fa3cdc263bc47443' SALT '000306090c0f1215181b1e2124272a2d'"}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"CREATE USER `1st` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"CREATE USER `1st` IDENTIFIED WITH sha256_hash BY '12f36c78e144842418781f313679f971a3c5f470b66518e957c4fb93e34b881f' SALT '000306090c0f1215181b1e2124272a2d'"}],"input":{"create":"digit"}}
+{"answer":{"shown":"ALTER USER `ann` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `ann` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"DROP USER `ann`","sql":"DROP USER `ann`"},"input":{"drop":"ann"}}
+{"answer":{"shown":"GRANT `readers` TO `ann`","sql":"GRANT `readers` TO `ann`"},"input":{"grant-role":"ann"}}
+{"answer":{"shown":"GRANT `ann` TO `ann`","sql":"GRANT `ann` TO `ann`"},"input":{"role-of":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":true,"input":{"offers":"grant","on":"ann"}}
+{"answer":true,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"ann"}}
+{"answer":{"shown":"REVOKE `readers` FROM `ann`","sql":"REVOKE `readers` FROM `ann`"},"input":{"from":"ann","revoke":0}}
+{"answer":{"shown":"REVOKE `we\"ird` FROM `ann`","sql":"REVOKE `we\"ird` FROM `ann`"},"input":{"from":"ann","revoke":1}}
+{"answer":null,"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `ann`","sql":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `ann`"},"input":{"from":"ann","revoke":4}}
+{"answer":{"shown":"REVOKE SELECT ON `ORDERS` FROM `ann`","sql":"REVOKE SELECT ON `ORDERS` FROM `ann`"},"input":{"from":"ann","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `ann`","sql":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `ann`"},"input":{"from":"ann","revoke":6}}
+{"answer":{"shown":"REVOKE SHOW ON `shop`.* FROM `ann`","sql":"REVOKE SHOW ON `shop`.* FROM `ann`"},"input":{"from":"ann","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON *.* FROM `ann`","sql":"REVOKE ALL ON *.* FROM `ann`"},"input":{"from":"ann","revoke":8}}
+{"answer":null,"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":{"shown":"ALTER USER `mixed Case` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `mixed Case` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"mixed Case","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"DROP USER `mixed Case`","sql":"DROP USER `mixed Case`"},"input":{"drop":"mixed Case"}}
+{"answer":{"shown":"GRANT `readers` TO `mixed Case`","sql":"GRANT `readers` TO `mixed Case`"},"input":{"grant-role":"mixed Case"}}
+{"answer":{"shown":"GRANT `mixed Case` TO `ann`","sql":"GRANT `mixed Case` TO `ann`"},"input":{"role-of":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"mixed Case"}}
+{"answer":{"shown":"REVOKE `readers` FROM `mixed Case`","sql":"REVOKE `readers` FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":0}}
+{"answer":{"shown":"REVOKE `we\"ird` FROM `mixed Case`","sql":"REVOKE `we\"ird` FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":1}}
+{"answer":null,"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `mixed Case`","sql":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":4}}
+{"answer":{"shown":"REVOKE SELECT ON `ORDERS` FROM `mixed Case`","sql":"REVOKE SELECT ON `ORDERS` FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `mixed Case`","sql":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":6}}
+{"answer":{"shown":"REVOKE SHOW ON `shop`.* FROM `mixed Case`","sql":"REVOKE SHOW ON `shop`.* FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON *.* FROM `mixed Case`","sql":"REVOKE ALL ON *.* FROM `mixed Case`"},"input":{"from":"mixed Case","revoke":8}}
+{"answer":null,"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":{"shown":"ALTER USER `readers` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `readers` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"role","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"DROP ROLE `readers`","sql":"DROP ROLE `readers`"},"input":{"drop":"role"}}
+{"answer":{"shown":"GRANT `readers` TO `readers`","sql":"GRANT `readers` TO `readers`"},"input":{"grant-role":"role"}}
+{"answer":{"shown":"GRANT `readers` TO `ann`","sql":"GRANT `readers` TO `ann`"},"input":{"role-of":"role"}}
+{"answer":false,"input":{"offers":"password","on":"role"}}
+{"answer":true,"input":{"offers":"grant","on":"role"}}
+{"answer":true,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":["DBA"],"input":{"role-candidates":"role"}}
+{"answer":{"shown":"REVOKE `readers` FROM `readers`","sql":"REVOKE `readers` FROM `readers`"},"input":{"from":"role","revoke":0}}
+{"answer":{"shown":"REVOKE `we\"ird` FROM `readers`","sql":"REVOKE `we\"ird` FROM `readers`"},"input":{"from":"role","revoke":1}}
+{"answer":null,"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `readers`","sql":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `readers`"},"input":{"from":"role","revoke":4}}
+{"answer":{"shown":"REVOKE SELECT ON `ORDERS` FROM `readers`","sql":"REVOKE SELECT ON `ORDERS` FROM `readers`"},"input":{"from":"role","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `readers`","sql":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `readers`"},"input":{"from":"role","revoke":6}}
+{"answer":{"shown":"REVOKE SHOW ON `shop`.* FROM `readers`","sql":"REVOKE SHOW ON `shop`.* FROM `readers`"},"input":{"from":"role","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON *.* FROM `readers`","sql":"REVOKE ALL ON *.* FROM `readers`"},"input":{"from":"role","revoke":8}}
+{"answer":null,"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":{"shown":"ALTER USER `default` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `default` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"config","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"config","to":""}}
+{"answer":{"shown":"DROP USER `default`","sql":"DROP USER `default`"},"input":{"drop":"config"}}
+{"answer":{"shown":"GRANT `readers` TO `default`","sql":"GRANT `readers` TO `default`"},"input":{"grant-role":"config"}}
+{"answer":{"shown":"GRANT `default` TO `ann`","sql":"GRANT `default` TO `ann`"},"input":{"role-of":"config"}}
+{"answer":false,"input":{"offers":"password","on":"config"}}
+{"answer":false,"input":{"offers":"grant","on":"config"}}
+{"answer":false,"input":{"offers":"grant-role","on":"config"}}
+{"answer":false,"input":{"offers":"drop","on":"config"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"config"}}
+{"answer":null,"input":{"from":"config","revoke":0}}
+{"answer":null,"input":{"from":"config","revoke":1}}
+{"answer":null,"input":{"from":"config","revoke":2}}
+{"answer":null,"input":{"from":"config","revoke":3}}
+{"answer":null,"input":{"from":"config","revoke":4}}
+{"answer":null,"input":{"from":"config","revoke":5}}
+{"answer":null,"input":{"from":"config","revoke":6}}
+{"answer":null,"input":{"from":"config","revoke":7}}
+{"answer":null,"input":{"from":"config","revoke":8}}
+{"answer":null,"input":{"from":"config","revoke":9}}
+{"answer":null,"input":{"from":"config","revoke":10}}
+{"answer":{"shown":"ALTER USER `ldapper` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `ldapper` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"ldap","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ldap","to":""}}
+{"answer":{"shown":"DROP USER `ldapper`","sql":"DROP USER `ldapper`"},"input":{"drop":"ldap"}}
+{"answer":{"shown":"GRANT `readers` TO `ldapper`","sql":"GRANT `readers` TO `ldapper`"},"input":{"grant-role":"ldap"}}
+{"answer":{"shown":"GRANT `ldapper` TO `ann`","sql":"GRANT `ldapper` TO `ann`"},"input":{"role-of":"ldap"}}
+{"answer":false,"input":{"offers":"password","on":"ldap"}}
+{"answer":false,"input":{"offers":"grant","on":"ldap"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ldap"}}
+{"answer":false,"input":{"offers":"drop","on":"ldap"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"ldap"}}
+{"answer":null,"input":{"from":"ldap","revoke":0}}
+{"answer":null,"input":{"from":"ldap","revoke":1}}
+{"answer":null,"input":{"from":"ldap","revoke":2}}
+{"answer":null,"input":{"from":"ldap","revoke":3}}
+{"answer":null,"input":{"from":"ldap","revoke":4}}
+{"answer":null,"input":{"from":"ldap","revoke":5}}
+{"answer":null,"input":{"from":"ldap","revoke":6}}
+{"answer":null,"input":{"from":"ldap","revoke":7}}
+{"answer":null,"input":{"from":"ldap","revoke":8}}
+{"answer":null,"input":{"from":"ldap","revoke":9}}
+{"answer":null,"input":{"from":"ldap","revoke":10}}
+{"answer":{"shown":"ALTER USER `DBA` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `DBA` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"oracles","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"oracles","to":""}}
+{"answer":{"shown":"DROP ROLE `DBA`","sql":"DROP ROLE `DBA`"},"input":{"drop":"oracles"}}
+{"answer":{"shown":"GRANT `readers` TO `DBA`","sql":"GRANT `readers` TO `DBA`"},"input":{"grant-role":"oracles"}}
+{"answer":{"shown":"GRANT `DBA` TO `ann`","sql":"GRANT `DBA` TO `ann`"},"input":{"role-of":"oracles"}}
+{"answer":false,"input":{"offers":"password","on":"oracles"}}
+{"answer":true,"input":{"offers":"grant","on":"oracles"}}
+{"answer":true,"input":{"offers":"grant-role","on":"oracles"}}
+{"answer":true,"input":{"offers":"drop","on":"oracles"}}
+{"answer":["readers"],"input":{"role-candidates":"oracles"}}
+{"answer":{"shown":"REVOKE `readers` FROM `DBA`","sql":"REVOKE `readers` FROM `DBA`"},"input":{"from":"oracles","revoke":0}}
+{"answer":{"shown":"REVOKE `we\"ird` FROM `DBA`","sql":"REVOKE `we\"ird` FROM `DBA`"},"input":{"from":"oracles","revoke":1}}
+{"answer":null,"input":{"from":"oracles","revoke":2}}
+{"answer":null,"input":{"from":"oracles","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `DBA`","sql":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `DBA`"},"input":{"from":"oracles","revoke":4}}
+{"answer":{"shown":"REVOKE SELECT ON `ORDERS` FROM `DBA`","sql":"REVOKE SELECT ON `ORDERS` FROM `DBA`"},"input":{"from":"oracles","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `DBA`","sql":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `DBA`"},"input":{"from":"oracles","revoke":6}}
+{"answer":{"shown":"REVOKE SHOW ON `shop`.* FROM `DBA`","sql":"REVOKE SHOW ON `shop`.* FROM `DBA`"},"input":{"from":"oracles","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON *.* FROM `DBA`","sql":"REVOKE ALL ON *.* FROM `DBA`"},"input":{"from":"oracles","revoke":8}}
+{"answer":null,"input":{"from":"oracles","revoke":9}}
+{"answer":null,"input":{"from":"oracles","revoke":10}}
+{"answer":{"shown":"ALTER USER `we\"ird` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `we\"ird` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"quoted","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"quoted","to":""}}
+{"answer":{"shown":"DROP USER `we\"ird`","sql":"DROP USER `we\"ird`"},"input":{"drop":"quoted"}}
+{"answer":{"shown":"GRANT `readers` TO `we\"ird`","sql":"GRANT `readers` TO `we\"ird`"},"input":{"grant-role":"quoted"}}
+{"answer":{"shown":"GRANT `we\"ird` TO `ann`","sql":"GRANT `we\"ird` TO `ann`"},"input":{"role-of":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"quoted"}}
+{"answer":{"shown":"REVOKE `readers` FROM `we\"ird`","sql":"REVOKE `readers` FROM `we\"ird`"},"input":{"from":"quoted","revoke":0}}
+{"answer":{"shown":"REVOKE `we\"ird` FROM `we\"ird`","sql":"REVOKE `we\"ird` FROM `we\"ird`"},"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `we\"ird`","sql":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `we\"ird`"},"input":{"from":"quoted","revoke":4}}
+{"answer":{"shown":"REVOKE SELECT ON `ORDERS` FROM `we\"ird`","sql":"REVOKE SELECT ON `ORDERS` FROM `we\"ird`"},"input":{"from":"quoted","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `we\"ird`","sql":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `we\"ird`"},"input":{"from":"quoted","revoke":6}}
+{"answer":{"shown":"REVOKE SHOW ON `shop`.* FROM `we\"ird`","sql":"REVOKE SHOW ON `shop`.* FROM `we\"ird`"},"input":{"from":"quoted","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON *.* FROM `we\"ird`","sql":"REVOKE ALL ON *.* FROM `we\"ird`"},"input":{"from":"quoted","revoke":8}}
+{"answer":null,"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"A name, please."},"input":{"grant-role":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"role-of":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":true,"input":{"offers":"grant","on":"blank"}}
+{"answer":true,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":{"shown":"ALTER USER `ann` IDENTIFIED WITH sha256_hash BY '••••••••' SALT '000306090c0f1215181b1e2124272a2d'","sql":"ALTER USER `ann` IDENTIFIED WITH sha256_hash BY 'dfe8c1175b9b32bfc191fa48174a72c6b1848c4ea4e696b355a9e6ac74a478fc' SALT '000306090c0f1215181b1e2124272a2d'"},"input":{"password":"member","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"DROP USER `ann`","sql":"DROP USER `ann`"},"input":{"drop":"member"}}
+{"answer":{"shown":"GRANT `readers` TO `ann`","sql":"GRANT `readers` TO `ann`"},"input":{"grant-role":"member"}}
+{"answer":{"shown":"GRANT `ann` TO `ann`","sql":"GRANT `ann` TO `ann`"},"input":{"role-of":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":true,"input":{"offers":"grant","on":"member"}}
+{"answer":true,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":["DBA"],"input":{"role-candidates":"member"}}
+{"answer":{"shown":"REVOKE `readers` FROM `ann`","sql":"REVOKE `readers` FROM `ann`"},"input":{"from":"member","revoke":0}}
+{"answer":{"shown":"REVOKE `we\"ird` FROM `ann`","sql":"REVOKE `we\"ird` FROM `ann`"},"input":{"from":"member","revoke":1}}
+{"answer":null,"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `ann`","sql":"REVOKE SELECT, UPDATE ON `SHOP`.`ORDERS` FROM `ann`"},"input":{"from":"member","revoke":4}}
+{"answer":{"shown":"REVOKE SELECT ON `ORDERS` FROM `ann`","sql":"REVOKE SELECT ON `ORDERS` FROM `ann`"},"input":{"from":"member","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `ann`","sql":"REVOKE SELECT, ALTER UPDATE, dictGet ON `shop`.`orders` FROM `ann`"},"input":{"from":"member","revoke":6}}
+{"answer":{"shown":"REVOKE SHOW ON `shop`.* FROM `ann`","sql":"REVOKE SHOW ON `shop`.* FROM `ann`"},"input":{"from":"member","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON *.* FROM `ann`","sql":"REVOKE ALL ON *.* FROM `ann`"},"input":{"from":"member","revoke":8}}
+{"answer":null,"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":["server"],"input":{"fields":["shop","orders"],"target":"Server"}}
+{"answer":["server"],"input":{"fields":["only"],"target":"Server"}}
+{"answer":["server"],"input":{"fields":[],"target":"Server"}}
+{"answer":["database","shop"],"input":{"fields":["shop","orders"],"target":"Database"}}
+{"answer":["database","only"],"input":{"fields":["only"],"target":"Database"}}
+{"answer":["database",""],"input":{"fields":[],"target":"Database"}}
+{"answer":["table","shop","orders"],"input":{"fields":["shop","orders"],"target":"Table"}}
+{"answer":["table","only",""],"input":{"fields":["only"],"target":"Table"}}
+{"answer":["table","",""],"input":{"fields":[],"target":"Table"}}
+{"answer":["ALL","SELECT","INSERT","ALTER","DROP","TRUNCATE","OPTIMIZE","SHOW","CREATE","KILL QUERY","ACCESS MANAGEMENT","SYSTEM","dictGet"],"input":{"privileges":"server"}}
+{"answer":{"shown":"GRANT ALL ON *.* TO `mixed Case`","sql":"GRANT ALL ON *.* TO `mixed Case`"},"input":{"grant":0,"on":"server","option":false}}
+{"answer":{"shown":"GRANT ALL ON *.* TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON *.* TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":0,"on":"server","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON *.* TO `mixed Case`","sql":"GRANT SELECT, INSERT ON *.* TO `mixed Case`"},"input":{"grant":1,"on":"server","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON *.* TO `mixed Case` WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON *.* TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":1,"on":"server","option":true}}
+{"answer":{"shown":"GRANT ALL ON *.* TO `mixed Case`","sql":"GRANT ALL ON *.* TO `mixed Case`"},"input":{"grant":2,"on":"server","option":false}}
+{"answer":{"shown":"GRANT ALL ON *.* TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON *.* TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":2,"on":"server","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"server","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"server","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on server (*.*)."},"input":{"grant":4,"on":"server","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on server (*.*)."},"input":{"grant":4,"on":"server","option":true}}
+{"answer":["ALL","SELECT","INSERT","ALTER","DROP","TRUNCATE","OPTIMIZE","SHOW","CREATE","dictGet"],"input":{"privileges":"database"}}
+{"answer":{"shown":"GRANT ALL ON `shop`.* TO `mixed Case`","sql":"GRANT ALL ON `shop`.* TO `mixed Case`"},"input":{"grant":0,"on":"database","option":false}}
+{"answer":{"shown":"GRANT ALL ON `shop`.* TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `shop`.* TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":0,"on":"database","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `shop`.* TO `mixed Case`","sql":"GRANT SELECT, INSERT ON `shop`.* TO `mixed Case`"},"input":{"grant":1,"on":"database","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `shop`.* TO `mixed Case` WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON `shop`.* TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":1,"on":"database","option":true}}
+{"answer":{"shown":"GRANT ALL ON `shop`.* TO `mixed Case`","sql":"GRANT ALL ON `shop`.* TO `mixed Case`"},"input":{"grant":2,"on":"database","option":false}}
+{"answer":{"shown":"GRANT ALL ON `shop`.* TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `shop`.* TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":2,"on":"database","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"database","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on database shop."},"input":{"grant":4,"on":"database","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on database shop."},"input":{"grant":4,"on":"database","option":true}}
+{"answer":["ALL","SELECT","INSERT","ALTER","DROP","TRUNCATE","OPTIMIZE","SHOW"],"input":{"privileges":"table"}}
+{"answer":{"shown":"GRANT ALL ON `shop`.`orders` TO `mixed Case`","sql":"GRANT ALL ON `shop`.`orders` TO `mixed Case`"},"input":{"grant":0,"on":"table","option":false}}
+{"answer":{"shown":"GRANT ALL ON `shop`.`orders` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `shop`.`orders` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":0,"on":"table","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `shop`.`orders` TO `mixed Case`","sql":"GRANT SELECT, INSERT ON `shop`.`orders` TO `mixed Case`"},"input":{"grant":1,"on":"table","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `shop`.`orders` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON `shop`.`orders` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":1,"on":"table","option":true}}
+{"answer":{"shown":"GRANT ALL ON `shop`.`orders` TO `mixed Case`","sql":"GRANT ALL ON `shop`.`orders` TO `mixed Case`"},"input":{"grant":2,"on":"table","option":false}}
+{"answer":{"shown":"GRANT ALL ON `shop`.`orders` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `shop`.`orders` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":2,"on":"table","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"table","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"table","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on table shop.orders."},"input":{"grant":4,"on":"table","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on table shop.orders."},"input":{"grant":4,"on":"table","option":true}}
+{"answer":["ALL","SELECT","INSERT","ALTER","DROP","TRUNCATE","OPTIMIZE","SHOW"],"input":{"privileges":"bare-table"}}
+{"answer":{"shown":"GRANT ALL ON `orders` TO `mixed Case`","sql":"GRANT ALL ON `orders` TO `mixed Case`"},"input":{"grant":0,"on":"bare-table","option":false}}
+{"answer":{"shown":"GRANT ALL ON `orders` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `orders` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":0,"on":"bare-table","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `orders` TO `mixed Case`","sql":"GRANT SELECT, INSERT ON `orders` TO `mixed Case`"},"input":{"grant":1,"on":"bare-table","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `orders` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON `orders` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":1,"on":"bare-table","option":true}}
+{"answer":{"shown":"GRANT ALL ON `orders` TO `mixed Case`","sql":"GRANT ALL ON `orders` TO `mixed Case`"},"input":{"grant":2,"on":"bare-table","option":false}}
+{"answer":{"shown":"GRANT ALL ON `orders` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `orders` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":2,"on":"bare-table","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"bare-table","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"bare-table","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on table  .orders."},"input":{"grant":4,"on":"bare-table","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on table  .orders."},"input":{"grant":4,"on":"bare-table","option":true}}
+{"answer":["ALL","SELECT","INSERT","ALTER","DROP","TRUNCATE","OPTIMIZE","SHOW"],"input":{"privileges":"odd-table"}}
+{"answer":{"shown":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case`","sql":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case`"},"input":{"grant":0,"on":"odd-table","option":false}}
+{"answer":{"shown":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":0,"on":"odd-table","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `app user`.`my\\`t\"` TO `mixed Case`","sql":"GRANT SELECT, INSERT ON `app user`.`my\\`t\"` TO `mixed Case`"},"input":{"grant":1,"on":"odd-table","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `app user`.`my\\`t\"` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON `app user`.`my\\`t\"` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":1,"on":"odd-table","option":true}}
+{"answer":{"shown":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case`","sql":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case`"},"input":{"grant":2,"on":"odd-table","option":false}}
+{"answer":{"shown":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case` WITH GRANT OPTION","sql":"GRANT ALL ON `app user`.`my\\`t\"` TO `mixed Case` WITH GRANT OPTION"},"input":{"grant":2,"on":"odd-table","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"odd-table","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"odd-table","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on table app user.my`t\"."},"input":{"grant":4,"on":"odd-table","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on table app user.my`t\"."},"input":{"grant":4,"on":"odd-table","option":true}}
+{"answer":[],"input":{"privileges":"schema"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"schema","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"schema","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"schema","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"schema","option":true}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"grant":2,"on":"schema","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"grant":2,"on":"schema","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"schema","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"schema","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on schema public."},"input":{"grant":4,"on":"schema","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on schema public."},"input":{"grant":4,"on":"schema","option":true}}
+{"answer":["ALL","SELECT","INSERT","ALTER","DROP","TRUNCATE","OPTIMIZE","SHOW","CREATE","dictGet"],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":0,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":0,"on":"empty-database","option":true}}
+{"answer":{"refused":"A database, please."},"input":{"grant":1,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":1,"on":"empty-database","option":true}}
+{"answer":{"refused":"A database, please."},"input":{"grant":2,"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"grant":2,"on":"empty-database","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"empty-database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"empty-database","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on database ."},"input":{"grant":4,"on":"empty-database","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on database ."},"input":{"grant":4,"on":"empty-database","option":true}}
+{"answer":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","input":{"hash":"","salt":""}}
+{"answer":"07eb759537554367e17e5f5c8f8c74a0dca7c83ab40e056042578679a5e065ac","input":{"hash":"secret","salt":"00ff"}}
+{"answer":"228f186ccc9008cf5b2e93e648842bf6d81e3401e71edd1c2b8ec699e6233717","input":{"hash":"ü","salt":"salt"}}
+{"answer":"from users.xml — SQL can't change it, its config file does","input":{"words":"config"}}
+{"answer":"from LDAP — changed there, not here","input":{"words":"ldap"}}

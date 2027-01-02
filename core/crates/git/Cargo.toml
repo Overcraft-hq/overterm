@@ -1,0 +1,27 @@
+[package]
+name = "overterm-git"
+description = "What git prints, read: status, line counts, a diff, worktrees, the log, refs, stashes, a remote's address, the graph's lanes, a commit opened, a line's blame, the commit search, a merge's conflicts; and the person's git, run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A failed command typed again in a terminal, quoted as every word Overterm types.
+overterm-command-line = { path = "../command-line" }
+# The commit search matches without regard to accents.
+icu_normalizer.workspace = true
+# A remote's address shown without its userinfo: the one masking rule.
+overterm-masking = { path = "../masking" }
+overterm-platform = { path = "../platform" }
+# The three-pane resolver reads a text's marks as the editor does.
+overterm-text = { path = "../text" }
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
+tempfile.workspace = true

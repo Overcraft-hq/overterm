@@ -1,0 +1,7 @@
+{"answer":null,"input":{"files":[]}}
+{"answer":"merge","input":{"files":["MERGE_HEAD"]}}
+{"answer":"rebase","input":{"files":["rebase-merge","MERGE_HEAD"]}}
+{"answer":"rebase","input":{"files":["rebase-apply"]}}
+{"answer":"cherryPick","input":{"files":["CHERRY_PICK_HEAD"]}}
+{"answer":"cherryPick","input":{"files":["REVERT_HEAD","CHERRY_PICK_HEAD"]}}
+{"answer":null,"input":{"files":["ORIG_HEAD"]}}

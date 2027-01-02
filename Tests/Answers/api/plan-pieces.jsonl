@@ -1,0 +1,65 @@
+{"answer":"http://x/users/42","input":{"address":"http://x/users/:id","name":"id","piece":"pathParam","value":"42"}}
+{"answer":"http://x/users/42/posts?a=:id#:id","input":{"address":"http://x/users/:id/posts?a=:id#:id","name":"id","piece":"pathParam","value":"42"}}
+{"answer":"http://x/4/2","input":{"address":"http://x/:id","name":"id","piece":"pathParam","value":"4/2"}}
+{"answer":"http://x/:id","input":{"address":"http://x/:id","name":"i","piece":"pathParam","value":"1"}}
+{"answer":"http://x//","input":{"address":"http://x/:id/","name":"id","piece":"pathParam","value":""}}
+{"answer":"z","input":{"address":":id","name":"id","piece":"pathParam","value":"z"}}
+{"answer":null,"input":{"address":"","encode":true,"piece":"makeURL"}}
+{"answer":null,"input":{"address":"","encode":false,"piece":"makeURL"}}
+{"answer":"http://x","input":{"address":"http://x","encode":true,"piece":"makeURL"}}
+{"answer":"http://x","input":{"address":"http://x","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/a%20b","input":{"address":"http://x/a b","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/a%20b","input":{"address":"http://x/a b","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/%C3%BC","input":{"address":"http://x/ü","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/%C3%BC","input":{"address":"http://x/ü","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/%20","input":{"address":"http://x/%20","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/%20","input":{"address":"http://x/%20","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/a?b=c%20d#e%20f","input":{"address":"http://x/a?b=c d#e f","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/a?b=c%20d#e%20f","input":{"address":"http://x/a?b=c d#e f","encode":false,"piece":"makeURL"}}
+{"answer":"http://x:8080/p?q","input":{"address":"http://x:8080/p?q","encode":true,"piece":"makeURL"}}
+{"answer":"http://x:8080/p?q","input":{"address":"http://x:8080/p?q","encode":false,"piece":"makeURL"}}
+{"answer":"https://user:pw@host/p","input":{"address":"https://user:pw@host/p","encode":true,"piece":"makeURL"}}
+{"answer":"https://user:pw@host/p","input":{"address":"https://user:pw@host/p","encode":false,"piece":"makeURL"}}
+{"answer":"x","input":{"address":"x","encode":true,"piece":"makeURL"}}
+{"answer":null,"input":{"address":"x","encode":false,"piece":"makeURL"}}
+{"answer":"http://","input":{"address":"http://","encode":true,"piece":"makeURL"}}
+{"answer":null,"input":{"address":"http://","encode":false,"piece":"makeURL"}}
+{"answer":"http://[::1]:80/","input":{"address":"http://[::1]:80/","encode":true,"piece":"makeURL"}}
+{"answer":"http://[::1]:80/","input":{"address":"http://[::1]:80/","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/%7B%7Ba%7D%7D","input":{"address":"http://x/{{a}}","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/%7B%7Ba%7D%7D","input":{"address":"http://x/{{a}}","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/a%7Cb","input":{"address":"http://x/a|b","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/a%7Cb","input":{"address":"http://x/a|b","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/%22q%22","input":{"address":"http://x/\"q\"","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/%22q%22","input":{"address":"http://x/\"q\"","encode":false,"piece":"makeURL"}}
+{"answer":"mailto:a@b","input":{"address":"mailto:a@b","encode":true,"piece":"makeURL"}}
+{"answer":null,"input":{"address":"mailto:a@b","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/a%25zz","input":{"address":"http://x/a%zz","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/a%25zz","input":{"address":"http://x/a%zz","encode":false,"piece":"makeURL"}}
+{"answer":"http://exa%20mple.com/","input":{"address":"http://exa mple.com/","encode":true,"piece":"makeURL"}}
+{"answer":null,"input":{"address":"http://exa mple.com/","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/a%5Cb","input":{"address":"http://x/a\\b","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/a%5Cb","input":{"address":"http://x/a\\b","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/?a=1&b=2","input":{"address":"http://x/?a=1&b=2","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/?a=1&b=2","input":{"address":"http://x/?a=1&b=2","encode":false,"piece":"makeURL"}}
+{"answer":"http://x/#frag%20ment","input":{"address":"http://x/#frag ment","encode":true,"piece":"makeURL"}}
+{"answer":"http://x/#frag%20ment","input":{"address":"http://x/#frag ment","encode":false,"piece":"makeURL"}}
+{"answer":"file:///tmp/x","input":{"address":"file:///tmp/x","encode":true,"piece":"makeURL"}}
+{"answer":null,"input":{"address":"file:///tmp/x","encode":false,"piece":"makeURL"}}
+{"answer":"","input":{"piece":"formEncode","text":""}}
+{"answer":"a%20b","input":{"piece":"formEncode","text":"a b"}}
+{"answer":"a%2Bb%26c%3Dd","input":{"piece":"formEncode","text":"a+b&c=d"}}
+{"answer":"%C3%BC%F0%9F%99%82","input":{"piece":"formEncode","text":"ü🙂"}}
+{"answer":"-._~","input":{"piece":"formEncode","text":"-._~"}}
+{"answer":"%21%2A%27%28%29%3B%3A%40%26%3D%2B%24%2C%2F%3F%23%5B%5D","input":{"piece":"formEncode","text":"!*'();:@&=+$,/?#[]"}}
+{"answer":"%2520","input":{"piece":"formEncode","text":"%20"}}
+{"answer":{"contentType":null,"filePath":"a.txt","value":"@file(a.txt)"},"input":{"piece":"fileValue","value":"@file(a.txt)"}}
+{"answer":{"contentType":null,"filePath":"/abs/b.png","value":" @file(/abs/b.png) "},"input":{"piece":"fileValue","value":" @file(/abs/b.png) "}}
+{"answer":{"contentType":null,"filePath":"","value":"@file()"},"input":{"piece":"fileValue","value":"@file()"}}
+{"answer":{"contentType":null,"filePath":null,"value":"@file(a"},"input":{"piece":"fileValue","value":"@file(a"}}
+{"answer":{"contentType":null,"filePath":null,"value":"file(a)"},"input":{"piece":"fileValue","value":"file(a)"}}
+{"answer":{"contentType":"text/plain","filePath":null,"value":"x"},"input":{"piece":"fileValue","value":"x @contentType(text/plain)"}}
+{"answer":{"contentType":"application/json","filePath":"a.json) @contentType(application/json","value":"@file(a.json)"},"input":{"piece":"fileValue","value":"@file(a.json) @contentType(application/json)"}}
+{"answer":{"contentType":null,"filePath":null,"value":"a @contentType("},"input":{"piece":"fileValue","value":"a @contentType("}}
+{"answer":{"contentType":null,"filePath":null,"value":"@contentType(x)"},"input":{"piece":"fileValue","value":"@contentType(x)"}}
+{"answer":"--B\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n--B\r\nContent-Disposition: form-data; name=\"q%22uote\"\r\nContent-Type: text/plain\r\n\r\ntwo\nlines\r\n--B\r\nContent-Disposition: form-data; name=\"empty\"\r\n\r\n\r\n--B--\r\n","input":{"boundary":"B","piece":"multipart"}}

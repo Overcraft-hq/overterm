@@ -1,0 +1,10 @@
+{"answer":"ask","input":{"decisions":[],"driving":false}}
+{"answer":"refusedForAgent","input":{"decisions":[],"driving":true}}
+{"answer":"grant","input":{"decisions":["allow"],"driving":false}}
+{"answer":"refusedForAgent","input":{"decisions":["allow"],"driving":true}}
+{"answer":"deny","input":{"decisions":["block"],"driving":false}}
+{"answer":"ask","input":{"decisions":["ask"],"driving":false}}
+{"answer":"grant","input":{"decisions":["allow","allow"],"driving":false}}
+{"answer":"ask","input":{"decisions":["allow","ask"],"driving":false}}
+{"answer":"deny","input":{"decisions":["allow","block"],"driving":false}}
+{"answer":"refusedForAgent","input":{"decisions":["ask","block"],"driving":true}}

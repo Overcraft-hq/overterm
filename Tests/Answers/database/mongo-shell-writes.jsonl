@@ -1,0 +1,7 @@
+{"answer":{"affected":1,"columns":["_id"],"message":"1 inserted","rows":[["1"]],"types":["int"]},"input":{"reply":"{ \"n\": 1 }","statement":"db.c.insertMany([{ _id: 1 }, { _id: 'b' }])"}}
+{"answer":{"affected":2,"columns":[],"message":"3 matched, 2 modified","rows":[],"types":[]},"input":{"reply":"{ \"n\": 3, \"nModified\": 2 }","statement":"db.c.updateMany({}, { $set: { a: 1 } })"}}
+{"answer":{"affected":1,"columns":["upserted _id"],"message":"0 matched, 0 modified, 1 upserted","rows":[["ObjectId(\"507f1f77bcf86cd799439011\")"]],"types":["objectId"]},"input":{"reply":"{ \"n\": 1, \"nModified\": 0, \"upserted\": [{ \"index\": 0, \"_id\": ObjectId(\"507f1f77bcf86cd799439011\") }] }","statement":"db.c.updateOne({}, { $set: { a: 1 } }, { upsert: true })"}}
+{"answer":{"affected":4,"columns":[],"message":"4 deleted","rows":[],"types":[]},"input":{"reply":"{ \"n\": NumberLong(\"4\") }","statement":"db.c.deleteMany({ a: 1 })"}}
+{"answer":{"affected":0,"columns":[],"message":"0 deleted — 2 failed: boom","rows":[],"types":[]},"input":{"reply":"{ \"n\": 0, \"writeErrors\": [{ \"errmsg\": \"boom\" }, {}] }","statement":"db.c.deleteOne({})"}}
+{"answer":{"affected":0,"columns":["_id"],"message":"0 inserted — 1 failed: a write failed","rows":[],"types":["int"]},"input":{"reply":"{ \"writeErrors\": [{}] }","statement":"db.c.insertOne({ _id: 9 })"}}
+{"answer":{"affected":null,"columns":[],"message":"Done","rows":[],"types":[]},"input":{"reply":"{}","statement":"db.c.drop()"}}

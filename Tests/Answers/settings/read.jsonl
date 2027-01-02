@@ -1,0 +1,23 @@
+{"answer":{"array":[],"object":{}},"input":{"text":""}}
+{"answer":{"array":[],"object":{}},"input":{"text":"   \n\t\n"}}
+{"answer":{"array":[],"object":{}},"input":{"text":"// only a comment\n"}}
+{"answer":{"array":[],"object":{}},"input":{"text":"/* a block */\n"}}
+{"answer":{"array":{"error":true},"object":{}},"input":{"text":"{}"}}
+{"answer":{"array":{"error":true},"object":{}},"input":{"text":"{\n}\n"}}
+{"answer":{"array":{"error":true},"object":{"a":1}},"input":{"text":"{\n  \"a\": 1\n}\n"}}
+{"answer":{"array":{"error":true},"object":{"a":true,"b":"x"}},"input":{"text":"{\n  // mine\n  \"a\": true, // after\n  /* block */ \"b\": \"x\",\n}\n"}}
+{"answer":{"array":{"error":true},"object":{"a":[1,2,3],"b":{"c":null}}},"input":{"text":"{\"a\": [1, 2, 3,], \"b\": {\"c\": null,},}"}}
+{"answer":{"array":{"error":true},"object":{"s":"a /* not */ b","url":"http://x//y"}},"input":{"text":"{\n  \"url\": \"http://x//y\", // a comment after a // in a string\n  \"s\": \"a /* not */ b\"\n}\n"}}
+{"answer":{"array":{"error":true},"object":{"esc":"q\"uote \\ \n é"}},"input":{"text":"{\n  \"esc\": \"q\\\"uote \\\\ \\n \\u00e9\"\n}\n"}}
+{"answer":{"array":{"error":true},"object":{"big":12345678901234,"m":0,"n":-1500}},"input":{"text":"{\n  \"n\": -1.5e3,\n  \"m\": 0,\n  \"big\": 12345678901234\n}\n"}}
+{"answer":{"array":{"error":true},"object":{"unquoted":1}},"input":{"text":"{ unquoted: 1 }"}}
+{"answer":{"array":{"error":true},"object":{"single":"quotes"}},"input":{"text":"{ 'single': 'quotes' }"}}
+{"answer":{"array":{"error":true},"object":{"hex":31}},"input":{"text":"{ \"hex\": 0x1F }"}}
+{"answer":{"array":{"error":true},"object":{"error":true}},"input":{"text":"{ \"a\": 1 \"b\": 2 }"}}
+{"answer":{"array":{"error":true},"object":{"error":true}},"input":{"text":"{ \"a\": "}}
+{"answer":{"array":[],"object":{"error":true}},"input":{"text":"[]"}}
+{"answer":{"array":[{"command":"palette.open","key":"cmd+k"}],"object":{"error":true}},"input":{"text":"[\n  { \"key\": \"cmd+k\", \"command\": \"palette.open\" }, // mine\n]\n"}}
+{"answer":{"array":{"error":true},"object":{"error":true}},"input":{"text":"\"just a string\""}}
+{"answer":{"array":{"error":true},"object":{"error":true}},"input":{"text":"42"}}
+{"answer":{"array":{"error":true},"object":{"a":1}},"input":{"text":"{\n  \"a\": 1\n}\n// trailing comment\n"}}
+{"answer":{"array":{"error":true},"object":{"twice":1}},"input":{"text":"{\n  \"twice\": 1,\n  \"twice\": 2\n}\n"}}

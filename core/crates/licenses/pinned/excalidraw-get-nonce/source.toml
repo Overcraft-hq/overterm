@@ -1,0 +1,9 @@
+name = "get-nonce"
+version = "1.0.1"
+license = "MIT"
+url = "https://github.com/theKashey/get-nonce"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-FJhYRoDaiatfEkUK8HKlicmu/3SGFD51q3itKDGoSTysQJBnfOcxU5GxnhE1E6soB76MbT0MBtnKJuXyAx+96Q=="
+packages = ["get-nonce@1.0.1"]

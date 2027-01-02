@@ -1,0 +1,15 @@
+{"answer":"iOS 26.2","input":"com.apple.CoreSimulator.SimRuntime.iOS-26-2"}
+{"answer":"watchOS 11.0","input":"com.apple.CoreSimulator.SimRuntime.watchOS-11-0"}
+{"answer":"something-else","input":"something-else"}
+{"answer":"","input":""}
+{"answer":"iOS 26.2","input":"iOS-26-2"}
+{"answer":"iOS","input":"com.apple.CoreSimulator.SimRuntime.iOS"}
+{"answer":"iOS-beta-2","input":"com.apple.CoreSimulator.SimRuntime.iOS-beta-2"}
+{"answer":"iOS 26.2","input":"com.apple.CoreSimulator.SimRuntime.iOS--26--2"}
+{"answer":"","input":"com.apple.CoreSimulator.SimRuntime."}
+{"answer":"tvOS 26.0.1","input":"SimRuntime.tvOS-26-0-1"}
+{"answer":"iOS 1.2","input":"a.SimRuntime.b.SimRuntime.iOS-1-2"}
+{"answer":"iOS +3.0","input":"com.apple.CoreSimulator.SimRuntime.iOS-+3-0"}
+{"answer":"iOS-99999999999999999999-0","input":"com.apple.CoreSimulator.SimRuntime.iOS-99999999999999999999-0"}
+{"answer":"26 2","input":"com.apple.CoreSimulator.SimRuntime.-26-2"}
+{"answer":"x 1","input":"x-1"}

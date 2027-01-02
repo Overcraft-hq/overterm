@@ -1,0 +1,4 @@
+{"answer":{"branch.Feat/X.pushremote":"upstream","branch.Feat/X.remote":"origin","branch.main.remote":"origin","remote.pushdefault":"fork"},"input":{"output":"remote.pushdefault\nfork\u0000branch.Feat/X.pushRemote\nupstream\u0000branch.Feat/X.remote\norigin\u0000Branch.main.Remote\norigin\u0000"}}
+{"answer":{"remote.pushdefault":"gone"},"input":{"output":"remote.pushDefault\ngone\u0000"}}
+{"answer":{},"input":{"output":""}}
+{"answer":{"novalue":"","weird":""},"input":{"output":"weird\u0000\nvalue\u0000novalue\u0000"}}

@@ -1,0 +1,1 @@
+{"answer":["merge-tree","--write-tree","--name-only","--no-messages","-z","feat/a","main"],"input":{"ours":"feat/a","theirs":"main"}}

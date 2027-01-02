@@ -1,0 +1,35 @@
+[package]
+name = "overterm-terraform"
+description = "What Terraform and its files say, read by an allow-list and masked as it is read"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+overterm-command-line = { path = "../command-line" }
+# A value nobody marked may still have a credential in it.
+overterm-masking = { path = "../masking" }
+# The person's pattern for what is production.
+regex.workspace = true
+# Which lines of a long value are others.
+overterm-text = { path = "../text" }
+# Whether a path still leads to the file that was opened by it.
+same-file.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["raw_value"] }
+# Whether a file is still what it was when it was planned.
+sha2.workspace = true
+# mise's file, where a version is pinned in one of four ways.
+toml.workspace = true
+# A column is counted in characters as a person sees them.
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+proptest.workspace = true
+tempfile.workspace = true

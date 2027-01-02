@@ -1,0 +1,10 @@
+{"answer":{"revokes":false},"input":{"hosts":[],"step":0,"verifyTLS":true}}
+{"answer":{"revokes":false},"input":{"hosts":["a.test"],"step":1,"verifyTLS":true}}
+{"answer":{"revokes":false},"input":{"hosts":["a.test","b.test"],"step":2,"verifyTLS":true}}
+{"answer":{"revokes":true},"input":{"hosts":["b.test"],"step":3,"verifyTLS":true}}
+{"answer":{"revokes":false},"input":{"hosts":[],"step":4,"verifyTLS":false}}
+{"answer":{"revokes":true},"input":{"hosts":["b.test"],"step":5,"verifyTLS":true}}
+{"answer":{"revokes":true},"input":{"hosts":[],"step":6,"verifyTLS":true}}
+{"answer":[true,true],"input":{"trusts":"a.test"}}
+{"answer":[true,true],"input":{"trusts":"A.TEST"}}
+{"answer":[false,true],"input":{"trusts":"b.test"}}

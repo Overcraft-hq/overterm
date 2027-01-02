@@ -1,0 +1,4 @@
+{"answer":[[0,18],[20,18],[41,18]],"input":{"text":"SELECT 1 FROM dual;\nBEGIN\n  NULL;\nEND;\n/\nSELECT 2 FROM dual;"}}
+{"answer":[[0,42],[49,12]],"input":{"text":"CREATE PROCEDURE p AS\nBEGIN\n  a;\n  b;\nEND;\n  /  \nDROP TABLE x;"}}
+{"answer":[],"input":{"text":"/\n/"}}
+{"answer":[[0,1],[7,1]],"input":{"text":"a;\r\n/\r\nb"}}

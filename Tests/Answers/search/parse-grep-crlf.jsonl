@@ -1,0 +1,1 @@
+{"answer":[["w.txt",1,"one\r\nw.txt\u00002\u0000two\r\n"]],"input":"w.txt\u00001\u0000one\r\nw.txt\u00002\u0000two\r\n"}

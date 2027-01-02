@@ -1,0 +1,3 @@
+# Others' texts, byte for byte: no line ending changed on Windows.
+upstream/** -text
+pinned/** -text

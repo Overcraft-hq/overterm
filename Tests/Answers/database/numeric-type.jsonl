@@ -1,0 +1,31 @@
+{"answer":true,"input":{"type":"int4"}}
+{"answer":true,"input":{"type":"BIGINT"}}
+{"answer":true,"input":{"type":"Int64"}}
+{"answer":true,"input":{"type":"UInt8"}}
+{"answer":true,"input":{"type":"NUMERIC(10,2)"}}
+{"answer":true,"input":{"type":"Decimal(18, 4)"}}
+{"answer":true,"input":{"type":"FLOAT64"}}
+{"answer":true,"input":{"type":"double precision"}}
+{"answer":true,"input":{"type":"REAL"}}
+{"answer":false,"input":{"type":"text"}}
+{"answer":false,"input":{"type":"varchar(20)"}}
+{"answer":true,"input":{"type":"Nullable(Int32)"}}
+{"answer":false,"input":{"type":"LowCardinality(Nullable(Float64))"}}
+{"answer":false,"input":{"type":"Nullable(LowCardinality(String))"}}
+{"answer":false,"input":{"type":"nullable()"}}
+{"answer":true,"input":{"type":"  int  "}}
+{"answer":true,"input":{"type":"int unsigned"}}
+{"answer":true,"input":{"type":"INT(11) UNSIGNED"}}
+{"answer":true,"input":{"type":"tinyint(1)"}}
+{"answer":false,"input":{"type":""}}
+{"answer":false,"input":{"type":"integer[]"}}
+{"answer":true,"input":{"type":"\tmoney\t"}}
+{"answer":false,"input":{"type":"int\n"}}
+{"answer":true,"input":{"type":"numeric (5)"}}
+{"answer":false,"input":{"type":"Nullable(Int32"}}
+{"answer":true,"input":{"type":"bignumeric"}}
+{"answer":true,"input":{"type":"HUGEINT"}}
+{"answer":true,"input":{"type":"double"}}
+{"answer":false,"input":{"type":"double  precision"}}
+{"answer":false,"input":{"type":"ınt"}}
+{"answer":false,"input":{"type":"DECİMAL"}}

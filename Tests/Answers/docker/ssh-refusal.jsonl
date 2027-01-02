@@ -1,0 +1,5 @@
+{"answer":"connect failed: Permission denied","input":{"stderr":"channel 2: open failed: connect failed: Permission denied\n"}}
+{"answer":null,"input":{"stderr":"nothing here"}}
+{"answer":null,"input":{"stderr":""}}
+{"answer":"last","input":{"stderr":"open failed: first\r\nopen failed: last  \n"}}
+{"answer":null,"input":{"stderr":"open failed:no space"}}

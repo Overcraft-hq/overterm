@@ -1,0 +1,23 @@
+[package]
+name = "overterm-log-pane"
+description = "A log tab, whoever writes the log: filtered, colored by level, its errors and pins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+jiff.workspace = true
+overterm-field = { path = "../field" }
+overterm-fonts = { path = "../fonts" }
+overterm-logs = { path = "../../../core/crates/logs" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-window = { path = "../window" }
+regex.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

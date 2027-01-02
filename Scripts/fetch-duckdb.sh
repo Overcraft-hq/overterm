@@ -16,9 +16,19 @@
 # materialised-result calls (`duckdb_value_varchar`) — every value as text,
 # the shape every driver gives.
 #
+# `--rust`: the same release's library for the Rust app's DuckDB crate
+# (core/crates/database-duckdb, docs/rust.md), for the system this runs on
+# — macOS's the archive above, as it ships (no thinning, so its signature
+# stands); Linux's and Windows' their own archives, each SHA-checked
+# against its pin below. Put, with duckdb.h, in
+# $OVERTERM_DUCKDB_DIR, else $CARGO_HOME/overterm/duckdb/<version>-<system>
+# — the folder the crate's build.rs links from, never fetching anything
+# itself. DUCKDB_PLATFORM names another system's archive.
+#
 # To bump: DUCKDB_VERSION and DUCKDB_SHA256 (the release's
-# duckdb-shared-libs-osx-universal.tar.gz digest, on its release page), then
-# Scripts/fetch-licenses.sh.
+# duckdb-shared-libs-osx-universal.tar.gz digest, on its release page), the
+# other systems' digests beside it, then Scripts/fetch-licenses.sh and
+# core/crates/licenses/pinned/duckdb (its version, pin and LICENSE).
 set -euo pipefail
 
 DUCKDB_VERSION="2.0.1"
@@ -28,6 +38,81 @@ DUCKDB_SHA256="9a4be5a2a31ad5bb8c92bf37f18d59b9c10a79b392d7848cabd6eb2e05837449"
 DUCKDB_URL="https://github.com/duckdb/duckdb/releases/download/v${DUCKDB_VERSION}/duckdb-shared-libs-osx-universal.tar.gz"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# A download, tried three times, and its SHA-256 checked against the pin.
+fetch() { # url pin file
+  local attempt actual
+  for attempt in 1 2 3; do
+    curl -fsSL --retry 2 -o "$3" "$1" && break
+    [[ $attempt == 3 ]] && { echo "error: couldn't fetch $1" >&2; exit 1; }
+    sleep 5
+  done
+  if command -v sha256sum >/dev/null; then
+    actual="$(sha256sum "$3" | awk '{ print $1 }')"
+  else
+    actual="$(shasum -a 256 "$3" | awk '{ print $1 }')"
+  fi
+  if [[ "$actual" != "$2" ]]; then
+    echo "error: $1 has SHA-256 $actual, not the pinned $2" >&2
+    exit 1
+  fi
+}
+
+if [[ "${1:-}" == "--rust" ]]; then
+  if [[ -z "${DUCKDB_PLATFORM:-}" ]]; then
+    case "$(uname -s)-$(uname -m)" in
+      Darwin-*) DUCKDB_PLATFORM=osx-universal ;;
+      Linux-x86_64) DUCKDB_PLATFORM=linux-amd64 ;;
+      Linux-aarch64 | Linux-arm64) DUCKDB_PLATFORM=linux-arm64 ;;
+      MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64) DUCKDB_PLATFORM=windows-amd64 ;;
+      MINGW*-aarch64 | MINGW*-arm64 | MSYS*-aarch64 | MSYS*-arm64) DUCKDB_PLATFORM=windows-arm64 ;;
+      *) echo "error: no DuckDB archive is pinned for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+    esac
+  fi
+  # The release page's digest of each duckdb-shared-libs-<system>.tar.gz.
+  case "$DUCKDB_PLATFORM" in
+    osx-universal) pin="$DUCKDB_SHA256" ;;
+    linux-amd64) pin="e25502612fed533a243b61f23a2a574daad030e7e88906222a5f0ab30d06769e" ;;
+    linux-arm64) pin="811e8b4d0226f5e531f583aadc798070ffb33b350e3823be563a2ebeb2c68593" ;;
+    windows-amd64) pin="d51f23831423b82418ee1d5bae324484f9fbe4a2c2424fa5b6be3392453c62ce" ;;
+    windows-arm64) pin="8b5a2b23f78f96bcf8b22204629f02f6b49e08383717338c6b5f951874d1f09e" ;;
+    *) echo "error: no DuckDB archive is pinned for $DUCKDB_PLATFORM" >&2; exit 1 ;;
+  esac
+  OUT="${OVERTERM_DUCKDB_DIR:-${CARGO_HOME:-$HOME/.cargo}/overterm/duckdb/$DUCKDB_VERSION-$DUCKDB_PLATFORM}"
+  if [[ -f "$OUT/version" && "$(cat "$OUT/version")" == "$DUCKDB_VERSION $DUCKDB_PLATFORM" ]]; then
+    echo "==> DuckDB $DUCKDB_VERSION ($DUCKDB_PLATFORM) is in $OUT"
+    exit 0
+  fi
+  WORK="$(mktemp -d)"
+  trap 'rm -rf "$WORK"' EXIT
+  echo "==> fetching DuckDB $DUCKDB_VERSION ($DUCKDB_PLATFORM)"
+  fetch "https://github.com/duckdb/duckdb/releases/download/v${DUCKDB_VERSION}/duckdb-shared-libs-${DUCKDB_PLATFORM}.tar.gz" "$pin" "$WORK/duckdb.tar.gz"
+  mkdir -p "$WORK/unpacked" "$WORK/lib"
+  tar -xzf "$WORK/duckdb.tar.gz" -C "$WORK/unpacked"
+  # Wherever the archive keeps them: the library (and Windows' import
+  # library beside its DLL) and the header.
+  found=0
+  for name in libduckdb.dylib libduckdb.so duckdb.dll duckdb.lib duckdb.h; do
+    file="$(find "$WORK/unpacked" -name "$name" -type f | head -1)"
+    [[ -n "$file" ]] || continue
+    cp "$file" "$WORK/lib/$name"
+    [[ "$name" == duckdb.h ]] || found=1
+  done
+  [[ $found == 1 && -f "$WORK/lib/duckdb.h" ]] || {
+    echo "error: the archive holds no DuckDB library and header:" >&2
+    find "$WORK/unpacked" -type f >&2
+    exit 1
+  }
+  echo "$DUCKDB_VERSION $DUCKDB_PLATFORM" >"$WORK/lib/version"
+  # Made beside it and renamed into place: a build never sees half of it.
+  mkdir -p "$(dirname "$OUT")"
+  rm -rf "$OUT.partial" "$OUT"
+  mv "$WORK/lib" "$OUT.partial"
+  mv "$OUT.partial" "$OUT"
+  echo "==> $OUT (DuckDB $DUCKDB_VERSION, $DUCKDB_PLATFORM)"
+  exit 0
+fi
+
 OUT="$ROOT/Frameworks/DuckDBKit.xcframework"
 STAMP="$ROOT/Frameworks/DuckDBKit.version"
 ARCH="${ARCH:-$(uname -m)}"
@@ -42,16 +127,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "==> fetching DuckDB $DUCKDB_VERSION"
-for attempt in 1 2 3; do
-  curl -fsSL --retry 2 -o "$WORK/duckdb.tar.gz" "$DUCKDB_URL" && break
-  [[ $attempt == 3 ]] && { echo "error: couldn't fetch $DUCKDB_URL" >&2; exit 1; }
-  sleep 5
-done
-actual="$(shasum -a 256 "$WORK/duckdb.tar.gz" | awk '{ print $1 }')"
-if [[ "$actual" != "$DUCKDB_SHA256" ]]; then
-  echo "error: $DUCKDB_URL has SHA-256 $actual, not the pinned $DUCKDB_SHA256" >&2
-  exit 1
-fi
+fetch "$DUCKDB_URL" "$DUCKDB_SHA256" "$WORK/duckdb.tar.gz"
 
 mkdir -p "$WORK/unpacked" "$WORK/lib/include/CDuckDB"
 tar -xzf "$WORK/duckdb.tar.gz" -C "$WORK/unpacked"

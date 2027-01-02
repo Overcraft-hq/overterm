@@ -1,0 +1,6 @@
+name = "tree-sitter-dockerfile"
+version = "087daa20438a"
+license = "MIT"
+url = "https://github.com/camdencheek/tree-sitter-dockerfile"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "087daa20438a6cc01fa5e6fe6906d77c869d19fe"

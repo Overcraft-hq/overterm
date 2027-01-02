@@ -1,0 +1,18 @@
+{"answer":true,"input":{"running":"echo hi > ","title":"echo hi > /tmp/out.txt"}}
+{"answer":true,"input":{"running":"echo hi >","title":"echo hi > out"}}
+{"answer":true,"input":{"running":"make ...","title":"make test"}}
+{"answer":true,"input":{"running":"make …","title":"make test"}}
+{"answer":false,"input":{"running":"make","title":"make"}}
+{"answer":true,"input":{"running":"make","title":"make test"}}
+{"answer":false,"input":{"running":"","title":"anything"}}
+{"answer":false,"input":{"running":"...","title":"anything"}}
+{"answer":false,"input":{"running":"…","title":"…x"}}
+{"answer":false,"input":{"running":"  …","title":"  x y"}}
+{"answer":false,"input":{"running":"x","title":"y z"}}
+{"answer":false,"input":{"running":"make test","title":"make"}}
+{"answer":false,"input":{"running":"e","title":"é"}}
+{"answer":false,"input":{"running":"ab…...","title":"abc"}}
+{"answer":false,"input":{"running":"ab...…","title":"abc"}}
+{"answer":false,"input":{"running":"\ta\t","title":"a b"}}
+{"answer":true,"input":{"running":"日本","title":"日本語"}}
+{"answer":true,"input":{"running":"a\n","title":"a\nb"}}

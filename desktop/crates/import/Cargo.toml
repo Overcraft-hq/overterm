@@ -1,0 +1,27 @@
+[package]
+name = "overterm-import"
+description = "What the shipped app keeps for a person, copied into the preview's own folder: read there, and never written"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+overterm-browser = { path = "../../../core/crates/browser" }
+overterm-clipboard = { path = "../../../core/crates/clipboard" }
+overterm-database-sqlite = { path = "../../../core/crates/database-sqlite" }
+overterm-foundation = { path = "../../../core/crates/foundation" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-saved-layouts = { path = "../../../core/crates/saved-layouts" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-snippets = { path = "../../../core/crates/snippets" }
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

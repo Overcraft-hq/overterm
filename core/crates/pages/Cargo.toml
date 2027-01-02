@@ -1,0 +1,37 @@
+[package]
+name = "overterm-pages"
+description = "PDF: its pages as pixels and as words, read in a process of its own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Small documents, for whoever tests what shows them.
+test-support = []
+
+[dependencies]
+# The pages, in Rust alone: no system's own reader, and none in C.
+hayro = "0.10"
+overterm-platform = { path = "../platform" }
+overterm-reader = { path = "../reader" }
+overterm-typefaces = { path = "../typefaces" }
+# Hebrew and Arabic in the order they are read in.
+unicode-bidi = "0.3"
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+overterm-pages = { path = ".", features = ["test-support"] }
+overterm-reader = { path = "../reader", features = ["test-support"] }
+tempfile.workspace = true
+
+# The process that reads. A small program beside the app, started for every
+# document that is looked at, and there as long as it is.
+[[bin]]
+name = "overterm-page"
+path = "src/bin/overterm-page.rs"
+test = false
+doc = false

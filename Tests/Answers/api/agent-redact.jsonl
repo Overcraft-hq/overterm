@@ -1,0 +1,9 @@
+{"answer":"","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":""}}
+{"answer":"nothing here","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"nothing here"}}
+{"answer":"‹secret› and ‹secret›","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"s3cret-value and s3cret"}}
+{"answer":"abc stays","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"abc stays"}}
+{"answer":"‹secret› and a+b%26c%3Dd%2F%C3%A9 and ‹secret›","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"a%20b%26c%3Dd%2F%C3%A9 and a+b%26c%3Dd%2F%C3%A9 and a b&c=d/é"}}
+{"answer":"{\"t\": \"‹secret›\"}","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"{\"t\": \"tok\\\"en\\\\x\"}"}}
+{"answer":"‹secret› ‹secret›","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"ünïcode! ünïcode!"}}
+{"answer":"x\\/y and x/y","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"x\\/y and x/y"}}
+{"answer":"‹secret›s","input":{"secrets":["s3cret-value","abc","a b&c=d/é","tok\"en\\x","ünïcode!","x/y","s3cret"],"text":"s3cret-values"}}

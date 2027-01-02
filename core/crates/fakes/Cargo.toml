@@ -1,0 +1,26 @@
+[package]
+name = "overterm-fakes"
+description = "Servers that are made up, for tests: where one listens, its start and its end, an area's own in its folder, and the Swift scenarios' Docker engine and Kubernetes API server until the areas have theirs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The API client's gRPC server: HTTP/2 without TLS (src/api/grpc.rs).
+bytes.workspace = true
+futures.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+# The API client's WebSocket server's handshake (src/api/websocket.rs).
+base64.workspace = true
+sha1.workspace = true
+# Its engine, started for an isolated run (src/docker).
+overterm-docker = { path = "../docker" }
+overterm-platform = { path = "../platform" }

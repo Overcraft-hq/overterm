@@ -1,0 +1,9 @@
+name = "points-on-path"
+version = "0.2.1"
+license = "MIT"
+url = "https://github.com/pshihn/points-on-path"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-25ClnWWuw7JbWZcgqY/gJ4FQWadKxGWk+3kR/7kD0tCaDtPPMj7oHu2ToLaVhfpnHrZzYby2w6tUA0eOIuUg8g=="
+packages = ["points-on-path@0.2.1"]

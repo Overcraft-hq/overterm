@@ -1,0 +1,496 @@
+[
+ {
+  "name": "k8s_contexts",
+  "description": "The kubeconfig's contexts: each one's class (production only where the user marked it so; else remote or local), whether the user may write there with Overterm (no tool of yours does), its namespace, and which one the tools use unless told another. No server address or credential.",
+  "inputSchema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_get",
+  "description": "List a kind as `kubectl get` prints it — the server's own columns, CRDs' printer columns too. Bounded rows. A Secret's row says its type and how many keys, never them.",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "field_selector": {
+     "description": "status.phase=Running, spec.nodeName=… — the server picks.",
+     "type": "string"
+    },
+    "filter": {
+     "description": "Only rows with this text.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "pods, deploy, svc, nodes, events, a CRD's plural or kubectl short name.",
+     "type": "string"
+    },
+    "label_selector": {
+     "description": "app=web,tier!=cache — the server picks.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Rows (default 100, at most 500).",
+     "type": "integer"
+    },
+    "name": {
+     "description": "Only this object.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "wide": {
+     "description": "The -o wide columns too.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_describe",
+  "description": "One object, as `kubectl describe` would sum it up: its state, a pod's containers (state, restarts, last end, image, probes), a workload's replicas and rollout, conditions, owners, labels, the pods it selects, and its events. Env values that look secret are masked; a Secret says only its type and key count.",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "pod, deploy, svc, node, a CRD…",
+     "type": "string"
+    },
+    "name": {
+     "description": "Its name.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_logs",
+  "description": "A pod's container's last log lines, read once (never followed); secrets taken out before grep looks.",
+  "inputSchema": {
+   "properties": {
+    "container": {
+     "description": "Default: kubectl's (the default-container annotation, else the first).",
+     "type": "string"
+    },
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "grep": {
+     "description": "Only lines with this text (case-insensitive).",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "pod": {
+     "description": "The pod's name.",
+     "type": "string"
+    },
+    "previous": {
+     "description": "The container's previous instance — the one that crashed.",
+     "type": "boolean"
+    },
+    "since": {
+     "description": "Only this recent: 30s, 10m, 2h, 1d.",
+     "type": "string"
+    },
+    "tail": {
+     "description": "Lines (default 200, at most 2000).",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pod"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_events",
+  "description": "Events, newest first: a namespace's (or all), or one object's (name, with kind; default a pod).",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "The object's kind, with name (default pod).",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Events (default 50, at most 200).",
+     "type": "integer"
+    },
+    "name": {
+     "description": "Only this object's events.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "warnings_only": {
+     "description": "Only Warning events.",
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_why",
+  "description": "Why a pod fails (CrashLoopBackOff, OOMKilled, ImagePullBackOff, CreateContainerConfigError, Pending) or a Deployment's rollout is stuck: its status and last end with what the exit code means, events, the previous container's last lines, its owner's pod template and what changed since the previous ReplicaSet, for Pending the scheduler's message against the nodes. Or why an Argo CD Application or ApplicationSet, or a Flux Kustomization or HelmRelease, is Failed, Blocked or Stuck: its conditions, Argo CD's operation and failed resources, Flux's attempted against applied revision, the chain to its root cause. Scrubbed; no Secret read.",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "Default pod.",
+     "enum": [
+      "pod",
+      "deployment",
+      "application",
+      "applicationset",
+      "kustomization",
+      "helmrelease"
+     ],
+     "type": "string"
+    },
+    "name": {
+     "description": "The object's name.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_rollout",
+  "description": "A workload's rollout as `kubectl rollout status` says it, its replicas, and its history: each revision with its images, when, and its change-cause.",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "deployment (default), statefulset or daemonset.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Its name.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_top",
+  "description": "CPU and memory used now, as `kubectl top` says it, from metrics-server (metrics.k8s.io): a namespace's pods (or all), one pod's containers, or the nodes with their share of allocatable. Sorted, bounded. Says so when the cluster has no metrics-server. Pods get %CPU/R %CPU/L %MEM/R %MEM/L (shares of their containers' requests and limits) where their specs are in hand: a named pod's own (one read each), or for a namespace (up to 10) kube-state-metrics' through Prometheus, where the context opts in to it.",
+  "inputSchema": {
+   "properties": {
+    "containers": {
+     "description": "Each pod's containers, a line each.",
+     "type": "boolean"
+    },
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "pods (default) or nodes.",
+     "enum": [
+      "pods",
+      "nodes"
+     ],
+     "type": "string"
+    },
+    "label_selector": {
+     "description": "app=web — the server picks.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Pods or nodes (default 20, at most 200).",
+     "type": "integer"
+    },
+    "name": {
+     "description": "Only this pod (its containers).",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "sort_by": {
+     "description": "Default cpu.",
+     "enum": [
+      "cpu",
+      "memory"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_metrics",
+  "description": "An object's usage over a range, as text: per chart min, p50, p95, max and last with their times, the last against its request, limit, allocatable or quota, restarts and OOMKills, rollouts and scaling marked. From Prometheus where the context opts in to it (the charts' own queries; no free-form PromQL), else what Overterm sampled while the object was shown, else metrics-server now. Says where the numbers come from and what is missing. Bounded to about 4 KB.",
+  "inputSchema": {
+   "properties": {
+    "container": {
+     "description": "One container of the pod.",
+     "type": "string"
+    },
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "Default pod. deployment, statefulset, daemonset, replicaset or job also name a workload.",
+     "enum": [
+      "pod",
+      "container",
+      "workload",
+      "namespace",
+      "node",
+      "pvc",
+      "hpa",
+      "cluster"
+     ],
+     "type": "string"
+    },
+    "measures": {
+     "description": "Default cpu, memory and restarts (a pod's, a workload's); replicas (an HPA's); volume (a claim's); cpu and memory otherwise.",
+     "items": {
+      "enum": [
+       "cpu",
+       "memory",
+       "throttling",
+       "network",
+       "restarts",
+       "replicas",
+       "volume",
+       "fs"
+      ],
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "name": {
+     "description": "The object's name (a container's pod). A namespace's: default the one namespace named.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "range": {
+     "description": "Default 1h.",
+     "enum": [
+      "15m",
+      "1h",
+      "6h",
+      "24h",
+      "7d"
+     ],
+     "type": "string"
+    },
+    "sizing": {
+     "description": "A container's or a workload's: suggested requests from seven days of usage (per pod; CPU from p95, memory from the max). Prometheus only.",
+     "type": "boolean"
+    },
+    "top_pods": {
+     "description": "A node's: its pods ranked by CPU and memory too (Prometheus; a series per pod on the node, so asked only when wanted).",
+     "type": "boolean"
+    },
+    "workload_kind": {
+     "description": "A workload's: deployment (default), statefulset, daemonset, replicaset or job.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_gitops",
+  "description": "Argo CD's and Flux's objects (Applications, ApplicationSets, Kustomizations, HelmReleases, their sources), one line each, problems first: the state (Failed, Blocked, Stuck, Drift, Progressing, Paused, Ready), why, the revision applied (and Flux's failed attempt), the source, where it deploys, the last error. Those in the namespace or deploying into it. Where no Argo CD Application here deploys them (Argo CD runs in another cluster, none is listed, or they can't be read), Argo CD's apps read from the marks it leaves on their objects (kind marks): their health by Argo CD's built-in rules, the worst object and why — no sync status, repository or revision, which are the Application's. Read once, bounded (200 objects a kind); no values, patches or credentials. checkout: what deploys the calling pane's checkout, on its bound context only, with whether this branch's commit has reached the cluster.",
+  "inputSchema": {
+   "properties": {
+    "checkout": {
+     "description": "Only what deploys the checkout this pane is in, on the context it is bound to (refused unbound, or naming another context); on production only what the bound workloads' owners say, unless the rail already looked further.",
+     "type": "boolean"
+    },
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "failing_only": {
+     "description": "Only those Failed, Blocked or Stuck.",
+     "type": "boolean"
+    },
+    "kind": {
+     "description": "Default all. marks: only Argo CD's apps read from marks; application: only Argo CD's own Applications.",
+     "enum": [
+      "application",
+      "applicationset",
+      "kustomization",
+      "helmrelease",
+      "source",
+      "marks",
+      "all"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "description": "Objects (default 100, at most 500).",
+     "type": "integer"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "state": {
+     "description": "Apps read from marks: problems (default; Ready ones only counted), or all — with kind marks.",
+     "enum": [
+      "problems",
+      "all"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_health",
+  "description": "The Kubernetes page's health checks over the namespace (or several, or all): each finding a code, an object and a plain sentence, problems first — no probes, requests or limits, an image on :latest, restarts in the last hour, Pending over a minute, a Service selecting no pod, an Ingress to a missing Service or port, a budget allowing no disruption, an autoscaler at its maximum, a CronJob whose last runs failed, a custom resource or Argo CD Application not ready. Says which checks passed over lists read whole and which couldn't run. From the page's Overview when it has the same scope from the last five minutes, else read once, bounded (no Secret or ConfigMap).",
+  "inputSchema": {
+   "properties": {
+    "check": {
+     "description": "Only this check's code: K101…K603.",
+     "type": "string"
+    },
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "errors_only": {
+     "description": "Only problems, not warnings.",
+     "type": "boolean"
+    },
+    "limit": {
+     "description": "Findings (default 100, at most 500).",
+     "type": "integer"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_tree",
+  "description": "An object's dependency tree, as its detail on the Kubernetes page draws it: down what it owns (ReplicaSets, pods, containers), across what it uses (ConfigMaps, Secrets by name only, claims, its ServiceAccount), and the Services and routes that reach it — each node's health, red for what is failing or referenced and missing. Argo CD Applications and Flux Kustomizations and HelmReleases: what they manage. From the page's open detail when it is the same object from the last five minutes, else read once, bounded.",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "pod, deployment, statefulset, daemonset, replicaset, job, cronjob, service, ingress, httproute, application, kustomization or helmrelease.",
+     "type": "string"
+    },
+    "name": {
+     "description": "Its name.",
+     "type": "string"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "name"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "k8s_helm",
+  "description": "Helm's releases, from Helm's own records' labels (metadata only): each one's revision, status and when, failing first. With release: its history. Never what it was installed with, which is in a Secret.",
+  "inputSchema": {
+   "properties": {
+    "context": {
+     "description": "A context's name from k8s_contexts. Default: the one selected on the Kubernetes page; with none, name one.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Releases listed (default 100, at most 500).",
+     "type": "integer"
+    },
+    "namespace": {
+     "description": "A namespace, several as a,b, or all (k8s_get, k8s_events, k8s_top). Default: the page's namespaces on that context, else the context's own.",
+     "type": "string"
+    },
+    "release": {
+     "description": "One release's name: its history.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ }
+]

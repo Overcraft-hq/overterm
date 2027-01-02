@@ -1,0 +1,7 @@
+# pathfinder_geometry 0.5.1 was published from a commit without them.
+url = "https://github.com/servo/pathfinder"
+commit = "c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0"
+
+[crates]
+pathfinder_geometry = "0.5"
+pathfinder_simd = "0.5"

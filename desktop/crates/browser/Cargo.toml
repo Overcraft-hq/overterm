@@ -1,0 +1,38 @@
+[package]
+name = "overterm-browser-column"
+description = "The browser at the right of the window: each terminal tab's pages, the address and its buttons, what a page says, the keys a browser has"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A screenshot goes to an agent as base64.
+base64.workspace = true
+futures.workspace = true
+gpui.workspace = true
+# The Agent tab's times, on this Mac's clock.
+jiff.workspace = true
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-browser = { path = "../../../core/crates/browser" }
+overterm-field = { path = "../field" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-masking = { path = "../../../core/crates/masking" }
+# Shields' lists are bundled raw-deflated.
+miniz_oxide.workspace = true
+# Show in Finder, as the system has it.
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-webview = { path = "../webview" }
+overterm-window = { path = "../window" }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+image = { workspace = true, features = ["png"] }
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }

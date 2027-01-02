@@ -1,0 +1,6 @@
+name = "tree-sitter-typescript"
+version = "b1bf4825d9ea"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-typescript"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "b1bf4825d9eaa0f3bdeb1e52f099533328acfbdf"

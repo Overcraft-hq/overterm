@@ -1,0 +1,21 @@
+[package]
+name = "overterm-field"
+description = "One line of text to type in: a name, a search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+unicode-segmentation.workspace = true
+
+# GPUI's own, for the keys of the keyboard in use.
+[target.'cfg(target_os = "linux")'.dependencies]
+xkbcommon = { version = "0.8", default-features = false }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

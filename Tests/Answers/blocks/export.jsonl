@@ -1,0 +1,18 @@
+{"answer":{"refused":"Nothing in this pane yet"},"input":{"terraformSensitive":false,"text":null}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":null}}
+{"answer":{"refused":"Nothing in this pane yet"},"input":{"terraformSensitive":false,"text":""}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":""}}
+{"answer":{"refused":"Nothing in this pane yet"},"input":{"terraformSensitive":false,"text":"\n\n"}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"\n\n"}}
+{"answer":{"refused":"Nothing in this pane yet"},"input":{"terraformSensitive":false,"text":"   \n  "}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"   \n  "}}
+{"answer":{"text":"scrubbed:a\nb\n"},"input":{"terraformSensitive":false,"text":"a  \nb \n\n\n"}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"a  \nb \n\n\n"}}
+{"answer":{"text":"scrubbed:only\n"},"input":{"terraformSensitive":false,"text":"only"}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"only"}}
+{"answer":{"text":"scrubbed:line\t\n"},"input":{"terraformSensitive":false,"text":"line\t \n"}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"line\t \n"}}
+{"answer":{"text":"scrubbed:a\r\n\r\n"},"input":{"terraformSensitive":false,"text":"a\r\n\r\n"}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"a\r\n\r\n"}}
+{"answer":{"text":"scrubbed:x\n"},"input":{"terraformSensitive":false,"text":"x\n \n"}}
+{"answer":{"refused":"Not opened: this pane printed Terraform's secrets"},"input":{"terraformSensitive":true,"text":"x\n \n"}}

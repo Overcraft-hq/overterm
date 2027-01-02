@@ -1,0 +1,249 @@
+# The Rust code (docs/rust.md), on the three systems Overterm in Rust is for:
+# formatted, clippy with no warning, tested, and the app built. Its work
+# gathers on the branch `rust` and reaches main once, so this runs for `rust`
+# alone: CI (ci.yml) is main's and the Swift app's, and neither runs for the
+# other's branch — nor does ci.yml's version rule, which is about releases of
+# the Swift app.
+#
+# A pull request builds the app in debug; a push to `rust` as it would ship
+# (release, slower), so what only that build finds is found the same day.
+name: Rust
+
+on:
+  push:
+    branches: [rust]
+    paths: &paths
+      - "core/**"
+      - "desktop/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      - "deny.toml"
+      - "mise.toml"
+      - "Scripts/fetch-duckdb.sh"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    branches: [rust]
+    # `closed`: only `mac-line`, below.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Which systems: all, or macOS alone (what `mac-again` asks)"
+        type: choice
+        options: [all, macOS]
+        default: all
+      again:
+        description: "How many times macOS was asked for again before this"
+        type: number
+        default: 0
+
+# A push to `rust` waits for the one before it, and a newer one takes the place
+# of whatever still waits: with a run for each commit, ones that nobody needed
+# any more kept the few macOS machines from the pull requests and from main.
+# A run is never cancelled once it has started, so the newest push always gets
+# a whole verdict, and it covers the pushes whose waiting runs it replaced:
+# GitHub keeps one waiting run a group, so "each push its own run" would mean a
+# group each, every run at once. `mac-again`'s runs (macOS alone) have a group
+# of their own, so they never take a push's place.
+concurrency:
+  group: rust-${{ inputs.only == 'macOS' && 'macOS-again' || github.event.pull_request.number || github.ref }}${{ github.event.action == 'closed' && '-closed' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: it only reads the repository.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # A pull request that was merged or closed still had its macOS job in the line,
+  # for hours, before those that somebody waits for: this takes its place there
+  # and ends. Its Linux and Windows jobs go on, since they say what it brought.
+  mac-line:
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: rust-macOS-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "Its macOS job isn't needed any more."
+
+  # What needs next to no compiling, answered in a minute or two.
+  rules:
+    if: github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version and components rust-toolchain.toml names.
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Formatted
+        run: cargo fmt --all --check
+
+      # cargo-deny, at mise.toml's version.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: cargo-deny
+
+      - name: Licences and advisories (deny.toml)
+        run: cargo deny --locked check
+
+      - name: Every shipped crate has its licence text (make rust-licenses)
+        run: cargo run --quiet --locked --package overterm-licenses -- --check
+
+  # Each push to `rust` that moved Cargo.lock left caches of 1.5 GB a system. They
+  # filled the repository's 10 GB, and GitHub dropped main's: its next run built
+  # Ghostty anew, and failed where a host it fetches from didn't answer. Of each
+  # system the newest one stays; pull requests read no other. Also after a red
+  # run: it saved its caches all the same.
+  caches:
+    if: always() && github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to delete them
+    steps:
+      - name: Only the newest cache of each system stays
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/rust&key=v0-rust-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' |
+            awk -F'\t' '{ kind = $2; gsub(/^v0-rust-[0-9a-f]+-|(-[0-9a-f]+)+$/, "", kind); if (seen[kind]++) print $1 }' |
+            while read -r id; do gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
+
+  # GitHub gives up on a macOS job it found no machine for in 15 minutes ("The
+  # job was not acquired by Runner of type hosted even after multiple
+  # attempts", arm64's capacity): the job is cancelled with no step run, and no
+  # setting makes it wait longer. So for a push to `rust` (and for its own runs),
+  # when macOS's job never started and this is still the branch's newest commit,
+  # this asks for a run of macOS alone, twice at most. A newer push has its own
+  # run, which says more.
+  mac-again:
+    if: always() && github.ref == 'refs/heads/rust' && (github.event_name == 'push' || inputs.only == 'macOS')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to start the run
+    steps:
+      - name: macOS again, if it never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGAIN: ${{ inputs.again || 0 }}
+        run: |
+          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "macOS") | select(.conclusion == "cancelled") | .steps | length')
+          if [ "$steps" != "0" ]; then echo "macOS ran (or wasn't cancelled before it began)."; exit 0; fi
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/rust" --jq .commit.sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then echo "rust moved on to $tip: its own run says more."; exit 0; fi
+          if [ "$AGAIN" -ge 2 ]; then echo "::warning::macOS got no machine three times; nothing more is asked."; exit 0; fi
+          gh workflow run rust.yml --repo "$GITHUB_REPOSITORY" --ref rust -f only=macOS -f again=$((AGAIN + 1))
+          echo "::notice::macOS got no machine; a run of macOS alone was asked for."
+
+  test:
+    if: github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    strategy:
+      # One system's failure doesn't hide another's.
+      fail-fast: false
+      # The three systems; `mac-again`'s run macOS alone. macOS is
+      # `macos-latest`, not ci.yml's `xcode-27`: nothing here needs that Xcode,
+      # and the preview has too few machines (the first run here never got one).
+      matrix:
+        include: ${{ fromJSON(inputs.only == 'macOS' && '[{"system":"macOS","runner":"macos-latest"}]' || '[{"system":"macOS","runner":"macos-latest"},{"system":"Linux","runner":"ubuntu-latest"},{"system":"Windows","runner":"windows-latest"}]') }}
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    concurrency:
+      group: rust-${{ matrix.system }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    # A cold build of GPUI's 600 crates and of Ghostty's terminal core, the
+    # tests, the scenarios twice (without a screen, then in a real window), and
+    # on a push the app in release: 60 minutes ended macOS's and Windows's jobs
+    # in their last step, the release build, so a push to `rust` had no verdict.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 90 || 120 }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      OVERTERM_DUCKDB_REQUIRED: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      # And a font of coloured emoji: the test that they come out so skips
+      # without one (docs/rust.md, Emoji on Linux).
+      - name: Install what GPUI links on Linux (docs/rust.md, Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libfontconfig-dev libxkbcommon-x11-dev fonts-noto-color-emoji xvfb mesa-vulkan-drivers
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      # Zig, at mise.toml's version: Ghostty's terminal core is built with it.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: zig
+
+      # The dependencies' builds, and Ghostty's terminal core and the editor's
+      # grammars, which their crates keep in Cargo's home; not our own crates'. Saved by
+      # pushes to `rust` alone: pull requests read those, and don't fill the
+      # repository's 10 GB with one each.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('core/crates/ghostty-vt-sys/**', 'core/crates/syntax/build.rs', 'core/crates/syntax/grammars/**', 'mise.toml') }}
+          cache-directories: ~/.cargo/overterm
+          save-if: ${{ github.event_name == 'push' }}
+
+      # The release's library the DuckDB crate links, SHA-checked against its
+      # pin; kept in Cargo's home with the rest (docs/rust.md, DuckDB). The
+      # crate builds without it, so CI requires it: its tests then run here.
+      - name: DuckDB's library (Scripts/fetch-duckdb.sh --rust)
+        run: ./Scripts/fetch-duckdb.sh --rust
+
+      - name: Clippy, warnings refused
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # Windows closes a program off only with a container's profile in the
+      # registry of whoever runs the tests, so they do it where this says that
+      # they may (docs/rust.md, 3D files). The second lets a test on Windows ask
+      # whether another user of the machine can connect to a socket (docs/rust.md,
+      # Kubernetes).
+      - name: Tests
+        run: cargo test --workspace --locked --no-fail-fast
+        env:
+          OVERTERM_CONFINED_TESTS: 1
+          OVERTERM_TEST_OTHER_USERS: 1
+
+      # The scenarios in a real window (docs/rust.md, Scenarios): the app built
+      # with them (--features e2e) and started once for each, on Linux on a
+      # virtual screen with a software renderer (xvfb, Mesa's lavapipe). The
+      # same ones the tests ran without a screen (`default`: every area whose
+      # window is the app's, but the timed one), and those that need a window;
+      # each system runs those it can.
+      # A screen as wide as a person's: the first window is 1200 points wide, and
+      # Windows's 1024 × 768 made it narrower, so a view at the right put the
+      # sidebar's panel away (docker::panel). xvfb's own is 640 × 480.
+      - name: A 1920 × 1080 screen on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+
+      - name: Scenarios in a real window
+        run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"' || '' }} cargo test --package overterm-app --features e2e --test window --locked
+        env:
+          OVERTERM_E2E: default
+
+      - name: Build the app
+        run: cargo build --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins --locked ${{ github.event_name == 'push' && '--release' || '' }}

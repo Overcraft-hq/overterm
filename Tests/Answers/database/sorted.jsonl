@@ -1,0 +1,20 @@
+{"answer":[2,1,0],"input":{"ascending":true,"column":0,"rows":[["10","b"],["2",null],["1","a"]]}}
+{"answer":[0,1,2],"input":{"ascending":false,"column":0,"rows":[["10","b"],["2",null],["1","a"]]}}
+{"answer":[2,0,1],"input":{"ascending":true,"column":1,"rows":[["10","b"],["2",null],["1","a"]]}}
+{"answer":[0,2,1],"input":{"ascending":false,"column":1,"rows":[["10","b"],["2",null],["1","a"]]}}
+{"answer":[10,11,12,2,3,6,5,4,0,1,9,8,13,15,14,7],"input":{"ascending":true,"column":0,"rows":[["b"],["B"],["a"],["A"],["a10"],["a9"],["a 1"],[null],["é"],["e"],["_x"],["01"],["1"],["x2"],["X2"],["x02"]]}}
+{"answer":[14,15,13,8,9,1,0,4,5,6,3,2,11,12,10,7],"input":{"ascending":false,"column":0,"rows":[["b"],["B"],["a"],["A"],["a10"],["a9"],["a 1"],[null],["é"],["e"],["_x"],["01"],["1"],["x2"],["X2"],["x02"]]}}
+{"answer":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],"input":{"ascending":true,"column":1,"rows":[["b"],["B"],["a"],["A"],["a10"],["a9"],["a 1"],[null],["é"],["e"],["_x"],["01"],["1"],["x2"],["X2"],["x02"]]}}
+{"answer":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],"input":{"ascending":false,"column":1,"rows":[["b"],["B"],["a"],["A"],["a10"],["a9"],["a 1"],[null],["é"],["e"],["_x"],["01"],["1"],["x2"],["X2"],["x02"]]}}
+{"answer":[4,1,0,7,9,6,2,5,3,8],"input":{"ascending":true,"column":0,"rows":[["1.5"],["-3"],["1e2"],["inf"],["-inf"],["abc"],["0x10"],["2"],[null],["10"]]}}
+{"answer":[3,5,2,6,9,7,0,1,4,8],"input":{"ascending":false,"column":0,"rows":[["1.5"],["-3"],["1e2"],["inf"],["-inf"],["abc"],["0x10"],["2"],[null],["10"]]}}
+{"answer":[0,1,2,3,4,5,6,7,8,9],"input":{"ascending":true,"column":1,"rows":[["1.5"],["-3"],["1e2"],["inf"],["-inf"],["abc"],["0x10"],["2"],[null],["10"]]}}
+{"answer":[0,1,2,3,4,5,6,7,8,9],"input":{"ascending":false,"column":1,"rows":[["1.5"],["-3"],["1e2"],["inf"],["-inf"],["abc"],["0x10"],["2"],[null],["10"]]}}
+{"answer":[1,2,0,3],"input":{"ascending":true,"column":0,"rows":[[],["x"],["y","1"],[]]}}
+{"answer":[2,1,0,3],"input":{"ascending":false,"column":0,"rows":[[],["x"],["y","1"],[]]}}
+{"answer":[2,0,1,3],"input":{"ascending":true,"column":1,"rows":[[],["x"],["y","1"],[]]}}
+{"answer":[2,0,1,3],"input":{"ascending":false,"column":1,"rows":[[],["x"],["y","1"],[]]}}
+{"answer":[],"input":{"ascending":true,"column":0,"rows":[]}}
+{"answer":[],"input":{"ascending":false,"column":0,"rows":[]}}
+{"answer":[],"input":{"ascending":true,"column":1,"rows":[]}}
+{"answer":[],"input":{"ascending":false,"column":1,"rows":[]}}

@@ -1,0 +1,48 @@
+[package]
+name = "overterm-disk-page"
+description = "Disk: what takes space on the computer, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui.workspace = true
+jiff.workspace = true
+overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-disk = { path = "../../../core/crates/disk" }
+overterm-docker = { path = "../../../core/crates/docker" }
+overterm-field = { path = "../field" }
+overterm-fonts = { path = "../fonts" }
+overterm-git = { path = "../../../core/crates/git" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-terminal = { path = "../terminal" }
+overterm-window = { path = "../window" }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+image = { workspace = true, features = ["png"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+# An engine behind a pipe of the test's own.
+[target.'cfg(windows)'.dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util"] }
+
+[lints]
+workspace = true

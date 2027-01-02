@@ -1,0 +1,22 @@
+[package]
+name = "overterm-cli"
+description = "The overterm command: a pane's Overterm tools from a shell or a script, each call a JSON-RPC message to the pane's own MCP bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "overterm"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+overterm-net = { path = "../net" }
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }

@@ -1,0 +1,30 @@
+[package]
+name = "overterm-palette"
+description = "⌘K without a window: rows ranked as the Swift app ranks them, every command with its key as bound now, every setting a row, and the command history kept, ranked and browsed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# history.json as Foundation's `JSONEncoder` writes it.
+overterm-foundation = { path = "../foundation" }
+# history.json written whole, the user's alone; one that can't be read set aside.
+overterm-platform = { path = "../platform" }
+# A history line is split into words as the shell splits it.
+overterm-command-line = { path = "../command-line" }
+# What a history line must not carry.
+overterm-masking = { path = "../masking" }
+# The fuzzy score every row is ranked by.
+overterm-search = { path = "../search" }
+# The commands, their keys, the settings.
+overterm-settings = { path = "../settings" }
+regex.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

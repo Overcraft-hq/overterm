@@ -1,0 +1,502 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[["Database","database"]],"title":"Database"},{"fields":[],"title":"Server (admin)"}],"grant-option":false,"grants-note":null,"login":false,"no-grants":"No privileges.","noun":"User","password-note":"The password is sent once, over this connection — InfluxDB keeps it out of its query log — and never kept here.","sql":false,"superuser":"Admin (ALL PRIVILEGES)","valid-until":false},"input":{"form":"influx"}}
+{"answer":[{"shown":"CREATE USER \"ann\" WITH PASSWORD '••••••••'","sql":"CREATE USER \"ann\" WITH PASSWORD 's3cret\\'pass'"}],"input":{"create":"plain"}}
+{"answer":[{"shown":"CREATE USER \"ann\" WITH PASSWORD '••••••••'","sql":"CREATE USER \"ann\" WITH PASSWORD 'short'"}],"input":{"create":"short"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"CREATE USER \"boss\" WITH PASSWORD '••••••••' WITH ALL PRIVILEGES","sql":"CREATE USER \"boss\" WITH PASSWORD 'longenough' WITH ALL PRIVILEGES"}],"input":{"create":"admin"}}
+{"answer":[{"shown":"CREATE USER \"a\\\"b`c\" WITH PASSWORD '••••••••'","sql":"CREATE USER \"a\\\"b`c\" WITH PASSWORD 'x\\\\y\\'z\"12'"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"CREATE USER \"a/b\" WITH PASSWORD '••••••••'","sql":"CREATE USER \"a/b\" WITH PASSWORD '12345678'"}],"input":{"create":"slashed"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"CREATE USER \"Ünal\" WITH PASSWORD '••••••••'","sql":"CREATE USER \"Ünal\" WITH PASSWORD 'üüüüüüüü'"}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"CREATE USER \"ann\" WITH PASSWORD '••••••••'","sql":"CREATE USER \"ann\" WITH PASSWORD 'ü234567'"}],"input":{"create":"seven"}}
+{"answer":{"shown":"SET PASSWORD FOR \"ann\" = '••••••••'","sql":"SET PASSWORD FOR \"ann\" = 'n3w\\'pass\"word'"},"input":{"password":"ann","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"ann\" = '••••••••'","sql":"SET PASSWORD FOR \"ann\" = 'short'"},"input":{"password":"ann","to":"short"}}
+{"answer":{"shown":"DROP USER \"ann\"","sql":"DROP USER \"ann\""},"input":{"drop":"ann"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":true,"input":{"offers":"grant","on":"ann"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":[],"input":{"role-candidates":"ann"}}
+{"answer":null,"input":{"from":"ann","revoke":0}}
+{"answer":null,"input":{"from":"ann","revoke":1}}
+{"answer":null,"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":null,"input":{"from":"ann","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"ann\"","sql":"REVOKE ALL PRIVILEGES FROM \"ann\""},"input":{"from":"ann","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"ann\"","sql":"REVOKE READ ON \"shop\" FROM \"ann\""},"input":{"from":"ann","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"ann\"","sql":"REVOKE WRITE ON \"shop\" FROM \"ann\""},"input":{"from":"ann","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"ann\"","sql":"REVOKE ALL ON \"shop\" FROM \"ann\""},"input":{"from":"ann","revoke":8}}
+{"answer":null,"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":null,"input":{"from":"ann","revoke":11}}
+{"answer":null,"input":{"from":"ann","revoke":12}}
+{"answer":null,"input":{"from":"ann","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"mixed Case\" = '••••••••'","sql":"SET PASSWORD FOR \"mixed Case\" = 'n3w\\'pass\"word'"},"input":{"password":"mixed Case","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"mixed Case\" = '••••••••'","sql":"SET PASSWORD FOR \"mixed Case\" = 'short'"},"input":{"password":"mixed Case","to":"short"}}
+{"answer":{"shown":"DROP USER \"mixed Case\"","sql":"DROP USER \"mixed Case\""},"input":{"drop":"mixed Case"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":[],"input":{"role-candidates":"mixed Case"}}
+{"answer":null,"input":{"from":"mixed Case","revoke":0}}
+{"answer":null,"input":{"from":"mixed Case","revoke":1}}
+{"answer":null,"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":null,"input":{"from":"mixed Case","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"mixed Case\"","sql":"REVOKE ALL PRIVILEGES FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"mixed Case\"","sql":"REVOKE READ ON \"shop\" FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"mixed Case\"","sql":"REVOKE WRITE ON \"shop\" FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"mixed Case\"","sql":"REVOKE ALL ON \"shop\" FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":8}}
+{"answer":null,"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":null,"input":{"from":"mixed Case","revoke":11}}
+{"answer":null,"input":{"from":"mixed Case","revoke":12}}
+{"answer":null,"input":{"from":"mixed Case","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"readers\" = '••••••••'","sql":"SET PASSWORD FOR \"readers\" = 'n3w\\'pass\"word'"},"input":{"password":"role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"readers\" = '••••••••'","sql":"SET PASSWORD FOR \"readers\" = 'short'"},"input":{"password":"role","to":"short"}}
+{"answer":{"shown":"DROP USER \"readers\"","sql":"DROP USER \"readers\""},"input":{"drop":"role"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"role"}}
+{"answer":true,"input":{"offers":"password","on":"role"}}
+{"answer":true,"input":{"offers":"grant","on":"role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":[],"input":{"role-candidates":"role"}}
+{"answer":null,"input":{"from":"role","revoke":0}}
+{"answer":null,"input":{"from":"role","revoke":1}}
+{"answer":null,"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":null,"input":{"from":"role","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"readers\"","sql":"REVOKE ALL PRIVILEGES FROM \"readers\""},"input":{"from":"role","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"readers\"","sql":"REVOKE READ ON \"shop\" FROM \"readers\""},"input":{"from":"role","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"readers\"","sql":"REVOKE WRITE ON \"shop\" FROM \"readers\""},"input":{"from":"role","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"readers\"","sql":"REVOKE ALL ON \"shop\" FROM \"readers\""},"input":{"from":"role","revoke":8}}
+{"answer":null,"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":null,"input":{"from":"role","revoke":11}}
+{"answer":null,"input":{"from":"role","revoke":12}}
+{"answer":null,"input":{"from":"role","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"admin\" = '••••••••'","sql":"SET PASSWORD FOR \"admin\" = 'n3w\\'pass\"word'"},"input":{"password":"admin-role","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"admin-role","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"admin\" = '••••••••'","sql":"SET PASSWORD FOR \"admin\" = 'short'"},"input":{"password":"admin-role","to":"short"}}
+{"answer":{"shown":"DROP USER \"admin\"","sql":"DROP USER \"admin\""},"input":{"drop":"admin-role"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"admin-role"}}
+{"answer":true,"input":{"offers":"password","on":"admin-role"}}
+{"answer":true,"input":{"offers":"grant","on":"admin-role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"admin-role"}}
+{"answer":true,"input":{"offers":"drop","on":"admin-role"}}
+{"answer":[],"input":{"role-candidates":"admin-role"}}
+{"answer":null,"input":{"from":"admin-role","revoke":0}}
+{"answer":null,"input":{"from":"admin-role","revoke":1}}
+{"answer":null,"input":{"from":"admin-role","revoke":2}}
+{"answer":null,"input":{"from":"admin-role","revoke":3}}
+{"answer":null,"input":{"from":"admin-role","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"admin\"","sql":"REVOKE ALL PRIVILEGES FROM \"admin\""},"input":{"from":"admin-role","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"admin\"","sql":"REVOKE READ ON \"shop\" FROM \"admin\""},"input":{"from":"admin-role","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"admin\"","sql":"REVOKE WRITE ON \"shop\" FROM \"admin\""},"input":{"from":"admin-role","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"admin\"","sql":"REVOKE ALL ON \"shop\" FROM \"admin\""},"input":{"from":"admin-role","revoke":8}}
+{"answer":null,"input":{"from":"admin-role","revoke":9}}
+{"answer":null,"input":{"from":"admin-role","revoke":10}}
+{"answer":null,"input":{"from":"admin-role","revoke":11}}
+{"answer":null,"input":{"from":"admin-role","revoke":12}}
+{"answer":null,"input":{"from":"admin-role","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"PUBLIC\" = '••••••••'","sql":"SET PASSWORD FOR \"PUBLIC\" = 'n3w\\'pass\"word'"},"input":{"password":"public","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"public","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"PUBLIC\" = '••••••••'","sql":"SET PASSWORD FOR \"PUBLIC\" = 'short'"},"input":{"password":"public","to":"short"}}
+{"answer":{"shown":"DROP USER \"PUBLIC\"","sql":"DROP USER \"PUBLIC\""},"input":{"drop":"public"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"public"}}
+{"answer":true,"input":{"offers":"password","on":"public"}}
+{"answer":true,"input":{"offers":"grant","on":"public"}}
+{"answer":false,"input":{"offers":"grant-role","on":"public"}}
+{"answer":true,"input":{"offers":"drop","on":"public"}}
+{"answer":[],"input":{"role-candidates":"public"}}
+{"answer":null,"input":{"from":"public","revoke":0}}
+{"answer":null,"input":{"from":"public","revoke":1}}
+{"answer":null,"input":{"from":"public","revoke":2}}
+{"answer":null,"input":{"from":"public","revoke":3}}
+{"answer":null,"input":{"from":"public","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"PUBLIC\"","sql":"REVOKE ALL PRIVILEGES FROM \"PUBLIC\""},"input":{"from":"public","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"PUBLIC\"","sql":"REVOKE READ ON \"shop\" FROM \"PUBLIC\""},"input":{"from":"public","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"PUBLIC\"","sql":"REVOKE WRITE ON \"shop\" FROM \"PUBLIC\""},"input":{"from":"public","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"PUBLIC\"","sql":"REVOKE ALL ON \"shop\" FROM \"PUBLIC\""},"input":{"from":"public","revoke":8}}
+{"answer":null,"input":{"from":"public","revoke":9}}
+{"answer":null,"input":{"from":"public","revoke":10}}
+{"answer":null,"input":{"from":"public","revoke":11}}
+{"answer":null,"input":{"from":"public","revoke":12}}
+{"answer":null,"input":{"from":"public","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"ops\" = '••••••••'","sql":"SET PASSWORD FOR \"ops\" = 'n3w\\'pass\"word'"},"input":{"password":"tagged","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"tagged","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"ops\" = '••••••••'","sql":"SET PASSWORD FOR \"ops\" = 'short'"},"input":{"password":"tagged","to":"short"}}
+{"answer":{"shown":"DROP USER \"ops\"","sql":"DROP USER \"ops\""},"input":{"drop":"tagged"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"tagged"}}
+{"answer":true,"input":{"offers":"password","on":"tagged"}}
+{"answer":true,"input":{"offers":"grant","on":"tagged"}}
+{"answer":false,"input":{"offers":"grant-role","on":"tagged"}}
+{"answer":true,"input":{"offers":"drop","on":"tagged"}}
+{"answer":[],"input":{"role-candidates":"tagged"}}
+{"answer":null,"input":{"from":"tagged","revoke":0}}
+{"answer":null,"input":{"from":"tagged","revoke":1}}
+{"answer":null,"input":{"from":"tagged","revoke":2}}
+{"answer":null,"input":{"from":"tagged","revoke":3}}
+{"answer":null,"input":{"from":"tagged","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"ops\"","sql":"REVOKE ALL PRIVILEGES FROM \"ops\""},"input":{"from":"tagged","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"ops\"","sql":"REVOKE READ ON \"shop\" FROM \"ops\""},"input":{"from":"tagged","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"ops\"","sql":"REVOKE WRITE ON \"shop\" FROM \"ops\""},"input":{"from":"tagged","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"ops\"","sql":"REVOKE ALL ON \"shop\" FROM \"ops\""},"input":{"from":"tagged","revoke":8}}
+{"answer":null,"input":{"from":"tagged","revoke":9}}
+{"answer":null,"input":{"from":"tagged","revoke":10}}
+{"answer":null,"input":{"from":"tagged","revoke":11}}
+{"answer":null,"input":{"from":"tagged","revoke":12}}
+{"answer":null,"input":{"from":"tagged","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"we\\\"i'rd`\" = '••••••••'","sql":"SET PASSWORD FOR \"we\\\"i'rd`\" = 'n3w\\'pass\"word'"},"input":{"password":"quoted","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"quoted","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"we\\\"i'rd`\" = '••••••••'","sql":"SET PASSWORD FOR \"we\\\"i'rd`\" = 'short'"},"input":{"password":"quoted","to":"short"}}
+{"answer":{"shown":"DROP USER \"we\\\"i'rd`\"","sql":"DROP USER \"we\\\"i'rd`\""},"input":{"drop":"quoted"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":[],"input":{"role-candidates":"quoted"}}
+{"answer":null,"input":{"from":"quoted","revoke":0}}
+{"answer":null,"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":null,"input":{"from":"quoted","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"we\\\"i'rd`\"","sql":"REVOKE ALL PRIVILEGES FROM \"we\\\"i'rd`\""},"input":{"from":"quoted","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"we\\\"i'rd`\"","sql":"REVOKE READ ON \"shop\" FROM \"we\\\"i'rd`\""},"input":{"from":"quoted","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"we\\\"i'rd`\"","sql":"REVOKE WRITE ON \"shop\" FROM \"we\\\"i'rd`\""},"input":{"from":"quoted","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"we\\\"i'rd`\"","sql":"REVOKE ALL ON \"shop\" FROM \"we\\\"i'rd`\""},"input":{"from":"quoted","revoke":8}}
+{"answer":null,"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":null,"input":{"from":"quoted","revoke":11}}
+{"answer":null,"input":{"from":"quoted","revoke":12}}
+{"answer":null,"input":{"from":"quoted","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"a/b c\" = '••••••••'","sql":"SET PASSWORD FOR \"a/b c\" = 'n3w\\'pass\"word'"},"input":{"password":"slashed","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"slashed","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"a/b c\" = '••••••••'","sql":"SET PASSWORD FOR \"a/b c\" = 'short'"},"input":{"password":"slashed","to":"short"}}
+{"answer":{"shown":"DROP USER \"a/b c\"","sql":"DROP USER \"a/b c\""},"input":{"drop":"slashed"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"slashed"}}
+{"answer":true,"input":{"offers":"password","on":"slashed"}}
+{"answer":true,"input":{"offers":"grant","on":"slashed"}}
+{"answer":false,"input":{"offers":"grant-role","on":"slashed"}}
+{"answer":true,"input":{"offers":"drop","on":"slashed"}}
+{"answer":[],"input":{"role-candidates":"slashed"}}
+{"answer":null,"input":{"from":"slashed","revoke":0}}
+{"answer":null,"input":{"from":"slashed","revoke":1}}
+{"answer":null,"input":{"from":"slashed","revoke":2}}
+{"answer":null,"input":{"from":"slashed","revoke":3}}
+{"answer":null,"input":{"from":"slashed","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"a/b c\"","sql":"REVOKE ALL PRIVILEGES FROM \"a/b c\""},"input":{"from":"slashed","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"a/b c\"","sql":"REVOKE READ ON \"shop\" FROM \"a/b c\""},"input":{"from":"slashed","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"a/b c\"","sql":"REVOKE WRITE ON \"shop\" FROM \"a/b c\""},"input":{"from":"slashed","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"a/b c\"","sql":"REVOKE ALL ON \"shop\" FROM \"a/b c\""},"input":{"from":"slashed","revoke":8}}
+{"answer":null,"input":{"from":"slashed","revoke":9}}
+{"answer":null,"input":{"from":"slashed","revoke":10}}
+{"answer":null,"input":{"from":"slashed","revoke":11}}
+{"answer":null,"input":{"from":"slashed","revoke":12}}
+{"answer":null,"input":{"from":"slashed","revoke":13}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"short"}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":true,"input":{"offers":"grant","on":"blank"}}
+{"answer":false,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":[],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":null,"input":{"from":"blank","revoke":11}}
+{"answer":null,"input":{"from":"blank","revoke":12}}
+{"answer":null,"input":{"from":"blank","revoke":13}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"password":"nul","to":"short"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"drop":"nul"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"nul"}}
+{"answer":true,"input":{"offers":"password","on":"nul"}}
+{"answer":true,"input":{"offers":"grant","on":"nul"}}
+{"answer":false,"input":{"offers":"grant-role","on":"nul"}}
+{"answer":true,"input":{"offers":"drop","on":"nul"}}
+{"answer":[],"input":{"role-candidates":"nul"}}
+{"answer":null,"input":{"from":"nul","revoke":0}}
+{"answer":null,"input":{"from":"nul","revoke":1}}
+{"answer":null,"input":{"from":"nul","revoke":2}}
+{"answer":null,"input":{"from":"nul","revoke":3}}
+{"answer":null,"input":{"from":"nul","revoke":4}}
+{"answer":null,"input":{"from":"nul","revoke":5}}
+{"answer":null,"input":{"from":"nul","revoke":6}}
+{"answer":null,"input":{"from":"nul","revoke":7}}
+{"answer":null,"input":{"from":"nul","revoke":8}}
+{"answer":null,"input":{"from":"nul","revoke":9}}
+{"answer":null,"input":{"from":"nul","revoke":10}}
+{"answer":null,"input":{"from":"nul","revoke":11}}
+{"answer":null,"input":{"from":"nul","revoke":12}}
+{"answer":null,"input":{"from":"nul","revoke":13}}
+{"answer":{"shown":"SET PASSWORD FOR \"ann\" = '••••••••'","sql":"SET PASSWORD FOR \"ann\" = 'n3w\\'pass\"word'"},"input":{"password":"member","to":"n3w'pass\"word"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"SET PASSWORD FOR \"ann\" = '••••••••'","sql":"SET PASSWORD FOR \"ann\" = 'short'"},"input":{"password":"member","to":"short"}}
+{"answer":{"shown":"DROP USER \"ann\"","sql":"DROP USER \"ann\""},"input":{"drop":"member"}}
+{"answer":{"refused":"InfluxDB has no roles."},"input":{"grant-role":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":true,"input":{"offers":"grant","on":"member"}}
+{"answer":false,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":[],"input":{"role-candidates":"member"}}
+{"answer":null,"input":{"from":"member","revoke":0}}
+{"answer":null,"input":{"from":"member","revoke":1}}
+{"answer":null,"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":null,"input":{"from":"member","revoke":4}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES FROM \"ann\"","sql":"REVOKE ALL PRIVILEGES FROM \"ann\""},"input":{"from":"member","revoke":5}}
+{"answer":{"shown":"REVOKE READ ON \"shop\" FROM \"ann\"","sql":"REVOKE READ ON \"shop\" FROM \"ann\""},"input":{"from":"member","revoke":6}}
+{"answer":{"shown":"REVOKE WRITE ON \"shop\" FROM \"ann\"","sql":"REVOKE WRITE ON \"shop\" FROM \"ann\""},"input":{"from":"member","revoke":7}}
+{"answer":{"shown":"REVOKE ALL ON \"shop\" FROM \"ann\"","sql":"REVOKE ALL ON \"shop\" FROM \"ann\""},"input":{"from":"member","revoke":8}}
+{"answer":null,"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":null,"input":{"from":"member","revoke":11}}
+{"answer":null,"input":{"from":"member","revoke":12}}
+{"answer":null,"input":{"from":"member","revoke":13}}
+{"answer":["database","shop"],"input":{"fields":["shop","orders"],"target":"Database"}}
+{"answer":["database"," / "],"input":{"fields":[" / "],"target":"Database"}}
+{"answer":["database","  "],"input":{"fields":["  "],"target":"Database"}}
+{"answer":["database",""],"input":{"fields":[],"target":"Database"}}
+{"answer":["server"],"input":{"fields":["shop","orders"],"target":"Server (admin)"}}
+{"answer":["server"],"input":{"fields":[" / "],"target":"Server (admin)"}}
+{"answer":["server"],"input":{"fields":["  "],"target":"Server (admin)"}}
+{"answer":["server"],"input":{"fields":[],"target":"Server (admin)"}}
+{"answer":["ALL PRIVILEGES"],"input":{"privileges":"server"}}
+{"answer":{"shown":"GRANT ALL PRIVILEGES TO \"mixed Case\"","sql":"GRANT ALL PRIVILEGES TO \"mixed Case\""},"input":{"grant":0,"on":"server","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL PRIVILEGES TO \"readers\"","sql":"GRANT ALL PRIVILEGES TO \"readers\""},"input":{"grant":0,"on":"server","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"server","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"server","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"server","to":"blank"}}
+{"answer":{"refused":"READ isn't an InfluxDB privilege here."},"input":{"grant":2,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"READ isn't an InfluxDB privilege here."},"input":{"grant":2,"on":"server","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"server","to":"blank"}}
+{"answer":{"refused":"ALL isn't an InfluxDB privilege here."},"input":{"grant":3,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"ALL isn't an InfluxDB privilege here."},"input":{"grant":3,"on":"server","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"server","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"server","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"server","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"server","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"server","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"server","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"database"}}
+{"answer":{"shown":"GRANT READ ON \"shop\" TO \"mixed Case\"","sql":"GRANT READ ON \"shop\" TO \"mixed Case\""},"input":{"grant":0,"on":"database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT READ ON \"shop\" TO \"readers\"","sql":"GRANT READ ON \"shop\" TO \"readers\""},"input":{"grant":0,"on":"database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"database","to":"blank"}}
+{"answer":{"shown":"GRANT ALL ON \"shop\" TO \"mixed Case\"","sql":"GRANT ALL ON \"shop\" TO \"mixed Case\""},"input":{"grant":1,"on":"database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL ON \"shop\" TO \"readers\"","sql":"GRANT ALL ON \"shop\" TO \"readers\""},"input":{"grant":1,"on":"database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"database","to":"blank"}}
+{"answer":{"shown":"GRANT ALL ON \"shop\" TO \"mixed Case\"","sql":"GRANT ALL ON \"shop\" TO \"mixed Case\""},"input":{"grant":2,"on":"database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL ON \"shop\" TO \"readers\"","sql":"GRANT ALL ON \"shop\" TO \"readers\""},"input":{"grant":2,"on":"database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"database","to":"blank"}}
+{"answer":{"shown":"GRANT ALL ON \"shop\" TO \"mixed Case\"","sql":"GRANT ALL ON \"shop\" TO \"mixed Case\""},"input":{"grant":3,"on":"database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL ON \"shop\" TO \"readers\"","sql":"GRANT ALL ON \"shop\" TO \"readers\""},"input":{"grant":3,"on":"database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"database","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"database","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"database","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"database","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":0,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":0,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":1,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":1,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":2,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":2,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":3,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"A database, please."},"input":{"grant":3,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"empty-database","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"empty-database","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"empty-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"empty-database","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"odd-database"}}
+{"answer":{"shown":"GRANT READ ON \"a\\\"b\\\\c\" TO \"mixed Case\"","sql":"GRANT READ ON \"a\\\"b\\\\c\" TO \"mixed Case\""},"input":{"grant":0,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT READ ON \"a\\\"b\\\\c\" TO \"readers\"","sql":"GRANT READ ON \"a\\\"b\\\\c\" TO \"readers\""},"input":{"grant":0,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"odd-database","to":"blank"}}
+{"answer":{"shown":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"mixed Case\"","sql":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"mixed Case\""},"input":{"grant":1,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"readers\"","sql":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"readers\""},"input":{"grant":1,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"odd-database","to":"blank"}}
+{"answer":{"shown":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"mixed Case\"","sql":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"mixed Case\""},"input":{"grant":2,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"readers\"","sql":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"readers\""},"input":{"grant":2,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"odd-database","to":"blank"}}
+{"answer":{"shown":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"mixed Case\"","sql":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"mixed Case\""},"input":{"grant":3,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"shown":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"readers\"","sql":"GRANT ALL ON \"a\\\"b\\\\c\" TO \"readers\""},"input":{"grant":3,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"odd-database","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"odd-database","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"odd-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"odd-database","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"table"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"table","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"table","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"table","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"table","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"table","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"table","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"table","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"table","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"table","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"table","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"table","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"table","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"table","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"graph"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"graph","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"graph","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"graph","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"graph","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"graph","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"graph","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"graph","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"graph","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"all-graphs"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"all-graphs","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"all-graphs","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"all-graphs","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"all-graphs","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"named-database"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"named-database","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"named-database","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"named-database","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"named-database","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"vhost"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"vhost","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"vhost","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"vhost","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"odd-vhost"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"odd-vhost","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"odd-vhost","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"odd-vhost","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"odd-vhost","to":"blank"}}
+{"answer":["READ","WRITE","ALL"],"input":{"privileges":"topic"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":0,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":0,"on":"topic","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":1,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":1,"on":"topic","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":2,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":2,"on":"topic","to":"blank"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"InfluxDB grants on a database, or everything."},"input":{"grant":3,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":3,"on":"topic","to":"blank"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":4,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":4,"on":"topic","to":"blank"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"topic","to":"mixed Case"}}
+{"answer":{"refused":"NOPE isn't an InfluxDB privilege here."},"input":{"grant":5,"on":"topic","to":"role"}}
+{"answer":{"refused":"A name, please."},"input":{"grant":5,"on":"topic","to":"blank"}}
+{"answer":"\"plain\"","input":{"name":"plain"}}
+{"answer":"'plain'","input":{"literal":"plain"}}
+{"answer":"\"a\\\"b\\\\c\"","input":{"name":"a\"b\\c"}}
+{"answer":"'a\"b\\\\c'","input":{"literal":"a\"b\\c"}}
+{"answer":"\"it's\"","input":{"name":"it's"}}
+{"answer":"'it\\'s'","input":{"literal":"it's"}}
+{"answer":"\"\"","input":{"name":""}}
+{"answer":"''","input":{"literal":""}}
+{"answer":[{"attributes":["admin"],"host":null,"limit":null,"login":true,"member-of":[],"name":"root","role":false,"superuser":true,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"ann","role":false,"superuser":false,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":true,"member-of":[],"name":"short","role":false,"superuser":false,"valid-until":null}],"input":{"users1":[{"columns":["user","admin"],"values":[["root","true"],["ann","false"],[null,"true"],["short"]]},{"columns":["admin"],"values":[["true"]]}]}}
+{"answer":[{"grantable":false,"kind":"database","object":"shop","privileges":["ALL PRIVILEGES"],"target":["database","shop"]},{"grantable":false,"kind":"database","object":"logs","privileges":["READ"],"target":["database","logs"]}],"input":{"grants1":[{"columns":["database","privilege"],"values":[["shop","ALL PRIVILEGES"],["logs","READ"],["empty","NO PRIVILEGES"],[null,"WRITE"],["x",null]]}]}}

@@ -1,0 +1,6 @@
+url = "https://github.com/nical/lyon"
+commit = "db98d26a1a90076a7a894262dcb51117eef643c8"
+
+[crates]
+lyon_geom = "1"
+lyon_path = "1"

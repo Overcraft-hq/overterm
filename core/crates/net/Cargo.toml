@@ -1,0 +1,35 @@
+[package]
+name = "overterm-net"
+description = "HTTP/1.1 or HTTP/2 over TCP, TLS, a unix socket or a Windows named pipe, the socket found as it connects: a request, a stream read as it comes or line by line, an upgrade; bounded, cancellable"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+futures = { workspace = true, features = ["executor"] }
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http1", "http2"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros", "sync"] }
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
+
+[target.'cfg(windows)'.dependencies]
+# What tokio makes its sockets with: neither it nor the standard library has a unix one there.
+socket2.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+hyper-util = { workspace = true, features = ["tokio"] }
+hyper = { workspace = true, features = ["client", "http1", "http2", "server"] }
+overterm-answers = { path = "../answers" }
+overterm-platform = { path = "../platform" }
+tempfile.workspace = true

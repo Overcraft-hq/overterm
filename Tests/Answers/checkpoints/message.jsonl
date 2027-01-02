@@ -1,0 +1,3 @@
+{"answer":"Overterm checkpoint\n\nReason: turn\nTurn: 4\nAgent: Claude Code\n","input":{"agent":"Claude Code","reason":"turn","turn":4}}
+{"answer":"Overterm checkpoint\n\nReason: prompt\nTurn: 0\n","input":{"agent":null,"reason":"prompt","turn":0}}
+{"answer":"Overterm checkpoint\n\nReason: restore\nTurn: 12\nAgent: two lines\n","input":{"agent":"two\nlines","reason":"restore","turn":12}}

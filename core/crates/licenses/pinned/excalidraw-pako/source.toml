@@ -1,0 +1,9 @@
+name = "pako"
+version = "2.0.3"
+license = "MIT AND Zlib"
+url = "https://github.com/nodeca/pako"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-WjR1hOeg+kki3ZIOjaf4b5WVcay1jaliKSYiEaB1XzwhMQZJxRdQRv0V31EKBYlxb4T7SK3hjfc/jxyU64BoSw=="
+packages = ["pako@2.0.3"]

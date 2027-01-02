@@ -1,0 +1,94 @@
+== size 80x24 total 24
+== answers 426
+[24;2R[?24;2;1RP1$r0m\P1$r1 q\P1$r1;24r\[?0u[?1;1$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;1$y[?45;2$y[?47;2$y[?66;1$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;2$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;1$y[?2004;2$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;24;80t[?62;22;52c[?9999;0$y
+== plain 824
+      1 //! A counter, with a word or two: türkçe, 日本語.
+      2 use std::collections::HashMap;
+      3 
+      4 /// Counts the words of a text.
+      5 pub fn count(text: &str) -> HashMap<String, usize> {
+      6     let mut words = HashMap::new();
+      7     for word in text.split_whitespace() {
+      8         *words.entry(word.to_lowercase()).or_insert(0) += 1;
+      9     }
+     10     words // a line long enough to go over the right side of the screen:
+     10  again and again and again and again and again and again and again and a
+     10 gain and again and 
+     11 }
+     12 
+     13 #[test]
+     14 fn one_two_two() {
+     15     let words = count("one two\tTwo");
+     16     assert_eq!(words["two"], 2);
+     17 }
+     18 
+     19 const LINE_0: u32 = 0;
+     20 
+     21 const LINE_1: u32 = 7919;
+:
+== vt 1173
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\      [0m[1m1[0m //! A counter, with a word or two: türkçe, 日本語.
+      [0m[1m2[0m use std::collections::HashMap;
+      [0m[1m3[0m 
+      [0m[1m4[0m /// Counts the words of a text.
+      [0m[1m5[0m pub fn count(text: &str) -> HashMap<String, usize> {
+      [0m[1m6[0m     let mut words = HashMap::new();
+      [0m[1m7[0m     for word in text.split_whitespace() {
+      [0m[1m8[0m         *words.entry(word.to_lowercase()).or_insert(0) += 1;
+      [0m[1m9[0m     }
+     [0m[1m10[0m     words // a line long enough to go over the right side of the screen:
+     [0m[1m10[0m  again and again and again and again and again and again and again and a
+     [0m[1m10[0m gain and again and 
+     [0m[1m11[0m }
+     [0m[1m12[0m 
+     [0m[1m13[0m #[test]
+     [0m[1m14[0m fn one_two_two() {
+     [0m[1m15[0m     let words = count("one two\tTwo");
+     [0m[1m16[0m     assert_eq!(words["two"], 2);
+     [0m[1m17[0m }
+     [0m[1m18[0m 
+     [0m[1m19[0m const LINE_0: u32 = 0;
+     [0m[1m20[0m 
+     [0m[1m21[0m const [0m[7mLINE_1[0m: u32 = 7919;
+:
+== size 57x18 total 18
+== answers 426
+[18;2R[?18;2;1RP1$r0m\P1$r1 q\P1$r1;18r\[?0u[?1;1$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;1$y[?45;2$y[?47;2$y[?66;1$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;2$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;1$y[?2004;2$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;18;57t[?62;22;52c[?9999;0$y
+== plain 510
+      7     for word in text.split_whitespace() {
+      8         *words.entry(word.to_lowercase()).or_inse
+      9     }
+     10     words // a line long enough to go over the ri
+     10  again and again and again and again and again an
+     10 gain and again and 
+     11 }
+     12 
+     13 #[test]
+     14 fn one_two_two() {
+     15     let words = count("one two\tTwo");
+     16     assert_eq!(words["two"], 2);
+     17 }
+     18 
+     19 const LINE_0: u32 = 0;
+     20 
+     21 const LINE_1: u32 = 7919;
+:
+== vt 781
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\      [0m[1m7[0m     for word in text.split_whitespace() {
+      [0m[1m8[0m         *words.entry(word.to_lowercase()).or_inse
+      [0m[1m9[0m     }
+     [0m[1m10[0m     words // a line long enough to go over the ri
+     [0m[1m10[0m  again and again and again and again and again an
+     [0m[1m10[0m gain and again and 
+     [0m[1m11[0m }
+     [0m[1m12[0m 
+     [0m[1m13[0m #[test]
+     [0m[1m14[0m fn one_two_two() {
+     [0m[1m15[0m     let words = count("one two\tTwo");
+     [0m[1m16[0m     assert_eq!(words["two"], 2);
+     [0m[1m17[0m }
+     [0m[1m18[0m 
+     [0m[1m19[0m const LINE_0: u32 = 0;
+     [0m[1m20[0m 
+     [0m[1m21[0m const [0m[7mLINE_1[0m: u32 = 7919;
+:

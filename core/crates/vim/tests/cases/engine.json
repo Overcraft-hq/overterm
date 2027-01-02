@@ -1,0 +1,452 @@
+{
+  "groups": [
+    {
+      "name": "testWordMotions",
+      "cases": [
+        {"text": "|hello world", "keys": "w", "after": "hello |world"},
+        {"text": "hello |world", "keys": "b", "after": "|hello world"},
+        {"text": "|hello world", "keys": "e", "after": "hell|o world"},
+        {"text": "hello |world", "keys": "ge", "after": "hell|o world"},
+        {"text": "|foo.bar baz", "keys": "w", "after": "foo|.bar baz"},
+        {"text": "|foo.bar baz", "keys": "W", "after": "foo.bar |baz"},
+        {"text": "foo.bar |baz", "keys": "B", "after": "|foo.bar baz"},
+        {"text": "|foo.bar baz", "keys": "E", "after": "foo.ba|r baz"},
+        {"text": "|one two three", "keys": "2w", "after": "one two |three"},
+        {"text": "|foo\n\nbar", "keys": "w", "after": "foo\n|\nbar"},
+        {"text": "foo\n|\nbar", "keys": "w", "after": "foo\n\n|bar"},
+        {"text": "foo\n\n|bar", "keys": "b", "after": "foo\n|\nbar"},
+        {"text": "|foo\n  bar", "keys": "w", "after": "foo\n  |bar"},
+        {"text": "one tw|o", "keys": "w", "after": "one tw|o"},
+        {"text": "|ğüş İı x", "keys": "w", "after": "ğüş |İı x"},
+        {"text": "ğüş |İı x", "keys": "e", "after": "ğüş İ|ı x"},
+        {"text": "|a 😀 b", "keys": "ww", "after": "a 😀 |b"}
+      ]
+    },
+    {
+      "name": "testLineMotions",
+      "cases": [
+        {"text": "|abc\ndef", "keys": "j", "after": "abc\n|def"},
+        {"text": "abc\n|def", "keys": "k", "after": "|abc\ndef"},
+        {"text": "abcdef|g\nab\nabcdefgh", "keys": "jj", "after": "abcdefg\nab\nabcdef|gh"},
+        {"text": "abcdef|g\nab\nabcdefgh", "keys": "j", "after": "abcdefg\na|b\nabcdefgh"},
+        {"text": "a|bc\n\nabc", "keys": "jj", "after": "abc\n\na|bc"},
+        {"text": "a|bc", "keys": "$", "after": "ab|c"},
+        {"text": "|abc\nabcdef", "keys": "$j", "after": "abc\nabcde|f"},
+        {"text": "  a|bc", "keys": "0", "after": "|  abc"},
+        {"text": "|  abc", "keys": "^", "after": "  |abc"},
+        {"text": "a\nb\n|c", "keys": "gg", "after": "|a\nb\nc"},
+        {"text": "|a\n  b\n  c", "keys": "G", "after": "a\n  b\n  |c"},
+        {"text": "|a\nb\nc", "keys": "2G", "after": "a\n|b\nc"},
+        {"text": "|a\nb\nc", "keys": "3gg", "after": "a\nb\n|c"},
+        {"text": "|a\n  b", "keys": "+", "after": "a\n  |b"},
+        {"text": "a\n  |b", "keys": "-", "after": "|a\n  b"},
+        {"text": "|a\n", "keys": "j", "after": "a\n|"},
+        {"text": "|a", "keys": "j", "after": "|a"},
+        {"text": "|abc", "keys": "lll", "after": "ab|c"},
+        {"text": "a|bc", "keys": "hh", "after": "|abc"},
+        {"text": "|a  b  ", "keys": "g_", "after": "a  |b  "}
+      ]
+    },
+    {
+      "name": "testFindAndPairs",
+      "cases": [
+        {"text": "|abcabc", "keys": "fc", "after": "ab|cabc"},
+        {"text": "|abcabc", "keys": "fc;", "after": "abcab|c"},
+        {"text": "|abcabc", "keys": "fc;,", "after": "ab|cabc"},
+        {"text": "|abcabc", "keys": "tc", "after": "a|bcabc"},
+        {"text": "|abcabc", "keys": "tc;", "after": "abca|bc"},
+        {"text": "abcab|c", "keys": "Fa", "after": "abc|abc"},
+        {"text": "abcab|c", "keys": "Ta", "after": "abca|bc"},
+        {"text": "|abcabc", "keys": "2fc", "after": "abcab|c"},
+        {"text": "|abc", "keys": "fz", "after": "|abc"},
+        {"text": "|ağb", "keys": "fğ", "after": "a|ğb"},
+        {"text": "|a😀b", "keys": "f😀", "after": "a|😀b"},
+        {"text": "|(a [b] c)", "keys": "%", "after": "(a [b] c|)"},
+        {"text": "(a [b] c|)", "keys": "%", "after": "|(a [b] c)"},
+        {"text": "|x (y)", "keys": "%", "after": "x (y|)"},
+        {"text": "|a\nb\n\nc\nd", "keys": "}", "after": "a\nb\n|\nc\nd"},
+        {"text": "a\nb\n\nc\n|d", "keys": "{", "after": "a\nb\n|\nc\nd"},
+        {"text": "|a\nb", "keys": "}", "after": "a\n|b"}
+      ]
+    },
+    {
+      "name": "testScreenMotions",
+      "cases": [
+        {"text": "a\nb\n|c", "keys": "H", "after": "|a\nb\nc"},
+        {"text": "|a\nb\nc", "keys": "L", "after": "a\nb\n|c"},
+        {"text": "|a\nb\nc\nd\ne", "keys": "M", "after": "a\nb\n|c\nd\ne"},
+        {"text": "|a\nb\nc\nd", "keys": "<c-d>", "after": "a\nb\n|c\nd"},
+        {"text": "a\nb\n|c\nd", "keys": "<c-u>", "after": "|a\nb\nc\nd"}
+      ]
+    },
+    {
+      "name": "testDelete",
+      "cases": [
+        {"text": "|one two three", "keys": "dw", "after": "|two three"},
+        {"text": "|a b c d", "keys": "3dw", "after": "|d"},
+        {"text": "|a b c d", "keys": "d3w", "after": "|d"},
+        {"text": "foo |bar\nbaz", "keys": "dw", "after": "foo| \nbaz"},
+        {"text": "|hello world", "keys": "de", "after": "| world"},
+        {"text": "hello |world", "keys": "db", "after": "|world"},
+        {"text": "a|bc", "keys": "d$", "after": "|a"},
+        {"text": "a|bc", "keys": "D", "after": "|a"},
+        {"text": "|abc\ndef\nghi", "keys": "dd", "after": "|def\nghi"},
+        {"text": "abc\ndef\n|ghi", "keys": "dd", "after": "abc\n|def"},
+        {"text": "a\n|b\n", "keys": "dd", "after": "a\n|"},
+        {"text": "|a\nb\nc\nd", "keys": "3dd", "after": "|d"},
+        {"text": "|a\nb\nc", "keys": "dj", "after": "|c"},
+        {"text": "a\nb\n|c", "keys": "dk", "after": "|a"},
+        {"text": "|a\nb\nc", "keys": "ggdG", "after": "|"},
+        {"text": "x\n  |a\n  b", "keys": "dd", "after": "x\n  |b"},
+        {"text": "a|bc", "keys": "x", "after": "a|c"},
+        {"text": "ab|c", "keys": "x", "after": "a|b"},
+        {"text": "a|bcd", "keys": "2x", "after": "a|d"},
+        {"text": "a|bc", "keys": "X", "after": "|bc"},
+        {"text": "|", "keys": "dd", "after": "|"},
+        {"text": "|", "keys": "x", "after": "|"},
+        {"text": "|abc", "keys": "dfb", "after": "|c"},
+        {"text": "|abc", "keys": "dtc", "after": "|c"},
+        {"text": "|abc\n\nx", "keys": "d}", "after": "|\nx"},
+        {"text": "|(a b)", "keys": "d%", "after": "|"},
+        {"text": "|😀a", "keys": "x", "after": "|a"},
+        {"text": "a|😀", "keys": "x", "after": "|a"},
+        {"text": "|éx", "keys": "x", "after": "|x"},
+        {"text": "|ğüş", "keys": "x", "after": "|üş"}
+      ]
+    },
+    {
+      "name": "testChange",
+      "cases": [
+        {"text": "foo |bar baz", "keys": "ciwqux<esc>", "after": "foo qu|x baz"},
+        {"text": "foo |bar baz", "keys": "cwqux<esc>", "after": "foo qu|x baz"},
+        {"text": "foo b|ar baz", "keys": "cwX<esc>", "after": "foo b|X baz"},
+        {"text": "foo |b baz", "keys": "cwX<esc>", "after": "foo |X baz"},
+        {"text": "a|bc", "keys": "Cxy<esc>", "after": "ax|y"},
+        {"text": "a|bc", "keys": "sX<esc>", "after": "a|Xc"},
+        {"text": "  a|bc\nd", "keys": "ccxy<esc>", "after": "  x|y\nd"},
+        {"text": "a|bc", "keys": "Sxy<esc>", "after": "x|y"},
+        {"text": "|", "keys": "sx<esc>", "after": "|x"},
+        {"text": "|ab cd", "keys": "c2wX<esc>", "after": "|X"}
+      ]
+    },
+    {
+      "name": "testReplaceAndCase",
+      "cases": [
+        {"text": "a|bc", "keys": "rX", "after": "a|Xc"},
+        {"text": "|abc", "keys": "3rX", "after": "XX|X"},
+        {"text": "|abc", "keys": "4rX", "after": "|abc"},
+        {"text": "a|bc", "keys": "r<cr>", "after": "a\n|c"},
+        {"text": "|abc", "keys": "~~~", "after": "AB|C"},
+        {"text": "|ı", "keys": "~", "after": "|I"},
+        {"text": "|abc def", "keys": "gUiw", "after": "|ABC def"},
+        {"text": "|Abc", "keys": "g~~", "after": "|aBC"},
+        {"text": "|ABC Def", "keys": "guu", "after": "|abc def"},
+        {"text": "|abc def", "keys": "gUw", "after": "|ABC def"},
+        {"text": "|abcd", "keys": "Rxy<esc>", "after": "x|ycd"},
+        {"text": "|ab", "keys": "Rxyz<esc>", "after": "xy|z"},
+        {"text": "|abcd", "keys": "Rxy<bs><esc>", "after": "|xbcd"}
+      ]
+    },
+    {
+      "name": "testYankAndPut",
+      "clipboard": "X",
+      "cases": [
+        {"text": "|abc\ndef", "keys": "yyp", "after": "abc\n|abc\ndef"},
+        {"text": "|abc\ndef", "keys": "yyP", "after": "|abc\nabc\ndef"},
+        {"text": "abc\n|def", "keys": "yyp", "after": "abc\ndef\n|def"},
+        {"text": "|abc\ndef", "keys": "Yjp", "after": "abc\ndef\n|abc"},
+        {"text": "|abc", "keys": "ylp", "after": "a|abc"},
+        {"text": "|abc def", "keys": "yiwP", "after": "ab|cabc def"},
+        {"text": "|abc", "keys": "yl3p", "after": "aaa|abc"},
+        {"text": "|abc def", "keys": "dwP", "after": "abc| def"},
+        {"text": "|a\nb", "keys": "ddp", "after": "b\n|a"},
+        {"text": "|a\nb\nc", "keys": "yj2jp", "after": "a\nb\nc\n|a\nb"},
+        {"text": "|ab cd", "keys": "\"ayiwwdiw\"aP", "after": "aba|b "},
+        {"text": "|ab cd", "keys": "\"_dwP", "after": "|Xcd"},
+        {"text": "|ab", "keys": "p", "after": "a|Xb"},
+        {"text": "|", "keys": "p", "after": "|X"}
+      ]
+    },
+    {
+      "name": "testYankAndPut",
+      "clipboard": "XY",
+      "cases": [
+        {"text": "|ab", "keys": "p", "after": "aX|Yb"}
+      ]
+    },
+    {
+      "name": "testTextObjects",
+      "cases": [
+        {"text": "f(a, |b)", "keys": "di(", "after": "f(|)"},
+        {"text": "f(a, |b)", "keys": "da(", "after": "|f"},
+        {"text": "f(a, |b)", "keys": "dib", "after": "f(|)"},
+        {"text": "|f(a, b)", "keys": "f(ci(x<esc>", "after": "f(|x)"},
+        {"text": "x |(a)", "keys": "di(", "after": "x (|)"},
+        {"text": "|f(a)", "keys": "ci(z<esc>", "after": "f(|z)"},
+        {"text": "(a (b|) c)", "keys": "di(", "after": "(a (|) c)"},
+        {"text": "(a (b|) c)", "keys": "2di(", "after": "(|)"},
+        {"text": "{\n    fo|o\n}", "keys": "di{", "after": "{\n|}"},
+        {"text": "{\n    fo|o\n}", "keys": "ci{x<esc>", "after": "{\n    |x\n}", "swift": "{\n|x\n}", "why": "Vim: the line that takes the place of a block's has their indentation (:help 'autoindent')."},
+        {"text": "[1, |2]", "keys": "di[", "after": "[|]"},
+        {"text": "<a|b>", "keys": "di<", "after": "<|>"},
+        {"text": "say \"hel|lo\" now", "keys": "di\"", "after": "say \"|\" now"},
+        {"text": "say \"hel|lo\" now", "keys": "da\"", "after": "say |now"},
+        {"text": "a \"b\" |c \"d\"", "keys": "ci\"X<esc>", "after": "a \"b\"|X\"d\"", "swift": "a \"b\" c \"|X\"", "why": "Vim: the strings of a line are counted from its start, so this is one (:help iquote)."},
+        {"text": "x = 'a|b'", "keys": "ci'z<esc>", "after": "x = '|z'"},
+        {"text": "a `b|c` d", "keys": "di`", "after": "a `|` d"},
+        {"text": "foo b|ar baz", "keys": "diw", "after": "foo | baz"},
+        {"text": "foo b|ar baz", "keys": "daw", "after": "foo |baz"},
+        {"text": "foo b|ar", "keys": "daw", "after": "fo|o"},
+        {"text": "a.b|.c d", "keys": "diW", "after": "| d"},
+        {"text": "a.b|.c d", "keys": "daW", "after": "|d"},
+        {"text": "|a b c", "keys": "d2aw", "after": "|c"},
+        {"text": "a\nb|b\n\nc", "keys": "dap", "after": "|c"},
+        {"text": "a\nb|b\n\nc", "keys": "dip", "after": "|\nc"},
+        {"text": "x\n\n|a\nb", "keys": "dap", "after": "|x"}
+      ]
+    },
+    {
+      "name": "testVisual",
+      "clipboard": "X",
+      "cases": [
+        {"text": "|abc def", "keys": "vlld", "after": "| def"},
+        {"text": "|abc\ndef\nghi", "keys": "vjd", "after": "|ef\nghi"},
+        {"text": "|abc\ndef\nghi", "keys": "Vjd", "after": "|ghi"},
+        {"text": "|abc\ndef", "keys": "Vyp", "after": "abc\n|abc\ndef"},
+        {"text": "|abc def", "keys": "veU", "after": "|ABC def"},
+        {"text": "|ABC", "keys": "vlu", "after": "|abC"},
+        {"text": "|abc", "keys": "vlohd", "after": "|c"},
+        {"text": "|ab\ncd", "keys": "Vj>", "after": "    |ab\n    cd"},
+        {"text": "|abc\ndef", "keys": "v$d", "after": "|def"},
+        {"text": "|abc", "keys": "vlrx", "after": "|xxc"},
+        {"text": "|a\nb\nc", "keys": "VjjJ", "after": "a b| c"},
+        {"text": "|abc def", "keys": "vlywgvd", "after": "|c def"},
+        {"text": "a|bc", "keys": "vlp", "after": "a|X"},
+        {"text": "((a|b))", "keys": "vi(i(d", "after": "(|)"},
+        {"text": "foo b|ar baz", "keys": "viwd", "after": "foo | baz"},
+        {"text": "|abc def", "keys": "vwc<esc>", "after": "|ef"},
+        {"text": "|a\nb\nc", "keys": "VjD", "after": "|c"},
+        {"text": "|ab\ncd", "keys": "Vjcx<esc>", "after": "|x"},
+        {"text": "|abc", "keys": "vl<esc>", "after": "a|bc"},
+        {"text": "|abc\nd", "keys": "Vx", "after": "|d"},
+        {"text": "a|bc", "keys": "vy", "after": "a|bc"}
+      ]
+    },
+    {
+      "name": "testDotRepeat",
+      "cases": [
+        {"text": "|a b c d", "keys": "dw.", "after": "|c d"},
+        {"text": "|a b c d", "keys": "dw2.", "after": "|d"},
+        {"text": "|abc\nabc", "keys": "ciwX<esc>j.", "after": "X\n|X"},
+        {"text": "|a\nb\nc", "keys": "Ax<esc>j.", "after": "ax\nb|x\nc"},
+        {"text": "|a\nb", "keys": ">>.", "after": "        |a\nb"},
+        {"text": "|abc def", "keys": "x.", "after": "|c def"},
+        {"text": "|aa\nbb", "keys": "ix<esc>j.", "after": "xaa\n|xbb"},
+        {"text": "|ab\ncd\nef", "keys": "ddj.", "after": "|cd"},
+        {"text": "|abc\nabc", "keys": "vlUj.", "after": "ABc\n|ABc"},
+        {"text": "|abc", "keys": "3ix<esc>", "after": "xx|xabc"},
+        {"text": "|a\nb", "keys": "ix<esc>j3.", "after": "xa\nxx|xb"},
+        {"text": "|abc\nabc", "keys": "Rxy<esc>j0.", "after": "xyc\nx|yc"},
+        {"text": "|a\nb", "keys": "ox<esc>.", "after": "a\nx\n|x\nb"}
+      ]
+    },
+    {
+      "name": "testUndoRedo",
+      "cases": [
+        {"text": "|abc", "keys": "ix<esc>u", "after": "|abc"},
+        {"text": "|abc", "keys": "ix<esc>u<c-r>", "after": "|xabc"},
+        {"text": "|a b c", "keys": "dwdwuu", "after": "|a b c"},
+        {"text": "|a b c", "keys": "dwdw2u", "after": "|a b c"},
+        {"text": "|a\nb\nc", "keys": "3ddu", "after": "|a\nb\nc"},
+        {"text": "|abc def", "keys": "ciwxyz<esc>u", "after": "|abc def"},
+        {"text": "|a b c", "keys": "dw.u", "after": "|b c"},
+        {"text": "|ab", "keys": "ox<cr>y<esc>u", "after": "|ab", "swift": "a|b", "why": "Vim: the cursor goes back to where the command began (:help undo)."}
+      ]
+    },
+    {
+      "name": "testInsertCommands",
+      "cases": [
+        {"text": "a|bc", "keys": "iX<esc>", "after": "a|Xbc"},
+        {"text": "a|bc", "keys": "aX<esc>", "after": "ab|Xc"},
+        {"text": "  a|bc", "keys": "IX<esc>", "after": "  |Xabc"},
+        {"text": "  a|bc", "keys": "gIX<esc>", "after": "|X  abc"},
+        {"text": "a|bc", "keys": "AX<esc>", "after": "abc|X"},
+        {"text": "|  ab\ncd", "keys": "oxy<esc>", "after": "  ab\n  x|y\ncd"},
+        {"text": "a|b", "keys": "Oxy<esc>", "after": "x|y\nab"},
+        {"text": "|f {", "keys": "ox<esc>", "after": "f {\n    |x"},
+        {"text": "|a", "keys": "3ox<esc>", "after": "a\nx\nx\n|x"},
+        {"text": "  |a", "keys": "o<esc>", "after": "  a\n|"},
+        {"text": "|", "keys": "ix<esc>", "after": "|x"},
+        {"text": "|", "keys": "o<esc>", "after": "\n|"},
+        {"text": "|abc", "keys": "i<esc>", "after": "|abc"},
+        {"text": "a|bc", "keys": "i<esc>", "after": "|abc"},
+        {"text": "|abc", "keys": "ax<bs>y<esc>", "after": "a|ybc"}
+      ]
+    },
+    {
+      "name": "testIndentAndJoin",
+      "cases": [
+        {"text": "|a\nb", "keys": ">>", "after": "    |a\nb"},
+        {"text": "    |a", "keys": "<<", "after": "|a"},
+        {"text": "\t|a", "keys": "<<", "after": "|a"},
+        {"text": "  |a", "keys": "<<", "after": "|a"},
+        {"text": "|a\nb", "keys": "2>>", "after": "    |a\n    b"},
+        {"text": "|a\n\nb", "keys": ">2j", "after": "    |a\n\n    b"},
+        {"text": "|a\nb", "keys": "==", "after": "|a\nb"},
+        {"text": "|a\n  b", "keys": "J", "after": "a| b"},
+        {"text": "|a\nb\nc", "keys": "3J", "after": "a b| c"},
+        {"text": "|a\nb", "keys": "gJ", "after": "a|b"},
+        {"text": "|a\n)", "keys": "J", "after": "a|)"},
+        {"text": "|a \nb", "keys": "J", "after": "a |b"},
+        {"text": "|a", "keys": "J", "after": "|a"},
+        {"text": "|a\n\nb", "keys": "J", "after": "|a\nb"}
+      ]
+    },
+    {
+      "name": "testSearch",
+      "cases": [
+        {"text": "|foo bar foo baz foo", "keys": "/foo<cr>", "after": "foo bar |foo baz foo"},
+        {"text": "|foo bar foo baz foo", "keys": "/foo<cr>n", "after": "foo bar foo baz |foo"},
+        {"text": "|foo bar foo baz foo", "keys": "/foo<cr>nn", "after": "|foo bar foo baz foo"},
+        {"text": "|foo bar foo baz foo", "keys": "/foo<cr>N", "after": "|foo bar foo baz foo"},
+        {"text": "foo bar |baz", "keys": "?foo<cr>", "after": "|foo bar baz"},
+        {"text": "foo bar |baz", "keys": "?foo<cr>N", "after": "|foo bar baz"},
+        {"text": "|foo bar foo", "keys": "*", "after": "foo bar |foo"},
+        {"text": "foo bar |foo", "keys": "#", "after": "|foo bar foo"},
+        {"text": "|foobar foo", "keys": "*", "after": "|foobar foo"},
+        {"text": "f|oo foo", "keys": "*", "after": "foo |foo"},
+        {"text": "|Foo foo", "keys": "/foo<cr>", "after": "Foo |foo"},
+        {"text": "|x Foo foo", "keys": "/Foo<cr>n", "after": "x |Foo foo"},
+        {"text": "|a1 b22", "keys": "/\\d+<cr>", "after": "a|1 b22"},
+        {"text": "|ab x", "keys": "/x<cr>0dn", "after": "|x"},
+        {"text": "|abc", "keys": "/zz<cr>", "after": "|abc"},
+        {"text": "|a\nfoo", "keys": "/fo<bs><bs><bs>", "after": "|a\nfoo"},
+        {"text": "|ab ab", "keys": "/ab<cr>/<cr>", "after": "|ab ab"},
+        {"text": "|ğüş x ğüş", "keys": "*", "after": "ğüş x |ğüş"}
+      ]
+    },
+    {
+      "name": "testExCommands",
+      "cases": [
+        {"text": "a a\n|a a", "keys": ":s/a/b/g<cr>", "after": "a a\n|b b"},
+        {"text": "a a\n|a a", "keys": ":s/a/b<cr>", "after": "a a\n|b a"},
+        {"text": "|a a\na a", "keys": ":%s/a/b/g<cr>", "after": "b b\n|b b"},
+        {"text": "|x\na a\nx", "keys": ":%s/a/b/g<cr>", "after": "x\n|b b\nx"},
+        {"text": "|ab cd", "keys": ":s/(\\w+) (\\w+)/\\2 \\1/<cr>", "after": "|cd ab"},
+        {"text": "|ab", "keys": ":s/b/[&]/<cr>", "after": "|a[b]"},
+        {"text": "|a/b", "keys": ":s/\\//-/<cr>", "after": "|a-b"},
+        {"text": "|a\na\na", "keys": "Vj:s/a/b/<cr>", "after": "b\n|b\na"},
+        {"text": "|a\na\na", "keys": ":1,2s/a/c/<cr>", "after": "c\n|c\na"},
+        {"text": "|A a", "keys": ":s/a/x/gi<cr>", "after": "|x x"},
+        {"text": "|a\nb\nc\nd", "keys": ":3<cr>", "after": "a\nb\n|c\nd"},
+        {"text": "|a\nb\nc\nd", "keys": ":$<cr>", "after": "a\nb\nc\n|d"},
+        {"text": "|a\nb", "keys": ":99<cr>", "after": "a\n|b"},
+        {"text": "|abc", "keys": ":s/x/y/<cr>", "after": "|abc"},
+        {"text": "|a\nb", "keys": ":%s/a/x\\ny/<cr>", "after": "x\n|y\nb", "swift": "|x\ny\nb", "why": "Vim: the cursor goes to the last line put in (:help :s)."},
+        {"text": "|cost", "keys": ":s/cost/$5/<cr>", "after": "|$5"}
+      ]
+    },
+    {
+      "name": "testMarksAndStatus",
+      "cases": [
+        {"text": "a|bc\ndef", "keys": "majj`a", "after": "a|bc\ndef"},
+        {"text": "  a|bc\ndef", "keys": "maj'a", "after": "  |abc\ndef"},
+        {"text": "|a\nb\nc", "keys": "G``", "after": "|a\nb\nc"},
+        {"text": "a|bc\ndef", "keys": "mbjd`b", "after": "a|ef"}
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "name": "testScreenMotions",
+      "text": "|a\nb\nc",
+      "steps": [
+        {"keys": "zz", "asked": ["center"]},
+        {"keys": "zt", "asked": ["top"]}
+      ]
+    },
+    {
+      "name": "testFoldCommands",
+      "text": "func a() {\n    |one\n}\n",
+      "steps": [
+        {"keys": "zazczozMzR", "asked": ["fold toggle", "fold close", "fold open", "fold close all", "fold open all"], "after": "func a() {\n    |one\n}\n", "mode": "normal"},
+        {"keys": "zz", "asked": ["center"]},
+        {"keys": "zq", "asked": []}
+      ]
+    },
+    {
+      "name": "testYankAndPut",
+      "text": "|hello world",
+      "steps": [
+        {"keys": "yiw", "clipboard": "hello"},
+        {"keys": "dd", "clipboard": "hello world\n"},
+        {"copy": "x\n"},
+        {"keys": "p", "after": "|x\n"}
+      ]
+    },
+    {
+      "name": "testTextObjects",
+      "text": "a\n\n|b\nc",
+      "steps": [
+        {"keys": "yip", "clipboard": "b\nc\n"}
+      ]
+    },
+    {
+      "name": "testVisual",
+      "text": "|abc",
+      "steps": [
+        {"keys": "", "mode": "normal"},
+        {"keys": "v", "mode": "visual", "status": "-- VISUAL --"},
+        {"keys": "l", "selection": [0, 2]},
+        {"keys": "V", "mode": "visual line", "status": "-- VISUAL LINE --"},
+        {"keys": "<esc>", "mode": "normal"}
+      ]
+    },
+    {
+      "name": "testInsertCommands",
+      "text": "|abc",
+      "steps": [
+        {"keys": "i", "taken": true, "mode": "insert", "status": "-- INSERT --"},
+        {"keys": "x", "taken": false},
+        {"keys": "<c-[>", "taken": true, "mode": "normal", "after": "|xabc"}
+      ]
+    },
+    {
+      "name": "testSearch",
+      "text": "|abc",
+      "steps": [
+        {"keys": "/z", "mode": "command line", "status": "/z"},
+        {"keys": "z<cr>", "mode": "normal", "status": "Pattern not found: zz"},
+        {"keys": "l", "status": "", "after": "a|bc"}
+      ]
+    },
+    {
+      "name": "testExCommands",
+      "text": "|abc",
+      "steps": [
+        {"keys": ":w<cr>:wq<cr>:x<cr>:q<cr>", "asked": ["save", "save and close", "save and close", "close"]},
+        {"keys": ":nope<cr>", "asked": [], "status": "Not an editor command: nope"},
+        {"keys": ":abc<bs><bs><bs><bs>", "mode": "normal", "asked": [], "after": "|abc"}
+      ]
+    },
+    {
+      "name": "testMarksAndStatus",
+      "text": "|a b c",
+      "steps": [
+        {"keys": "2d", "statuses": ["2", "2d"]},
+        {"keys": "<esc>", "statuses": [""], "after": "|a b c"},
+        {"keys": "\"a", "statuses": ["\"", "\"a"], "pending": "\"a"},
+        {"keys": "<esc>i", "statuses": ["", "-- INSERT --"], "mode": "insert"}
+      ]
+    },
+    {
+      "name": "testSelectionFromOutside",
+      "text": "|abc def",
+      "steps": [
+        {"select": [0, 3], "mode": "visual"},
+        {"keys": "d", "after": "| def", "mode": "normal"},
+        {"select": [4, 4], "after": " de|f"}
+      ]
+    }
+  ]
+}

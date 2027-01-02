@@ -1,0 +1,4 @@
+{"answer":{"file":"envs/dev/imports.tf","line":null,"text":"# From terraform query (Overterm): saved, a plan shows these as imports.\n\nX\n"},"input":{"fileExists":false,"root":"envs/dev","text":"X\n"}}
+{"answer":{"file":"imports.tf","line":null,"text":"\n# From terraform query (Overterm): saved, a plan shows these as imports.\n\nX\n"},"input":{"fileExists":true,"root":"","text":"X\n"}}
+{"answer":{"file":"imports.tf","line":null,"text":"# From terraform query (Overterm): saved, a plan shows these as imports.\n\n"},"input":{"fileExists":false,"root":"","text":""}}
+{"answer":{"file":"a/b/imports.tf","line":null,"text":"\n# From terraform query (Overterm): saved, a plan shows these as imports.\n\nimport {}\n"},"input":{"fileExists":true,"root":"a/b","text":"import {}\n"}}

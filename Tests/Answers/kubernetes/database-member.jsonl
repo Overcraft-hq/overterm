@@ -1,0 +1,14 @@
+{"answer":true,"input":{"pod":"db-0","set":"db"}}
+{"answer":true,"input":{"pod":"db-12","set":"db"}}
+{"answer":false,"input":{"pod":"db-","set":"db"}}
+{"answer":false,"input":{"pod":"db","set":"db"}}
+{"answer":false,"input":{"pod":"db-a","set":"db"}}
+{"answer":false,"input":{"pod":"db-0-1","set":"db"}}
+{"answer":false,"input":{"pod":"db-0","set":"db-0"}}
+{"answer":false,"input":{"pod":"db-db-0","set":"db"}}
+{"answer":false,"input":{"pod":"dbx-0","set":"db"}}
+{"answer":true,"input":{"pod":"db-٣","set":"db"}}
+{"answer":false,"input":{"pod":"db-+1","set":"db"}}
+{"answer":true,"input":{"pod":"db-00","set":"db"}}
+{"answer":true,"input":{"pod":"-0","set":""}}
+{"answer":false,"input":{"pod":"db-0","set":""}}

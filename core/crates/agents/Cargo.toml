@@ -1,0 +1,38 @@
+[package]
+name = "overterm-agents"
+description = "The coding agents in the panes: what each asks and does, how it is started and picked up again, and which tab needs the person first"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Accents aside, a word finds what is written with them.
+icu_normalizer.workspace = true
+# A prompt goes at a time that the person says, on his clock.
+jiff.workspace = true
+# Which agents there are, and which one a process is.
+overterm-activity = { path = "../activity" }
+overterm-command-line = { path = "../command-line" }
+# What a tab's terminal says of it.
+overterm-layout = { path = "../layout" }
+# A question quotes the command it is about, and a credential may be in it.
+overterm-masking = { path = "../masking" }
+# What a command would have Terraform do: nobody allows that from afar.
+overterm-terraform = { path = "../terraform" }
+serde = { workspace = true, features = ["derive"] }
+# What an agent takes as its settings for one start.
+serde_json = { workspace = true, features = ["raw_value"] }
+# What a session says of itself in its log.
+overterm-usage = { path = "../usage" }
+# Where a line had to end is counted in the terminal's columns.
+unicode-width = "0.2"
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+proptest.workspace = true
+regex.workspace = true
+toml.workspace = true

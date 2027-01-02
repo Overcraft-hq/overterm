@@ -1,0 +1,9 @@
+{"answer":{"name":"A","value":"1"},"input":{"word":"A=1"}}
+{"answer":{"name":"TF_WORKSPACE","value":""},"input":{"word":"TF_WORKSPACE="}}
+{"answer":{"name":"_x9","value":"a=b"},"input":{"word":"_x9=a=b"}}
+{"answer":{"name":"9A","value":"1"},"input":{"word":"9A=1"}}
+{"answer":null,"input":{"word":"=x"}}
+{"answer":null,"input":{"word":"A-B=1"}}
+{"answer":null,"input":{"word":"a b=c"}}
+{"answer":null,"input":{"word":"PATH+=x"}}
+{"answer":null,"input":{"word":"A"}}

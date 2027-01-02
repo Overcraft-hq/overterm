@@ -1,0 +1,34 @@
+[package]
+name = "overterm-simulator-kit"
+description = "Xcode's own simulator frameworks, loaded at runtime on a Mac: a device's screen as CoreSimulator draws it, and taps and keys sent back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The numbers SimulatorKit's message builders take.
+overterm-simulator = { path = "../simulator" }
+# Where GPUI's view is, to lay the screen over its place.
+raw-window-handle.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+# dlopen and dlsym: nothing of Xcode's is linked at build time.
+libc.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSObject", "NSRange", "NSString", "NSUUID", "NSValue"] }
+
+[dev-dependencies]
+# The masking's boxes, read back.
+image = { workspace = true, features = ["png"] }
+overterm-browser = { path = "../../../core/crates/browser" }
+
+# Opt-in: shows a booted device's screen for a moment. Off unless asked.
+[[test]]
+name = "live"
+harness = false

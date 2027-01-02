@@ -1,0 +1,6 @@
+name = "tree-sitter-diff"
+version = "fd74c78fa88a"
+license = "MIT"
+url = "https://github.com/the-mikedavis/tree-sitter-diff"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "fd74c78fa88a20085dbc7bbeaba066f4d1692b63"

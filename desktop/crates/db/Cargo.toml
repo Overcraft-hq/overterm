@@ -1,0 +1,48 @@
+[package]
+name = "overterm-database-page"
+description = "Databases: the saved connections, a console over each and its results, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+getrandom.workspace = true
+gpui.workspace = true
+jiff.workspace = true
+overterm-chart = { path = "../../../core/crates/chart" }
+overterm-chart-view = { path = "../chart-view" }
+overterm-clipboard = { path = "../../../core/crates/clipboard" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-database = { path = "../../../core/crates/database" }
+overterm-database-drivers = { path = "../../../core/crates/database-drivers" }
+overterm-database-http = { path = "../../../core/crates/database-http" }
+overterm-database-kafka = { path = "../../../core/crates/database-kafka" }
+overterm-database-mongo = { path = "../../../core/crates/database-mongo" }
+overterm-database-redis = { path = "../../../core/crates/database-redis" }
+overterm-editor = { path = "../editor" }
+overterm-e2e = { path = "../e2e" }
+overterm-field = { path = "../field" }
+overterm-log-pane = { path = "../logs" }
+overterm-logs = { path = "../../../core/crates/logs" }
+overterm-masking = { path = "../../../core/crates/masking" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-syntax = { path = "../../../core/crates/syntax" }
+overterm-window = { path = "../window" }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../../../core/crates/answers" }
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

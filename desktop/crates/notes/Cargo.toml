@@ -1,0 +1,55 @@
+[package]
+name = "overterm-notes-view"
+description = "The sidebar's notes: a vault's folders and notes, what links to the one in front, and the note as it reads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+futures.workspace = true
+gpui.workspace = true
+gpui-base.workspace = true
+image = { workspace = true, features = ["png", "tiff"] }
+jiff.workspace = true
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-browser = { path = "../../../core/crates/browser" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-editor = { path = "../editor" }
+overterm-field = { path = "../field" }
+overterm-git = { path = "../../../core/crates/git" }
+overterm-github = { path = "../../../core/crates/github" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-masking = { path = "../../../core/crates/masking" }
+overterm-net = { path = "../../../core/crates/net" }
+overterm-notes = { path = "../../../core/crates/notes" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-text = { path = "../../../core/crates/text" }
+overterm-webview = { path = "../webview" }
+overterm-window = { path = "../window" }
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+overterm-quick-look = { path = "../quick-look" }
+
+[dev-dependencies]
+overterm-answers = { path = "../../../core/crates/answers" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+tempfile.workspace = true
+
+# WebKit's views are made only on the first thread.
+[[test]]
+name = "page"
+harness = false
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSGraphics", "NSResponder", "NSRunningApplication", "NSView", "NSWindow"] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSGeometry", "NSRunLoop"] }
+raw-window-handle.workspace = true
+
+[lints]
+workspace = true

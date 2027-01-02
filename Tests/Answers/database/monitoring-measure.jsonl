@@ -1,0 +1,60 @@
+{"answer":"0","input":{"unit":"count","value":"0.000000"}}
+{"answer":"1","input":{"unit":"count","value":"1.000000"}}
+{"answer":"2.5","input":{"unit":"count","value":"2.500000"}}
+{"answer":"42.0","input":{"unit":"count","value":"42.040000"}}
+{"answer":"100.0","input":{"unit":"count","value":"99.950000"}}
+{"answer":"100","input":{"unit":"count","value":"100.000000"}}
+{"answer":"100.4","input":{"unit":"count","value":"100.400000"}}
+{"answer":"1234.5","input":{"unit":"count","value":"1234.500000"}}
+{"answer":"0.4","input":{"unit":"count","value":"0.425000"}}
+{"answer":"1.0","input":{"unit":"count","value":"0.999900"}}
+{"answer":"1e+15","input":{"unit":"count","value":"1000000000000000.000000"}}
+{"answer":"2.5e+16","input":{"unit":"count","value":"25000000000000000.000000"}}
+{"answer":"-3","input":{"unit":"count","value":"-3.000000"}}
+{"answer":"—","input":{"unit":"count","value":"inf"}}
+{"answer":"—","input":{"unit":"count","value":"nan"}}
+{"answer":"0.0%","input":{"unit":"ratio","value":"0.000000"}}
+{"answer":"100.0%","input":{"unit":"ratio","value":"1.000000"}}
+{"answer":"250.0%","input":{"unit":"ratio","value":"2.500000"}}
+{"answer":"4204.0%","input":{"unit":"ratio","value":"42.040000"}}
+{"answer":"9995.0%","input":{"unit":"ratio","value":"99.950000"}}
+{"answer":"10000.0%","input":{"unit":"ratio","value":"100.000000"}}
+{"answer":"10040.0%","input":{"unit":"ratio","value":"100.400000"}}
+{"answer":"123450.0%","input":{"unit":"ratio","value":"1234.500000"}}
+{"answer":"42.5%","input":{"unit":"ratio","value":"0.425000"}}
+{"answer":"100.0%","input":{"unit":"ratio","value":"0.999900"}}
+{"answer":"100000000000000000.0%","input":{"unit":"ratio","value":"1000000000000000.000000"}}
+{"answer":"2500000000000000000.0%","input":{"unit":"ratio","value":"25000000000000000.000000"}}
+{"answer":"-300.0%","input":{"unit":"ratio","value":"-3.000000"}}
+{"answer":"—","input":{"unit":"ratio","value":"inf"}}
+{"answer":"—","input":{"unit":"ratio","value":"nan"}}
+{"answer":"0 ms","input":{"unit":"seconds","value":"0.000000"}}
+{"answer":"1.0 s","input":{"unit":"seconds","value":"1.000000"}}
+{"answer":"2.5 s","input":{"unit":"seconds","value":"2.500000"}}
+{"answer":"42.0 s","input":{"unit":"seconds","value":"42.040000"}}
+{"answer":"1 min 39 s","input":{"unit":"seconds","value":"99.950000"}}
+{"answer":"1 min 40 s","input":{"unit":"seconds","value":"100.000000"}}
+{"answer":"1 min 40 s","input":{"unit":"seconds","value":"100.400000"}}
+{"answer":"20 min 34 s","input":{"unit":"seconds","value":"1234.500000"}}
+{"answer":"425 ms","input":{"unit":"seconds","value":"0.425000"}}
+{"answer":"1000 ms","input":{"unit":"seconds","value":"0.999900"}}
+{"answer":"1e+15 s","input":{"unit":"seconds","value":"1000000000000000.000000"}}
+{"answer":"2.5e+16 s","input":{"unit":"seconds","value":"25000000000000000.000000"}}
+{"answer":"-3000 ms","input":{"unit":"seconds","value":"-3.000000"}}
+{"answer":"—","input":{"unit":"seconds","value":"inf"}}
+{"answer":"—","input":{"unit":"seconds","value":"nan"}}
+{"answer":"0.0/s","input":{"unit":"per-second","value":"0.000000"}}
+{"answer":"1.0/s","input":{"unit":"per-second","value":"1.000000"}}
+{"answer":"2.5/s","input":{"unit":"per-second","value":"2.500000"}}
+{"answer":"42.0/s","input":{"unit":"per-second","value":"42.040000"}}
+{"answer":"100.0/s","input":{"unit":"per-second","value":"99.950000"}}
+{"answer":"100/s","input":{"unit":"per-second","value":"100.000000"}}
+{"answer":"100/s","input":{"unit":"per-second","value":"100.400000"}}
+{"answer":"1235/s","input":{"unit":"per-second","value":"1234.500000"}}
+{"answer":"0.4/s","input":{"unit":"per-second","value":"0.425000"}}
+{"answer":"1.0/s","input":{"unit":"per-second","value":"0.999900"}}
+{"answer":"1e+15/s","input":{"unit":"per-second","value":"1000000000000000.000000"}}
+{"answer":"2.5e+16/s","input":{"unit":"per-second","value":"25000000000000000.000000"}}
+{"answer":"-3.0/s","input":{"unit":"per-second","value":"-3.000000"}}
+{"answer":"—","input":{"unit":"per-second","value":"inf"}}
+{"answer":"—","input":{"unit":"per-second","value":"nan"}}

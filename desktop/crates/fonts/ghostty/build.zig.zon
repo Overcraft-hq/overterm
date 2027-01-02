@@ -1,0 +1,20 @@
+// The fonts as Ghostty 1.4.0's build.zig.zon has them, for
+// Scripts/fetch-rust-fonts.sh: Zig checks the hashes. When Ghostty's pin moves
+// (core/crates/ghostty-vt-sys/ghostty), bring these to what it says there.
+.{
+    .name = .overterm_fonts,
+    .version = "0.0.0",
+    .paths = .{""},
+    .fingerprint = 0xa2e7ee6ee4625425,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .jetbrains_mono = .{
+            .url = "https://deps.files.ghostty.org/JetBrainsMono-2.304.tar.gz",
+            .hash = "N-V-__8AAIC5lwAVPJJzxnCAahSvZTIlG-HhtOvnM1uh-66x",
+        },
+        .nerd_fonts_symbols_only = .{
+            .url = "https://deps.files.ghostty.org/NerdFontsSymbolsOnly-3.4.0.tar.gz",
+            .hash = "N-V-__8AAMVLTABmYkLqhZPLXnMl-KyN38R8UVYqGrxqO26s",
+        },
+    },
+}

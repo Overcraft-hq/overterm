@@ -1,0 +1,6 @@
+{"answer":"http://localhost:3000/","input":"http://localhost:3000/"}
+{"answer":"https://u:••••••@a.test/x?api_key=••••••&q=shoes#access_token=••••••&x=1","input":"https://u:pa55@a.test/x?api_key=k1&q=shoes#access_token=t2&x=1"}
+{"answer":"https://a.test/?token","input":"https://a.test/?token"}
+{"answer":"https://a.test/p?%74oken=••••••&a=b&&c","input":"https://a.test/p?%74oken=v&a=b&&c"}
+{"answer":"https://a.test/••••••","input":"https://a.test/ghp_abcdefghijklmnopqrstuvwxyz0123456789"}
+{"answer":"not a url ?password=••••••","input":"not a url ?password=1"}

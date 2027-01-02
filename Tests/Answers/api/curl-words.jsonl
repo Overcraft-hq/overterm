@@ -1,0 +1,14 @@
+{"answer":["curl","a b","c \"d\"","e\nf","g h"],"input":{"command":"curl 'a b' \"c \\\"d\\\"\" $'e\\nf' g\\ h"}}
+{"answer":["a","b","c"],"input":{"command":"a\\\nb c"}}
+{"answer":["a","b"],"input":{"command":"a\\\r\nb"}}
+{"answer":["unclosed"],"input":{"command":"'unclosed"}}
+{"answer":["unclosed \""],"input":{"command":"\"unclosed \\\""}}
+{"answer":["x"],"input":{"command":"x\\"}}
+{"answer":["x41\r"],"input":{"command":"$'\\x41\\r'"}}
+{"answer":["a","b","c","d"],"input":{"command":"a\tb\nc\rd"}}
+{"answer":["\\n$`"],"input":{"command":"\"\\n\\$\\`\""}}
+{"answer":[""],"input":{"command":"''"}}
+{"answer":["$"],"input":{"command":"$"}}
+{"answer":["abc"],"input":{"command":"a$'b'c"}}
+{"answer":["a\r\nb"],"input":{"command":"a\r\nb"}}
+{"answer":["é","ü"],"input":{"command":"é 'ü'"}}

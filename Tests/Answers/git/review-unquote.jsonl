@@ -1,0 +1,15 @@
+{"answer":"café.txt","input":{"name":"\"a/caf\\303\\251.txt\""}}
+{"answer":"plain.txt","input":{"name":"plain.txt"}}
+{"answer":"with\ttab","input":{"name":"\"b/with\\ttab\""}}
+{"answer":"new\nline","input":{"name":"\"a/new\\nline\""}}
+{"answer":"x\"q\\b","input":{"name":"\"x\\\"q\\\\b\""}}
+{"answer":"�","input":{"name":"\"\\777\""}}
+{"answer":"\u0001x","input":{"name":"\"\\1x\""}}
+{"answer":"\\","input":{"name":"\"\\\""}}
+{"answer":"\"","input":{"name":"\""}}
+{"answer":"","input":{"name":"\"a/\""}}
+{"answer":"name","input":{"name":"name\twith tab"}}
+{"answer":"x","input":{"name":"\"a/x\"\t2024"}}
+{"answer":"�","input":{"name":"\"\\303\""}}
+{"answer":"c/x","input":{"name":"\"c/x\""}}
+{"answer":"b/c","input":{"name":"\"a/b/c\""}}

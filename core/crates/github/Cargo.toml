@@ -1,0 +1,25 @@
+[package]
+name = "overterm-github"
+description = "What `gh` answers, read: pull requests, their checks, conversation and review threads, CI gone red and a failed job's log; and the person's own `gh`, run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A review is posted as the Swift app writes its body: JSONSerialization's bytes.
+overterm-foundation = { path = "../foundation" }
+# gh runs as git does: its environment names no other repository.
+overterm-git = { path = "../git" }
+# A failed job's log is shown with its credentials masked.
+overterm-masking = { path = "../masking" }
+overterm-platform = { path = "../platform" }
+serde_json.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

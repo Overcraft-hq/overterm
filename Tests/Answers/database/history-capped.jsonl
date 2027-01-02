@@ -1,0 +1,3 @@
+{"answer":{"count":5,"lastCache":"cache 1","lastShop":"shop 2"},"input":{"cache":2,"case":"few","shop":3}}
+{"answer":{"count":501,"lastCache":"cache 0","lastShop":"shop 499"},"input":{"cache":1,"case":"shop over","shop":504}}
+{"answer":{"count":1000,"lastCache":"cache 499","lastShop":"shop 499"},"input":{"cache":502,"case":"both over","shop":501}}

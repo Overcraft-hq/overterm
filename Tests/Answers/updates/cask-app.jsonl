@@ -1,0 +1,8 @@
+{"answer":true,"input":{"bundle":"/Applications/Overterm.app","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":true,"input":{"bundle":"/Users/person/Applications/Overterm.app","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":true,"input":{"bundle":"/opt/homebrew/Caskroom/overterm/1.7.0/Overterm.app","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":false,"input":{"bundle":"/opt/homebrew/Caskroom/overterm","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":false,"input":{"bundle":"/opt/homebrew/Caskroom/overterm-dev/Overterm.app","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":false,"input":{"bundle":"/Users/person/Downloads/Overterm.app","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":false,"input":{"bundle":"/Applications/Overterm Dev.app","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}
+{"answer":false,"input":{"bundle":"/Applications/Overterm.app/","caskroom":"/opt/homebrew/Caskroom/overterm","home":"/Users/person"}}

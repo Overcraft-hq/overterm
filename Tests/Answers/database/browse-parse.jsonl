@@ -1,0 +1,73 @@
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM orders LIMIT 100;","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM orders LIMIT 100;"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM orders","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM orders"}}
+{"answer":{"filter":"id = 1","sort":[{"ascending":true,"column":"id","quoted":false,"text":"id"}],"statement":"SELECT * FROM orders WHERE id = 1 ORDER BY id","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM orders WHERE id = 1 ORDER BY id"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM SHOP.ORDERS o FETCH FIRST 100 ROWS ONLY;","table":{"name":"ORDERS","schema":"SHOP"}},"input":{"dialect":"oracle","sql":"SELECT * FROM SHOP.ORDERS o FETCH FIRST 100 ROWS ONLY;"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM events FINAL LIMIT 5","table":{"name":"events","schema":null}},"input":{"dialect":"clickhouse","sql":"SELECT * FROM events FINAL LIMIT 5"}}
+{"answer":{"filter":"","sort":[],"statement":"select id, note from orders as o limit 5 offset 10","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"select id, note from orders as o limit 5 offset 10"}}
+{"answer":{"filter":"note = 'a ORDER BY b' AND total > 5","sort":[{"ascending":false,"column":"total","quoted":false,"text":"total DESC NULLS LAST"},{"ascending":true,"column":null,"quoted":false,"text":"lower(note)"}],"statement":"SELECT * FROM orders WHERE note = 'a ORDER BY b' AND total > 5 ORDER BY total DESC NULLS LAST, lower(note) LIMIT 10","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM orders WHERE note = 'a ORDER BY b' AND total > 5 ORDER BY total DESC NULLS LAST, lower(note) LIMIT 10"}}
+{"answer":{"filter":"a IS DISTINCT FROM b","sort":[],"statement":"SELECT * FROM t WHERE a IS DISTINCT FROM b","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE a IS DISTINCT FROM b"}}
+{"answer":{"filter":"id IN (SELECT id FROM u ORDER BY 1 LIMIT 3)","sort":[],"statement":"SELECT * FROM t WHERE id IN (SELECT id FROM u ORDER BY 1 LIMIT 3)","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE id IN (SELECT id FROM u ORDER BY 1 LIMIT 3)"}}
+{"answer":{"filter":"id = :id","sort":[],"statement":"SELECT * FROM t WHERE id = :id","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE id = :id"}}
+{"answer":{"filter":"total > 5 /* dear */ AND paid","sort":[{"ascending":true,"column":"id","quoted":false,"text":"id"}],"statement":"SELECT *\nFROM orders -- the shop's\nWHERE total > 5 -- dear\n  AND paid\nORDER BY id\nLIMIT 10;","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT *\nFROM orders -- the shop's\nWHERE total > 5 -- dear\n  AND paid\nORDER BY id\nLIMIT 10;"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT *\nFROM orders\nLIMIT 10","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT *\nFROM orders\nLIMIT 10"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM orders -- all of them","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM orders -- all of them"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM orders /* x; y */ ;  ","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM orders /* x; y */ ;  "}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT *\r\nFROM orders -- x\r\nLIMIT 1","table":{"name":"orders","schema":null}},"input":{"dialect":"postgres","sql":"SELECT *\r\nFROM orders -- x\r\nLIMIT 1"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM müşteri LIMIT 1","table":{"name":"müşteri","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM müşteri LIMIT 1"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM \"where\" \"order\" LIMIT 1","table":{"name":"where","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM \"where\" \"order\" LIMIT 1"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT `from` FROM `a``b` LIMIT 1","table":{"name":"a`b","schema":null}},"input":{"dialect":"mysql","sql":"SELECT `from` FROM `a``b` LIMIT 1"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM [order items]","table":{"name":"order items","schema":null}},"input":{"dialect":"sqlite","sql":"SELECT * FROM [order items]"}}
+{"answer":{"filter":"","sort":[{"ascending":false,"column":"a\"b","quoted":true,"text":"\"a\"\"b\" DESC"}],"statement":"SELECT * FROM t ORDER BY \"a\"\"b\" DESC","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t ORDER BY \"a\"\"b\" DESC"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM a JOIN b ON a.id = b.id"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM a, b"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM a UNION SELECT * FROM b"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"WITH x AS (SELECT 1) SELECT * FROM x"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM (SELECT * FROM a) x"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT a, count(*) FROM t GROUP BY a"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT DISTINCT a FROM t"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t FOR UPDATE"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t LIMIT 1 FOR UPDATE"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * INTO u FROM t"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t; SELECT 1"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM ONLY t"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM f(1)"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"UPDATE t SET a = 1"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t ORDER BY"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE (a = 1"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE a = 'x"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t TABLESAMPLE SYSTEM (1)"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t ORDER BY ALL"}}
+{"answer":{"filter":"","sort":[{"ascending":true,"column":"ALL","quoted":true,"text":"\"ALL\""}],"statement":"SELECT * FROM t ORDER BY \"ALL\"","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t ORDER BY \"ALL\""}}
+{"answer":null,"input":{"dialect":"clickhouse","sql":"SELECT * FROM t LIMIT 1 BY a"}}
+{"answer":null,"input":{"dialect":"clickhouse","sql":"SELECT * FROM t SETTINGS max_threads = 1"}}
+{"answer":null,"input":{"dialect":"clickhouse","sql":"SELECT * FROM t PREWHERE a = 1"}}
+{"answer":null,"input":{"dialect":"oracle","sql":"SELECT * FROM t WHERE ROWNUM < 10"}}
+{"answer":null,"input":{"dialect":"oracle","sql":"SELECT * FROM t MINUS SELECT * FROM u"}}
+{"answer":null,"input":{"dialect":"mysql","sql":"SELECT * FROM t WHERE a = 1 LOCK IN SHARE MODE"}}
+{"answer":null,"input":{"dialect":"mysql","sql":"SELECT * FROM t PARTITION (p0)"}}
+{"answer":null,"input":{"dialect":"duckdb","sql":"SELECT * FROM t QUALIFY row_number() OVER () = 1"}}
+{"answer":null,"input":{"dialect":"sqlite","sql":"SELECT * FROM t INDEXED BY i WHERE a = 1"}}
+{"answer":{"filter":"t.a > 0","sort":[{"ascending":true,"column":"a","quoted":false,"text":"t.a ASC NULLS FIRST"},{"ascending":true,"column":null,"quoted":false,"text":"2 DESC"}],"statement":"SELECT t.*, t.a FROM s.t AS t WHERE t.a > 0 ORDER BY t.a ASC NULLS FIRST, 2 DESC","table":{"name":"t","schema":"s"}},"input":{"dialect":"postgres","sql":"SELECT t.*, t.a FROM s.t AS t WHERE t.a > 0 ORDER BY t.a ASC NULLS FIRST, 2 DESC"}}
+{"answer":{"filter":"","sort":[{"ascending":false,"column":"day","quoted":false,"text":"day DESC NULLS LAST"},{"ascending":true,"column":"id","quoted":false,"text":"id"}],"statement":"SELECT * FROM t ORDER BY day DESC NULLS LAST, id","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t ORDER BY day DESC NULLS LAST, id"}}
+{"answer":{"filter":"a = 1 OR b = 2","sort":[],"statement":"SELECT * FROM t WHERE a = 1 OR b = 2","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE a = 1 OR b = 2"}}
+{"answer":{"filter":"(a = 1 OR b = 2)","sort":[],"statement":"SELECT * FROM t WHERE (a = 1 OR b = 2)","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE (a = 1 OR b = 2)"}}
+{"answer":{"filter":"a || b","sort":[],"statement":"SELECT * FROM t WHERE a || b","table":{"name":"t","schema":null}},"input":{"dialect":"mysql","sql":"SELECT * FROM t WHERE a || b"}}
+{"answer":{"filter":"x = 1","sort":[],"statement":"SELECT * FROM t WHERE x = 1 LIMIT 5","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE x = 1 LIMIT 5"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM t LIMIT 5","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t LIMIT 5"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM t LIMIT $1","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t LIMIT $1"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM t LIMIT :n","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t LIMIT :n"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t ORDER BY a, , b"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE a = 1)"}}
+{"answer":{"filter":"a = (SELECT b FROM u)","sort":[],"statement":"SELECT * FROM t WHERE a = (SELECT b FROM u)","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE a = (SELECT b FROM u)"}}
+{"answer":{"filter":"CASE WHEN a THEN 1 END = 1","sort":[],"statement":"SELECT * FROM t WHERE CASE WHEN a THEN 1 END = 1","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE CASE WHEN a THEN 1 END = 1"}}
+{"answer":{"filter":"a := 1","sort":[],"statement":"SELECT * FROM t WHERE a := 1","table":{"name":"t","schema":null}},"input":{"dialect":"mysql","sql":"SELECT * FROM t WHERE a := 1"}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t AS where"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM t final","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t final"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM t x LIMIT 10 OFFSET 5","table":{"name":"t","schema":null}},"input":{"dialect":"sqlite","sql":"SELECT * FROM t x LIMIT 10 OFFSET 5"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM t OFFSET 10 ROWS FETCH NEXT 5 ROWS WITH TIES","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t OFFSET 10 ROWS FETCH NEXT 5 ROWS WITH TIES"}}
+{"answer":{"filter":"","sort":[],"statement":"SELECT * FROM `proj.ds.t` LIMIT 10","table":{"name":"proj.ds.t","schema":null}},"input":{"dialect":"bigquery","sql":"SELECT * FROM `proj.ds.t` LIMIT 10"}}
+{"answer":{"filter":"a = 1","sort":[{"ascending":true,"column":"a","quoted":false,"text":"a"}],"statement":"SELECT * FROM t /* c */ WHERE /* d */ a = 1 /* e */ ORDER BY a","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t /* c */ WHERE /* d */ a = 1 /* e */ ORDER BY a"}}
+{"answer":{"filter":"a = 1","sort":[],"statement":"SELECT * FROM t WHERE a = 1 -- tail","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"SELECT * FROM t WHERE a = 1 -- tail"}}
+{"answer":{"filter":"","sort":[],"statement":"  SELECT * FROM t  ","table":{"name":"t","schema":null}},"input":{"dialect":"postgres","sql":"  SELECT * FROM t  "}}
+{"answer":null,"input":{"dialect":"postgres","sql":"SELECT * FROM t;;"}}

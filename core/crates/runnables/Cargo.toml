@@ -1,0 +1,20 @@
+[package]
+name = "overterm-runnables"
+description = "What a checkout has to run, by its own files: a Makefile's targets, package.json's scripts, a justfile's recipes. Read, never run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+overterm-command-line = { path = "../command-line" }
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

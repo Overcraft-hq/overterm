@@ -1,0 +1,16 @@
+{"answer":"com.example.shop","input":"com.example.shop"}
+{"answer":"com.example.shop","input":" com.example.shop "}
+{"answer":null,"input":"-x"}
+{"answer":null,"input":".hidden"}
+{"answer":"1abc","input":"1abc"}
+{"answer":null,"input":"com.ex ample"}
+{"answer":null,"input":"com.example;rm"}
+{"answer":null,"input":"Ünicode"}
+{"answer":null,"input":""}
+{"answer":"a","input":"a"}
+{"answer":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"answer":null,"input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"answer":"com_example-shop.App2","input":"com_example-shop.App2"}
+{"answer":"com..example","input":"com..example"}
+{"answer":"com.example.","input":"com.example."}
+{"answer":null,"input":"_private"}

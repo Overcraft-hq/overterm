@@ -1,0 +1,27 @@
+[package]
+name = "overterm-palette-view"
+description = "⌘K: one list of everything to go to or to do, laid over the window, ranked as the Swift app ranks it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui.workspace = true
+overterm-field = { path = "../field" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-palette = { path = "../../../core/crates/palette" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-themes = { path = "../../../core/crates/themes" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+futures.workspace = true
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+[lints]
+workspace = true

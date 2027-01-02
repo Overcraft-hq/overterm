@@ -1,0 +1,8 @@
+{"answer":true,"input":{"name":".env"}}
+{"answer":true,"input":{"name":"prod.env"}}
+{"answer":true,"input":{"name":"compose.yaml"}}
+{"answer":true,"input":{"name":"compose.yml"}}
+{"answer":false,"input":{"name":"x.YAML"}}
+{"answer":false,"input":{"name":"README.md"}}
+{"answer":false,"input":{"name":"env"}}
+{"answer":false,"input":{"name":""}}

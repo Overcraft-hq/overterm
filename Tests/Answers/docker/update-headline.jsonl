@@ -1,0 +1,8 @@
+{"answer":"Up to date","input":{"available":0,"differs":0,"failed":0,"unchecked":0}}
+{"answer":"1 update","input":{"available":1,"differs":0,"failed":0,"unchecked":0}}
+{"answer":"3 updates","input":{"available":3,"differs":0,"failed":0,"unchecked":0}}
+{"answer":"No updates · 2 couldn't be checked","input":{"available":0,"differs":0,"failed":2,"unchecked":0}}
+{"answer":"No updates · 28 not checked","input":{"available":0,"differs":0,"failed":0,"unchecked":28}}
+{"answer":"1 update · 1 differs · 1 couldn't be checked · 2 not checked","input":{"available":1,"differs":1,"failed":1,"unchecked":2}}
+{"answer":"1234 updates · 1 couldn't be checked","input":{"available":1234,"differs":0,"failed":1,"unchecked":0}}
+{"answer":"No updates · 2 differ","input":{"available":0,"differs":2,"failed":0,"unchecked":0}}

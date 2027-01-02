@@ -1,0 +1,9 @@
+{"answer":{"browse-exchange":"GET /api/exchanges/orders/orders/bindings/source","browse-queue":"PEEK orders 100","exchange":"orders","quoted":"orders","segment":"orders"},"input":{"name":"orders"}}
+{"answer":{"browse-exchange":"GET /api/exchanges/my%20queue/my%20queue/bindings/source","browse-queue":"PEEK \"my queue\" 100","exchange":"my queue","quoted":"\"my queue\"","segment":"my%20queue"},"input":{"name":"my queue"}}
+{"answer":{"browse-exchange":"GET /api/exchanges///bindings/source","browse-queue":"PEEK \"\" 100","exchange":"amq.default","quoted":"\"\"","segment":""},"input":{"name":""}}
+{"answer":{"browse-exchange":"GET /api/exchanges/%23hash/%23hash/bindings/source","browse-queue":"PEEK \"#hash\" 100","exchange":"#hash","quoted":"\"#hash\"","segment":"%23hash"},"input":{"name":"#hash"}}
+{"answer":{"browse-exchange":"GET /api/exchanges/a%22b/a%22b/bindings/source","browse-queue":"PEEK \"a\\\"b\" 100","exchange":"a\"b","quoted":"\"a\\\"b\"","segment":"a%22b"},"input":{"name":"a\"b"}}
+{"answer":{"browse-exchange":"GET /api/exchanges/back%5Cslash/back%5Cslash/bindings/source","browse-queue":"PEEK \"back\\\\slash\" 100","exchange":"back\\slash","quoted":"\"back\\\\slash\"","segment":"back%5Cslash"},"input":{"name":"back\\slash"}}
+{"answer":{"browse-exchange":"GET /api/exchanges/%C3%A9/%C3%A9/bindings/source","browse-queue":"PEEK é 100","exchange":"é","quoted":"é","segment":"%C3%A9"},"input":{"name":"é"}}
+{"answer":{"browse-exchange":"GET /api/exchanges/%2F/%2F/bindings/source","browse-queue":"PEEK / 100","exchange":"/","quoted":"/","segment":"%2F"},"input":{"name":"/"}}
+{"answer":{"browse-exchange":"GET /api/exchanges/tab%09x/tab%09x/bindings/source","browse-queue":"PEEK \"tab\tx\" 100","exchange":"tab\tx","quoted":"\"tab\tx\"","segment":"tab%09x"},"input":{"name":"tab\tx"}}

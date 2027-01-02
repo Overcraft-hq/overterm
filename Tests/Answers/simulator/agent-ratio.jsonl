@@ -1,0 +1,14 @@
+{"answer":"0.000000","input":"0"}
+{"answer":"1.000000","input":"1"}
+{"answer":"0.500000","input":"0.5"}
+{"answer":null,"input":"-0.1"}
+{"answer":null,"input":"1.0000001"}
+{"answer":null,"input":"\"0.5\""}
+{"answer":"1.000000","input":"true"}
+{"answer":"0.000000","input":"false"}
+{"answer":null,"input":"null"}
+{"answer":"0.001000","input":"1e-3"}
+{"answer":null,"input":"[0.5]"}
+{"answer":null,"input":"{}"}
+{"answer":"0.250000","input":"0.25"}
+{"answer":"0.000000","input":"-0"}

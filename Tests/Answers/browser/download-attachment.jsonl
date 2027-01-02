@@ -1,0 +1,5 @@
+{"answer":false,"input":{}}
+{"answer":true,"input":{"Content-Disposition":"attachment; filename=a.pdf"}}
+{"answer":true,"input":{"content-disposition":"  Attachment"}}
+{"answer":false,"input":{"Content-Disposition":"inline"}}
+{"answer":false,"input":{"Content-Type":"application/pdf"}}

@@ -1,0 +1,6 @@
+name = "tree-sitter-css"
+version = "769203d0f9ab"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-css"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "769203d0f9abe1a9a691ac2b9fe4bb4397a73c51"

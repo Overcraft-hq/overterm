@@ -1,0 +1,296 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[],"title":"System privilege"},{"fields":[["Owner","text","APP"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":"System privileges, roles, and grants on objects (tables, views, procedures).","login":true,"no-grants":"None of its own — it may still have PUBLIC's, or its roles'.","noun":"User","password-note":"The password is sent once, over this connection (encrypted only over TCPS), and never kept here. A plain name is upper-cased, as Oracle reads it.","sql":true,"superuser":null,"valid-until":false},"input":{"form":"oracle"}}
+{"answer":[{"shown":"CREATE USER \"ANN\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"ANN\" IDENTIFIED BY \"s3cret'\""},{"shown":"GRANT CREATE SESSION TO \"ANN\"","sql":"GRANT CREATE SESSION TO \"ANN\""}],"input":{"create":"plain"}}
+{"answer":[{"shown":"CREATE USER \"ANN_1$#\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"ANN_1$#\" IDENTIFIED BY \"p\\w\""},{"shown":"GRANT CREATE SESSION TO \"ANN_1$#\"","sql":"GRANT CREATE SESSION TO \"ANN_1$#\""}],"input":{"create":"mixed"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"CREATE USER \"READERS\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"READERS\" IDENTIFIED BY \"x\""}],"input":{"create":"role-password"}}
+{"answer":[{"shown":"CREATE USER \"ANN\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"ANN\" IDENTIFIED BY \"x\""},{"shown":"GRANT CREATE SESSION TO \"ANN\"","sql":"GRANT CREATE SESSION TO \"ANN\""}],"input":{"create":"dated"}}
+{"answer":[{"shown":"CREATE USER \"ANN\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"ANN\" IDENTIFIED BY \"x\""},{"shown":"GRANT CREATE SESSION TO \"ANN\"","sql":"GRANT CREATE SESSION TO \"ANN\""}],"input":{"create":"bad-date"}}
+{"answer":{"refused":"A name can't hold a \" or a NUL in Oracle."},"input":{"create":"quoted"}}
+{"answer":{"refused":"An Oracle password can't hold a \"."},"input":{"create":"quoted-password"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"CREATE USER \"Ünal\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"Ünal\" IDENTIFIED BY \"ü\""},{"shown":"GRANT CREATE SESSION TO \"Ünal\"","sql":"GRANT CREATE SESSION TO \"Ünal\""}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"CREATE USER \"1st\" IDENTIFIED BY \"••••••••\"","sql":"CREATE USER \"1st\" IDENTIFIED BY \"x\""},{"shown":"GRANT CREATE SESSION TO \"1st\"","sql":"GRANT CREATE SESSION TO \"1st\""}],"input":{"create":"digit"}}
+{"answer":{"shown":"ALTER USER \"ann\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"ann\" IDENTIFIED BY \"n3w'\""},"input":{"password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"DROP USER \"ann\"","sql":"DROP USER \"ann\""},"input":{"drop":"ann"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"ann\"","sql":"GRANT \"readers\" TO \"ann\""},"input":{"grant-role":"ann"}}
+{"answer":{"shown":"GRANT \"ann\" TO \"ann\"","sql":"GRANT \"ann\" TO \"ann\""},"input":{"role-of":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":true,"input":{"offers":"grant","on":"ann"}}
+{"answer":true,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"ann"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"ann\"","sql":"REVOKE \"readers\" FROM \"ann\""},"input":{"from":"ann","revoke":0}}
+{"answer":null,"input":{"from":"ann","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"ann\"","sql":"REVOKE CREATE SESSION FROM \"ann\""},"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"ann\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"ann\""},"input":{"from":"ann","revoke":4}}
+{"answer":null,"input":{"from":"ann","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"ann\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"ann\""},"input":{"from":"ann","revoke":6}}
+{"answer":null,"input":{"from":"ann","revoke":7}}
+{"answer":null,"input":{"from":"ann","revoke":8}}
+{"answer":null,"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":{"shown":"ALTER USER \"mixed Case\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"mixed Case\" IDENTIFIED BY \"n3w'\""},"input":{"password":"mixed Case","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"DROP USER \"mixed Case\"","sql":"DROP USER \"mixed Case\""},"input":{"drop":"mixed Case"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"mixed Case\"","sql":"GRANT \"readers\" TO \"mixed Case\""},"input":{"grant-role":"mixed Case"}}
+{"answer":{"shown":"GRANT \"mixed Case\" TO \"ann\"","sql":"GRANT \"mixed Case\" TO \"ann\""},"input":{"role-of":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"mixed Case"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"mixed Case\"","sql":"REVOKE \"readers\" FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":0}}
+{"answer":null,"input":{"from":"mixed Case","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"mixed Case\"","sql":"REVOKE CREATE SESSION FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"mixed Case\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":4}}
+{"answer":null,"input":{"from":"mixed Case","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"mixed Case\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"mixed Case\""},"input":{"from":"mixed Case","revoke":6}}
+{"answer":null,"input":{"from":"mixed Case","revoke":7}}
+{"answer":null,"input":{"from":"mixed Case","revoke":8}}
+{"answer":null,"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":{"shown":"ALTER USER \"readers\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"readers\" IDENTIFIED BY \"n3w'\""},"input":{"password":"role","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"DROP ROLE \"readers\"","sql":"DROP ROLE \"readers\""},"input":{"drop":"role"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"readers\"","sql":"GRANT \"readers\" TO \"readers\""},"input":{"grant-role":"role"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"ann\"","sql":"GRANT \"readers\" TO \"ann\""},"input":{"role-of":"role"}}
+{"answer":false,"input":{"offers":"password","on":"role"}}
+{"answer":true,"input":{"offers":"grant","on":"role"}}
+{"answer":true,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":["DBA"],"input":{"role-candidates":"role"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"readers\"","sql":"REVOKE \"readers\" FROM \"readers\""},"input":{"from":"role","revoke":0}}
+{"answer":null,"input":{"from":"role","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"readers\"","sql":"REVOKE CREATE SESSION FROM \"readers\""},"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"readers\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"readers\""},"input":{"from":"role","revoke":4}}
+{"answer":null,"input":{"from":"role","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"readers\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"readers\""},"input":{"from":"role","revoke":6}}
+{"answer":null,"input":{"from":"role","revoke":7}}
+{"answer":null,"input":{"from":"role","revoke":8}}
+{"answer":null,"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":{"shown":"ALTER USER \"default\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"default\" IDENTIFIED BY \"n3w'\""},"input":{"password":"config","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"config","to":""}}
+{"answer":{"shown":"DROP USER \"default\"","sql":"DROP USER \"default\""},"input":{"drop":"config"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"default\"","sql":"GRANT \"readers\" TO \"default\""},"input":{"grant-role":"config"}}
+{"answer":{"shown":"GRANT \"default\" TO \"ann\"","sql":"GRANT \"default\" TO \"ann\""},"input":{"role-of":"config"}}
+{"answer":true,"input":{"offers":"password","on":"config"}}
+{"answer":true,"input":{"offers":"grant","on":"config"}}
+{"answer":true,"input":{"offers":"grant-role","on":"config"}}
+{"answer":true,"input":{"offers":"drop","on":"config"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"config"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"default\"","sql":"REVOKE \"readers\" FROM \"default\""},"input":{"from":"config","revoke":0}}
+{"answer":null,"input":{"from":"config","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"default\"","sql":"REVOKE CREATE SESSION FROM \"default\""},"input":{"from":"config","revoke":2}}
+{"answer":null,"input":{"from":"config","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"default\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"default\""},"input":{"from":"config","revoke":4}}
+{"answer":null,"input":{"from":"config","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"default\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"default\""},"input":{"from":"config","revoke":6}}
+{"answer":null,"input":{"from":"config","revoke":7}}
+{"answer":null,"input":{"from":"config","revoke":8}}
+{"answer":null,"input":{"from":"config","revoke":9}}
+{"answer":null,"input":{"from":"config","revoke":10}}
+{"answer":{"shown":"ALTER USER \"ldapper\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"ldapper\" IDENTIFIED BY \"n3w'\""},"input":{"password":"ldap","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ldap","to":""}}
+{"answer":{"shown":"DROP USER \"ldapper\"","sql":"DROP USER \"ldapper\""},"input":{"drop":"ldap"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"ldapper\"","sql":"GRANT \"readers\" TO \"ldapper\""},"input":{"grant-role":"ldap"}}
+{"answer":{"shown":"GRANT \"ldapper\" TO \"ann\"","sql":"GRANT \"ldapper\" TO \"ann\""},"input":{"role-of":"ldap"}}
+{"answer":true,"input":{"offers":"password","on":"ldap"}}
+{"answer":true,"input":{"offers":"grant","on":"ldap"}}
+{"answer":true,"input":{"offers":"grant-role","on":"ldap"}}
+{"answer":true,"input":{"offers":"drop","on":"ldap"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"ldap"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"ldapper\"","sql":"REVOKE \"readers\" FROM \"ldapper\""},"input":{"from":"ldap","revoke":0}}
+{"answer":null,"input":{"from":"ldap","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"ldapper\"","sql":"REVOKE CREATE SESSION FROM \"ldapper\""},"input":{"from":"ldap","revoke":2}}
+{"answer":null,"input":{"from":"ldap","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"ldapper\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"ldapper\""},"input":{"from":"ldap","revoke":4}}
+{"answer":null,"input":{"from":"ldap","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"ldapper\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"ldapper\""},"input":{"from":"ldap","revoke":6}}
+{"answer":null,"input":{"from":"ldap","revoke":7}}
+{"answer":null,"input":{"from":"ldap","revoke":8}}
+{"answer":null,"input":{"from":"ldap","revoke":9}}
+{"answer":null,"input":{"from":"ldap","revoke":10}}
+{"answer":{"shown":"ALTER USER \"DBA\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"DBA\" IDENTIFIED BY \"n3w'\""},"input":{"password":"oracles","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"oracles","to":""}}
+{"answer":{"shown":"DROP ROLE \"DBA\"","sql":"DROP ROLE \"DBA\""},"input":{"drop":"oracles"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"DBA\"","sql":"GRANT \"readers\" TO \"DBA\""},"input":{"grant-role":"oracles"}}
+{"answer":{"shown":"GRANT \"DBA\" TO \"ann\"","sql":"GRANT \"DBA\" TO \"ann\""},"input":{"role-of":"oracles"}}
+{"answer":false,"input":{"offers":"password","on":"oracles"}}
+{"answer":false,"input":{"offers":"grant","on":"oracles"}}
+{"answer":false,"input":{"offers":"grant-role","on":"oracles"}}
+{"answer":false,"input":{"offers":"drop","on":"oracles"}}
+{"answer":["readers"],"input":{"role-candidates":"oracles"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"DBA\"","sql":"REVOKE \"readers\" FROM \"DBA\""},"input":{"from":"oracles","revoke":0}}
+{"answer":null,"input":{"from":"oracles","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"DBA\"","sql":"REVOKE CREATE SESSION FROM \"DBA\""},"input":{"from":"oracles","revoke":2}}
+{"answer":null,"input":{"from":"oracles","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"DBA\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"DBA\""},"input":{"from":"oracles","revoke":4}}
+{"answer":null,"input":{"from":"oracles","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"DBA\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"DBA\""},"input":{"from":"oracles","revoke":6}}
+{"answer":null,"input":{"from":"oracles","revoke":7}}
+{"answer":null,"input":{"from":"oracles","revoke":8}}
+{"answer":null,"input":{"from":"oracles","revoke":9}}
+{"answer":null,"input":{"from":"oracles","revoke":10}}
+{"answer":{"refused":"An Oracle name can't hold a \"."},"input":{"password":"quoted","to":"n3w'"}}
+{"answer":{"refused":"An Oracle name can't hold a \"."},"input":{"password":"quoted","to":""}}
+{"answer":{"refused":"An Oracle name can't hold a \"."},"input":{"drop":"quoted"}}
+{"answer":{"refused":"An Oracle name can't hold a \"."},"input":{"grant-role":"quoted"}}
+{"answer":{"refused":"An Oracle name can't hold a \"."},"input":{"role-of":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"quoted"}}
+{"answer":null,"input":{"from":"quoted","revoke":0}}
+{"answer":null,"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":null,"input":{"from":"quoted","revoke":4}}
+{"answer":null,"input":{"from":"quoted","revoke":5}}
+{"answer":null,"input":{"from":"quoted","revoke":6}}
+{"answer":null,"input":{"from":"quoted","revoke":7}}
+{"answer":null,"input":{"from":"quoted","revoke":8}}
+{"answer":null,"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"A name, please."},"input":{"grant-role":"blank"}}
+{"answer":{"refused":"A name, please."},"input":{"role-of":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":true,"input":{"offers":"grant","on":"blank"}}
+{"answer":true,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":["readers","DBA"],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":{"shown":"ALTER USER \"ann\" IDENTIFIED BY \"••••••••\"","sql":"ALTER USER \"ann\" IDENTIFIED BY \"n3w'\""},"input":{"password":"member","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"DROP USER \"ann\"","sql":"DROP USER \"ann\""},"input":{"drop":"member"}}
+{"answer":{"shown":"GRANT \"readers\" TO \"ann\"","sql":"GRANT \"readers\" TO \"ann\""},"input":{"grant-role":"member"}}
+{"answer":{"shown":"GRANT \"ann\" TO \"ann\"","sql":"GRANT \"ann\" TO \"ann\""},"input":{"role-of":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":true,"input":{"offers":"grant","on":"member"}}
+{"answer":true,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":["DBA"],"input":{"role-candidates":"member"}}
+{"answer":{"shown":"REVOKE \"readers\" FROM \"ann\"","sql":"REVOKE \"readers\" FROM \"ann\""},"input":{"from":"member","revoke":0}}
+{"answer":null,"input":{"from":"member","revoke":1}}
+{"answer":{"shown":"REVOKE CREATE SESSION FROM \"ann\"","sql":"REVOKE CREATE SESSION FROM \"ann\""},"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":{"shown":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"ann\"","sql":"REVOKE SELECT, UPDATE ON \"SHOP\".\"ORDERS\" FROM \"ann\""},"input":{"from":"member","revoke":4}}
+{"answer":null,"input":{"from":"member","revoke":5}}
+{"answer":{"shown":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"ann\"","sql":"REVOKE SELECT, ALTER UPDATE ON \"shop\".\"orders\" FROM \"ann\""},"input":{"from":"member","revoke":6}}
+{"answer":null,"input":{"from":"member","revoke":7}}
+{"answer":null,"input":{"from":"member","revoke":8}}
+{"answer":null,"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":["server"],"input":{"fields":["shop","orders"],"target":"System privilege"}}
+{"answer":["server"],"input":{"fields":["only"],"target":"System privilege"}}
+{"answer":["server"],"input":{"fields":[],"target":"System privilege"}}
+{"answer":["table","shop","orders"],"input":{"fields":["shop","orders"],"target":"Table"}}
+{"answer":["table","only",""],"input":{"fields":["only"],"target":"Table"}}
+{"answer":["table","",""],"input":{"fields":[],"target":"Table"}}
+{"answer":["CREATE SESSION","CREATE TABLE","CREATE VIEW","CREATE SEQUENCE","CREATE PROCEDURE","CREATE TRIGGER","CREATE TYPE","CREATE SYNONYM","CREATE MATERIALIZED VIEW","UNLIMITED TABLESPACE","ALTER SESSION","SELECT ANY TABLE","INSERT ANY TABLE","UPDATE ANY TABLE","DELETE ANY TABLE","SELECT ANY DICTIONARY","CREATE USER","ALTER USER","DROP USER","CREATE ROLE","GRANT ANY ROLE","ALTER SYSTEM"],"input":{"privileges":"server"}}
+{"answer":{"shown":"GRANT CREATE SESSION TO \"mixed Case\"","sql":"GRANT CREATE SESSION TO \"mixed Case\""},"input":{"grant":0,"on":"server","option":false}}
+{"answer":{"shown":"GRANT CREATE SESSION TO \"mixed Case\" WITH ADMIN OPTION","sql":"GRANT CREATE SESSION TO \"mixed Case\" WITH ADMIN OPTION"},"input":{"grant":0,"on":"server","option":true}}
+{"answer":{"shown":"GRANT CREATE TABLE, CREATE VIEW TO \"mixed Case\"","sql":"GRANT CREATE TABLE, CREATE VIEW TO \"mixed Case\""},"input":{"grant":1,"on":"server","option":false}}
+{"answer":{"shown":"GRANT CREATE TABLE, CREATE VIEW TO \"mixed Case\" WITH ADMIN OPTION","sql":"GRANT CREATE TABLE, CREATE VIEW TO \"mixed Case\" WITH ADMIN OPTION"},"input":{"grant":1,"on":"server","option":true}}
+{"answer":{"refused":"SELECT isn't a privilege on server (*.*)."},"input":{"grant":2,"on":"server","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on server (*.*)."},"input":{"grant":2,"on":"server","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"server","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"server","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on server (*.*)."},"input":{"grant":4,"on":"server","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on server (*.*)."},"input":{"grant":4,"on":"server","option":true}}
+{"answer":[],"input":{"privileges":"database"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"database","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"database","option":true}}
+{"answer":{"refused":"SELECT isn't a privilege on database shop."},"input":{"grant":2,"on":"database","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on database shop."},"input":{"grant":2,"on":"database","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"database","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on database shop."},"input":{"grant":4,"on":"database","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on database shop."},"input":{"grant":4,"on":"database","option":true}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","ALTER","INDEX","REFERENCES","READ"],"input":{"privileges":"table"}}
+{"answer":{"shown":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\"","sql":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\""},"input":{"grant":0,"on":"table","option":false}}
+{"answer":{"shown":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION","sql":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION"},"input":{"grant":0,"on":"table","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON \"SHOP\".\"ORDERS\" TO \"mixed Case\"","sql":"GRANT SELECT, INSERT ON \"SHOP\".\"ORDERS\" TO \"mixed Case\""},"input":{"grant":1,"on":"table","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON \"SHOP\".\"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON \"SHOP\".\"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION"},"input":{"grant":1,"on":"table","option":true}}
+{"answer":{"shown":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\"","sql":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\""},"input":{"grant":2,"on":"table","option":false}}
+{"answer":{"shown":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION","sql":"GRANT ALL ON \"SHOP\".\"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION"},"input":{"grant":2,"on":"table","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"table","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"table","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on table shop.orders."},"input":{"grant":4,"on":"table","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on table shop.orders."},"input":{"grant":4,"on":"table","option":true}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","ALTER","INDEX","REFERENCES","READ"],"input":{"privileges":"bare-table"}}
+{"answer":{"shown":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\"","sql":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\""},"input":{"grant":0,"on":"bare-table","option":false}}
+{"answer":{"shown":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION","sql":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION"},"input":{"grant":0,"on":"bare-table","option":true}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON \"ORDERS\" TO \"mixed Case\"","sql":"GRANT SELECT, INSERT ON \"ORDERS\" TO \"mixed Case\""},"input":{"grant":1,"on":"bare-table","option":false}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON \"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON \"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION"},"input":{"grant":1,"on":"bare-table","option":true}}
+{"answer":{"shown":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\"","sql":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\""},"input":{"grant":2,"on":"bare-table","option":false}}
+{"answer":{"shown":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION","sql":"GRANT ALL ON \"ORDERS\" TO \"mixed Case\" WITH GRANT OPTION"},"input":{"grant":2,"on":"bare-table","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"bare-table","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"bare-table","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on table  .orders."},"input":{"grant":4,"on":"bare-table","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on table  .orders."},"input":{"grant":4,"on":"bare-table","option":true}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","ALTER","INDEX","REFERENCES","READ"],"input":{"privileges":"odd-table"}}
+{"answer":{"refused":"A table can't hold a \" or a NUL in Oracle."},"input":{"grant":0,"on":"odd-table","option":false}}
+{"answer":{"refused":"A table can't hold a \" or a NUL in Oracle."},"input":{"grant":0,"on":"odd-table","option":true}}
+{"answer":{"refused":"A table can't hold a \" or a NUL in Oracle."},"input":{"grant":1,"on":"odd-table","option":false}}
+{"answer":{"refused":"A table can't hold a \" or a NUL in Oracle."},"input":{"grant":1,"on":"odd-table","option":true}}
+{"answer":{"refused":"A table can't hold a \" or a NUL in Oracle."},"input":{"grant":2,"on":"odd-table","option":false}}
+{"answer":{"refused":"A table can't hold a \" or a NUL in Oracle."},"input":{"grant":2,"on":"odd-table","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"odd-table","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"odd-table","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on table app user.my`t\"."},"input":{"grant":4,"on":"odd-table","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on table app user.my`t\"."},"input":{"grant":4,"on":"odd-table","option":true}}
+{"answer":[],"input":{"privileges":"schema"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"schema","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"schema","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"schema","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"schema","option":true}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"grant":2,"on":"schema","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"grant":2,"on":"schema","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"schema","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"schema","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on schema public."},"input":{"grant":4,"on":"schema","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on schema public."},"input":{"grant":4,"on":"schema","option":true}}
+{"answer":[],"input":{"privileges":"empty-database"}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"empty-database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":0,"on":"empty-database","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"empty-database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":1,"on":"empty-database","option":true}}
+{"answer":{"refused":"SELECT isn't a privilege on database ."},"input":{"grant":2,"on":"empty-database","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on database ."},"input":{"grant":2,"on":"empty-database","option":true}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"empty-database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"grant":3,"on":"empty-database","option":true}}
+{"answer":{"refused":"NOPE isn't a privilege on database ."},"input":{"grant":4,"on":"empty-database","option":false}}
+{"answer":{"refused":"NOPE isn't a privilege on database ."},"input":{"grant":4,"on":"empty-database","option":true}}
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[],"title":"System privilege"},{"fields":[["Owner","schema"],["Table","empty"]],"title":"Table"}],"grant-option":true,"grants-note":"System privileges, roles, and grants on objects (tables, views, procedures).","login":true,"no-grants":"None of its own — it may still have PUBLIC's, or its roles'.","noun":"User","password-note":"The password is sent once, over this connection (encrypted only over TCPS), and never kept here. A plain name is upper-cased, as Oracle reads it.","sql":true,"superuser":null,"valid-until":false},"input":{"form":"oracle-no-owner"}}
+{"answer":"ANN","input":{"name":"ann"}}
+{"answer":"ANN_1$#","input":{"name":" Ann_1$# "}}
+{"answer":"1st","input":{"name":"1st"}}
+{"answer":"a b","input":{"name":"a b"}}
+{"answer":"Ünal","input":{"name":"Ünal"}}
+{"answer":{"refused":"A name, please."},"input":{"name":""}}
+{"answer":{"refused":"A name can't hold a \" or a NUL in Oracle."},"input":{"name":"a\"b"}}
+{"answer":{"refused":"A name can't hold a \" or a NUL in Oracle."},"input":{"name":"a\u0000"}}
+{"answer":"X","input":{"name":"x\t"}}
+{"answer":"Oracle's own","input":{"words":"maintained"}}

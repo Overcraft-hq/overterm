@@ -1,0 +1,3 @@
+# What programs wrote, byte for byte.
+*.rec -text -diff
+*.surface -text -diff

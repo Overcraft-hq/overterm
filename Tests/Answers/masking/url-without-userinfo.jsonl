@@ -1,0 +1,18 @@
+{"answer":"https://github.com/acme/web.git","input":{"url":"https://user:token@github.com/acme/web.git"}}
+{"answer":"https://github.com/acme/web.git","input":{"url":"https://token@github.com/acme/web.git"}}
+{"answer":"https://github.com/acme/web","input":{"url":"https://user:p@ss word@github.com/acme/web"}}
+{"answer":"ssh://github.com/acme/web.git","input":{"url":"ssh://git@github.com/acme/web.git"}}
+{"answer":"git@github.com:acme/web.git","input":{"url":"git@github.com:acme/web.git"}}
+{"answer":"https://github.com/acme/web","input":{"url":"https://github.com/acme/web"}}
+{"answer":"http://api:8080/users/jane@example.com","input":{"url":"http://api:8080/users/jane@example.com"}}
+{"answer":"https://host/x?u=a@b","input":{"url":"https://host/x?u=a@b"}}
+{"answer":"postgres://db.acme.test:5432/app","input":{"url":"postgres://app:secret@db.acme.test:5432/app"}}
+{"answer":"redis://cache.acme.test:6379/0","input":{"url":"redis://:secret@cache.acme.test:6379/0"}}
+{"answer":"1https://host/x","input":{"url":"1https://user:pw@host/x"}}
+{"answer":"://host","input":{"url":"://user@host"}}
+{"answer":"","input":{"url":""}}
+{"answer":"https://h.example/x@y","input":{"url":"https://user:p@ss@h.example/x@y"}}
+{"answer":"https://h.example/x","input":{"url":"https://user:to ken@h.example/x"}}
+{"answer":"oci://h.example/charts","input":{"url":"oci://robot:s3cr3t@h.example/charts"}}
+{"answer":"https://h.example/users/jane@h.example","input":{"url":"https://h.example/users/jane@h.example"}}
+{"answer":"see a://x","input":{"url":"see a://url@x"}}

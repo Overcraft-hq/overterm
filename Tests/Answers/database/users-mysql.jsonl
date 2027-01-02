@@ -1,0 +1,47 @@
+{"answer":"SELECT User AS name, Host AS host, account_locked AS locked, password_expired AS expired, Super_priv AS super,\n  max_user_connections AS max_connections, plugin\nFROM mysql.user ORDER BY User, Host","input":{"sql":"mysql-users"}}
+{"answer":"SELECT u.User AS name, u.Host AS host, u.is_role, COALESCE(JSON_VALUE(g.Priv, '$.account_locked'), 'false') AS locked,\n  u.password_expired AS expired, u.Super_priv AS super, u.max_user_connections AS max_connections, u.plugin\nFROM mysql.user u LEFT JOIN mysql.global_priv g ON g.User = u.User AND g.Host = u.Host\nORDER BY u.is_role, u.User, u.Host","input":{"sql":"maria-users"}}
+{"answer":"SELECT FROM_USER AS role, FROM_HOST AS role_host, TO_USER AS member, TO_HOST AS member_host FROM mysql.role_edges","input":{"sql":"mysql-roles"}}
+{"answer":"SELECT Role AS role, User AS member, Host AS member_host FROM mysql.roles_mapping","input":{"sql":"maria-roles"}}
+{"answer":[{"attributes":["caching_sha2_password"],"host":"localhost","limit":null,"login":true,"member-of":[],"name":"root","role":false,"superuser":true,"valid-until":null},{"attributes":["locked","password expired","mysql_native_password"],"host":"%","limit":10,"login":false,"member-of":["admin@%","reader@%"],"name":"app","role":false,"superuser":false,"valid-until":null},{"attributes":["locked"],"host":"%","limit":null,"login":false,"member-of":[],"name":"reader","role":true,"superuser":false,"valid-until":null},{"attributes":[],"host":"%","limit":null,"login":true,"member-of":["reader@%"],"name":"x","role":false,"superuser":false,"valid-until":null}],"input":{"roles":{"columns":["role","role_host","member","member_host"],"rows":[["reader","%","app","%"],["admin","%","app","%"],["reader","%","x",null],[null,"%","y","%"]]},"users":{"columns":["name","host","locked","expired","super","max_connections","plugin"],"rows":[["root","localhost","N","N","Y","0","caching_sha2_password"],["app","%","Y","Y","N","10","mysql_native_password"],["reader","%","Y","N","N","0","caching_sha2_password"],["x",null,null,null,null,null,""]]}}}
+{"answer":[{"attributes":["mysql_native_password"],"host":"localhost","limit":null,"login":true,"member-of":["editor"],"name":"root","role":false,"superuser":true,"valid-until":null},{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"editor","role":true,"superuser":false,"valid-until":null},{"attributes":["locked"],"host":"%","limit":3,"login":false,"member-of":["editor"],"name":"app","role":false,"superuser":false,"valid-until":null}],"input":{"roles":{"columns":["role","member","member_host"],"rows":[["editor","app","%"],["editor","root","localhost"]]},"users":{"columns":["name","host","is_role","locked","expired","super","max_connections","plugin"],"rows":[["root","localhost","N","false","N","Y","0","mysql_native_password"],["editor","","Y","false","N","N","0",""],["app","%","N","true","N","N","3",""]]}}}
+{"answer":[{"grantable":false,"kind":"server","object":"*.*","privileges":["USAGE"],"target":["server"]}],"input":{"grants":"GRANT USAGE ON *.* TO `app`@`%`"}}
+{"answer":"GRANT USAGE ON *.* TO `app`@`%`","input":{"redact":"GRANT USAGE ON *.* TO `app`@`%`"}}
+{"answer":[{"grantable":true,"kind":"database","object":"shop.*","privileges":["SELECT","INSERT","UPDATE (`a`, `b`)"],"target":["database","shop"]}],"input":{"grants":"GRANT SELECT, INSERT, UPDATE (`a`, `b`) ON `shop`.* TO `app`@`%` WITH GRANT OPTION"}}
+{"answer":"GRANT SELECT, INSERT, UPDATE (`a`, `b`) ON `shop`.* TO `app`@`%` WITH GRANT OPTION","input":{"redact":"GRANT SELECT, INSERT, UPDATE (`a`, `b`) ON `shop`.* TO `app`@`%` WITH GRANT OPTION"}}
+{"answer":[{"grantable":false,"kind":"table","object":"shop.orders","privileges":["SELECT"],"target":["table","shop","or`ders"]}],"input":{"grants":"GRANT SELECT ON `shop`.`or``ders` TO `app`@`%`"}}
+{"answer":"GRANT SELECT ON `shop`.`or``ders` TO `app`@`%`","input":{"redact":"GRANT SELECT ON `shop`.`or``ders` TO `app`@`%`"}}
+{"answer":[{"grantable":false,"kind":"routine","object":"PROCEDURE shop.p","privileges":["EXECUTE"],"target":null}],"input":{"grants":"GRANT EXECUTE ON PROCEDURE `shop`.`p` TO `app`@`%`"}}
+{"answer":"GRANT EXECUTE ON PROCEDURE `shop`.`p` TO `app`@`%`","input":{"redact":"GRANT EXECUTE ON PROCEDURE `shop`.`p` TO `app`@`%`"}}
+{"answer":[{"grantable":false,"kind":"role","object":"reader@%,admin@%","privileges":["MEMBER"],"target":null}],"input":{"grants":"GRANT `reader`@`%`,`admin`@`%` TO `app`@`%`"}}
+{"answer":"GRANT `reader`@`%`,`admin`@`%` TO `app`@`%`","input":{"redact":"GRANT `reader`@`%`,`admin`@`%` TO `app`@`%`"}}
+{"answer":[{"grantable":true,"kind":"role","object":"editor","privileges":["MEMBER"],"target":null}],"input":{"grants":"GRANT `editor` TO `app`@`%` WITH ADMIN OPTION"}}
+{"answer":"GRANT `editor` TO `app`@`%` WITH ADMIN OPTION","input":{"redact":"GRANT `editor` TO `app`@`%` WITH ADMIN OPTION"}}
+{"answer":[{"grantable":true,"kind":"server","object":"*.*","privileges":["ALL PRIVILEGES"],"target":["server"]}],"input":{"grants":"GRANT ALL PRIVILEGES ON *.* TO `root`@`localhost` IDENTIFIED BY PASSWORD '*ABCDEF' WITH GRANT OPTION"}}
+{"answer":"GRANT ALL PRIVILEGES ON *.* TO `root`@`localhost` WITH GRANT OPTION","input":{"redact":"GRANT ALL PRIVILEGES ON *.* TO `root`@`localhost` IDENTIFIED BY PASSWORD '*ABCDEF' WITH GRANT OPTION"}}
+{"answer":[{"grantable":false,"kind":"server","object":"*.*","privileges":["USAGE"],"target":["server"]}],"input":{"grants":"GRANT USAGE ON *.* TO `u`@`%` IDENTIFIED VIA ed25519 USING 'secret-hash'"}}
+{"answer":"GRANT USAGE ON *.* TO `u`@`%`","input":{"redact":"GRANT USAGE ON *.* TO `u`@`%` IDENTIFIED VIA ed25519 USING 'secret-hash'"}}
+{"answer":[{"grantable":true,"kind":"table","object":"''@''","privileges":["PROXY"],"target":null}],"input":{"grants":"GRANT PROXY ON ''@'' TO 'root'@'localhost' WITH GRANT OPTION"}}
+{"answer":"GRANT PROXY ON ''@'' TO 'root'@'localhost' WITH GRANT OPTION","input":{"redact":"GRANT PROXY ON ''@'' TO 'root'@'localhost' WITH GRANT OPTION"}}
+{"answer":[],"input":{"grants":"REVOKE SELECT ON *.* FROM x"}}
+{"answer":"REVOKE SELECT ON *.* FROM x","input":{"redact":"REVOKE SELECT ON *.* FROM x"}}
+{"answer":[{"grantable":false,"kind":"database","object":"a b.*","privileges":["select"],"target":["database","a b"]}],"input":{"grants":"grant select on `a b`.* to x"}}
+{"answer":"grant select on `a b`.* to x","input":{"redact":"grant select on `a b`.* to x"}}
+{"answer":[{"grantable":false,"kind":"table","object":"x.y","privileges":["SELECT"],"target":["table","x","y"]}],"input":{"grants":"GRANT SELECT ON `x`.`y` TO 'it''s'@'%'"}}
+{"answer":"GRANT SELECT ON `x`.`y` TO 'it''s'@'%'","input":{"redact":"GRANT SELECT ON `x`.`y` TO 'it''s'@'%'"}}
+{"answer":[{"grantable":false,"kind":"table","object":"db.t","privileges":["SELECT"],"target":["table","db","t"]}],"input":{"grants":"GRANT SELECT ON `db`.`t` TO `u`@`%` IDENTIFIED WITH plugin AS '*h' WITH MAX_QUERIES_PER_HOUR 5"}}
+{"answer":"GRANT SELECT ON `db`.`t` TO `u`@`%` WITH MAX_QUERIES_PER_HOUR 5","input":{"redact":"GRANT SELECT ON `db`.`t` TO `u`@`%` IDENTIFIED WITH plugin AS '*h' WITH MAX_QUERIES_PER_HOUR 5"}}
+{"answer":[],"input":{"grants":"GRANT SELECT"}}
+{"answer":"GRANT SELECT","input":{"redact":"GRANT SELECT"}}
+{"answer":[{"grantable":false,"kind":"table","object":"x","privileges":["' TO '"],"target":null}],"input":{"grants":"GRANT ' TO ' ON x TO y"}}
+{"answer":"GRANT ' TO ' ON x TO y","input":{"redact":"GRANT ' TO ' ON x TO y"}}
+{"answer":["server"],"input":{"target":"*.*"}}
+{"answer":["database","shop"],"input":{"target":"`shop`.*"}}
+{"answer":["table","shop","t"],"input":{"target":"`shop`.`t`"}}
+{"answer":["table","a.b","c"],"input":{"target":"`a.b`.`c`"}}
+{"answer":["table","shop","t"],"input":{"target":"shop.t"}}
+{"answer":null,"input":{"target":"`shop`"}}
+{"answer":null,"input":{"target":"PROCEDURE `shop`.`p`"}}
+{"answer":null,"input":{"target":".t"}}
+{"answer":["table","x`y","z"],"input":{"target":"`x``y`.`z`"}}
+{"answer":null,"input":{"target":"a.b.c"}}
+{"answer":null,"input":{"target":"`open"}}

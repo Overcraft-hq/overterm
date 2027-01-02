@@ -1,0 +1,9 @@
+{"answer":{"browse":":use neo4j\nMATCH (n:Person) RETURN n LIMIT 25","database":"movies","name":"Person","relationship":null,"schema":"neo4j"},"input":{"name":"Person"}}
+{"answer":{"browse":"MATCH (n:`ACTED IN`) RETURN n LIMIT 25","database":"","name":"`ACTED IN`","relationship":null,"schema":"neo4j"},"input":{"name":"ACTED IN"}}
+{"answer":{"browse":"MATCH (n:`it``s`) RETURN n LIMIT 25","database":"","name":"`it``s`","relationship":null,"schema":"neo4j"},"input":{"name":"it`s"}}
+{"answer":{"browse":":use other\nMATCH (n:_x9) RETURN n LIMIT 25","database":"","name":"_x9","relationship":null,"schema":"other"},"input":{"name":"_x9"}}
+{"answer":{"browse":"MATCH (n:`9x`) RETURN n LIMIT 25","database":"","name":"`9x`","relationship":null,"schema":"neo4j"},"input":{"name":"9x"}}
+{"answer":{"browse":"MATCH (n:``) RETURN n LIMIT 25","database":"","name":"``","relationship":null,"schema":"neo4j"},"input":{"name":""}}
+{"answer":{"browse":"MATCH (a)-[r:KNOWS]->(b) RETURN a, r, b LIMIT 25","database":"","name":"`[:KNOWS]`","relationship":"KNOWS","schema":"neo4j"},"input":{"name":"[:KNOWS]"}}
+{"answer":{"browse":"MATCH (a)-[r:``]->(b) RETURN a, r, b LIMIT 25","database":"","name":"`[:]`","relationship":"","schema":"neo4j"},"input":{"name":"[:]"}}
+{"answer":{"browse":"MATCH (n:`[:A`) RETURN n LIMIT 25","database":"","name":"`[:A`","relationship":null,"schema":"neo4j"},"input":{"name":"[:A"}}

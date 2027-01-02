@@ -1,0 +1,27 @@
+[package]
+name = "overterm-snippets-view"
+description = "The Snippets panel: your saved commands and the repository's own, typed and run in the terminal in front, a value asked for each placeholder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui.workspace = true
+overterm-e2e = { path = "../e2e" }
+overterm-field = { path = "../field" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-snippets = { path = "../../../core/crates/snippets" }
+overterm-terminal = { path = "../terminal" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

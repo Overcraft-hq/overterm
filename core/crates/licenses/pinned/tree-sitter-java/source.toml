@@ -1,0 +1,6 @@
+name = "tree-sitter-java"
+version = "09d650def6cd"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-java"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "09d650def6cdf7f479f4b78f595e9ef5b58ce31e"

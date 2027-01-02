@@ -1,0 +1,2 @@
+{"answer":{"columns":["class","type","version"],"message":null,"rows":[["a.Source","source","2"],["z.Sink","sink","1.0"]],"types":["string","string","string"]},"input":{"data":"[{\"class\": \"z.Sink\", \"type\": \"sink\", \"version\": \"1.0\"}, {\"class\": \"a.Source\", \"type\": \"source\", \"version\": 2}]"}}
+{"answer":{"problem":"Kafka Connect's plugins answered no list."},"input":{"data":"{}"}}

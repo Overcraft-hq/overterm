@@ -1,0 +1,18 @@
+{"answer":{"text":"{\n  \"a\" : \"x/y\",\n  \"b\" : [\n    1,\n    2.5,\n    {\n      \"c\" : null\n    }\n  ],\n  \"é\" : true\n}","truncated":false},"input":{"bytes":[123,34,98,34,58,91,49,44,50,46,53,44,123,34,99,34,58,110,117,108,108,125,93,44,34,97,34,58,34,120,47,121,34,44,34,195,169,34,58,116,114,117,101,125],"name":"d.json","truncated":false}}
+{"answer":{"text":"{\"b\":1","truncated":false},"input":{"bytes":[123,34,98,34,58,49],"name":"d.json","truncated":false}}
+{"answer":{"text":"{\"b\":1}","truncated":true},"input":{"bytes":[123,34,98,34,58,49,125],"name":"d.json","truncated":true}}
+{"answer":{"text":"42","truncated":false},"input":{"bytes":[52,50],"name":"d.json","truncated":false}}
+{"answer":{"text":"\"s\"","truncated":false},"input":{"bytes":[34,115,34],"name":"d.json","truncated":false}}
+{"answer":{"text":"[\n\n]","truncated":false},"input":{"bytes":[91,93],"name":"d.json","truncated":false}}
+{"answer":{"text":"{\n\n}","truncated":false},"input":{"bytes":[123,125],"name":"d.json","truncated":false}}
+{"answer":{"text":"hello\n","truncated":true},"input":{"bytes":[104,101,108,108,111,10],"name":"n.txt","truncated":true}}
+{"answer":{"text":"h�i","truncated":false},"input":{"bytes":[104,255,105],"name":"n.txt","truncated":false}}
+{"answer":{"text":"plain","truncated":false},"input":{"bytes":[112,108,97,105,110],"name":"w.weird","truncated":false}}
+{"answer":"none","input":{"bytes":[97,0,98],"name":"w.weird","truncated":false}}
+{"answer":"none","input":{"bytes":[195,40],"name":"w.weird","truncated":false}}
+{"answer":"image","input":{"bytes":[1,2,3],"name":"p.png","truncated":false}}
+{"answer":"pdf","input":{"bytes":[],"name":"doc.pdf","truncated":true}}
+{"answer":"model","input":{"bytes":[0],"name":"part.stl","truncated":false}}
+{"answer":{"text":"a","truncated":false},"input":{"bytes":[239,187,191,97],"name":"w.weird","truncated":false}}
+{"answer":{"text":"﻿a","truncated":false},"input":{"bytes":[239,187,191,97],"name":"n.txt","truncated":false}}
+{"answer":{"text":"{\"a\":1e400}","truncated":false},"input":{"bytes":[123,34,97,34,58,49,101,52,48,48,125],"name":"d.json","truncated":false}}

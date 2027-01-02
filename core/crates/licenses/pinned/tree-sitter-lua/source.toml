@@ -1,0 +1,6 @@
+name = "tree-sitter-lua"
+version = "88e446476a1e"
+license = "MIT"
+url = "https://github.com/tree-sitter-grammars/tree-sitter-lua"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "88e446476a1e97a8724dff7a23e2d709855077f2"

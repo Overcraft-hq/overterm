@@ -1,0 +1,6 @@
+# Published without it at 0.5; later versions carry it.
+url = "https://github.com/harfbuzz/harfrust"
+commit = "efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca"
+
+[crates]
+harfrust = "0.5"

@@ -1,0 +1,37 @@
+{"answer":{"once":"query Q($id: ID!, $n: Int = 5) {\n  user(id: $id, first: 10) {\n    name\n    ...F\n    posts {\n      title\n    }\n  }\n}\n\nfragment F on User {\n  id\n}","twice":"query Q($id: ID!, $n: Int = 5) {\n  user(id: $id, first: 10) {\n    name\n    ...F\n    posts {\n      title\n    }\n  }\n}\n\nfragment F on User {\n  id\n}"},"input":{"text":"query Q($id: ID!,$n: Int=5){user(id:$id first:10){name ...F posts{title}}} fragment F on User{id}"}}
+{"answer":{"once":"# who\nmutation {\n  rename(input: {id: 1, tags: [\"a\", \"b\"]}, note: \"\"\"x, y\"\"\") @log {\n    ... on User {\n      name @include(if: $all)\n    }\n  }\n}","twice":"# who\nmutation {\n  rename(input: {id: 1, tags: [\"a\", \"b\"]}, note: \"\"\"x, y\"\"\") @log {\n    ... on User {\n      name @include(if: $all)\n    }\n  }\n}"},"input":{"text":"# who\nmutation { rename(input:{id:1,tags:[\"a\" \"b\"]},note:\"\"\"x, y\"\"\") @log { ... on User { name @include(if: $all) } } }"}}
+{"answer":{"once":"{\n  a(x: -1.5e+3, s: \"q, \\\"r\\\"\") {\n    b\n    c\n  }\n  d\n}","twice":"{\n  a(x: -1.5e+3, s: \"q, \\\"r\\\"\") {\n    b\n    c\n  }\n  d\n}"},"input":{"text":"{ a(x: -1.5e+3, s: \"q, \\\"r\\\"\") { b c } d }"}}
+{"answer":{"once":"","twice":""},"input":{"text":""}}
+{"answer":{"once":"","twice":""},"input":{"text":"   \n\t "}}
+{"answer":{"once":"{\n  user {\n    name\n  }\n}","twice":"{\n  user {\n    name\n  }\n}"},"input":{"text":"{user{name}}"}}
+{"answer":{"once":"{\n  a {\n    b {\n      c {\n        d\n      }\n    }\n  }\n}","twice":"{\n  a {\n    b {\n      c {\n        d\n      }\n    }\n  }\n}"},"input":{"text":"{ a { b { c { d } } } }"}}
+{"answer":{"once":"query {\n  a\n}\n\nquery {\n  b\n}","twice":"query {\n  a\n}\n\nquery {\n  b\n}"},"input":{"text":"query { a } query { b }"}}
+{"answer":{"once":"{\n  a\n}\n\n{\n  b\n}","twice":"{\n  a\n}\n\n{\n  b\n}"},"input":{"text":"{ a } { b }"}}
+{"answer":{"once":"subscription S {\n  onEvent(filter: {kinds: [A, B], since: null}) {\n    id\n  }\n}","twice":"subscription S {\n  onEvent(filter: {kinds: [A, B], since: null}) {\n    id\n  }\n}"},"input":{"text":"subscription S { onEvent(filter: {kinds: [A, B], since: null}) { id } }"}}
+{"answer":{"once":"query($ids: [ID!]! = [\"1\", \"2\"]) {\n  nodes(ids: $ids) {\n    __typename\n    ... on Node {\n      id\n    }\n  }\n}","twice":"query($ids: [ID!]! = [\"1\", \"2\"]) {\n  nodes(ids: $ids) {\n    __typename\n    ... on Node {\n      id\n    }\n  }\n}"},"input":{"text":"query ($ids: [ID!]! = [\"1\", \"2\"]) { nodes(ids: $ids) { __typename ... on Node { id } } }"}}
+{"answer":{"once":"type Query {\n  a: [Int!]!\n}\n\nunion U = A | B input I {\n  x: Int = 1\n}","twice":"type Query {\n  a: [Int!]!\n}\n\nunion U = A | B input I {\n  x: Int = 1\n}"},"input":{"text":"type Query { a: [Int!]! } union U = A | B input I { x: Int = 1 }"}}
+{"answer":{"once":"schema @link(url: \"x\") {\n  query: Query\n}","twice":"schema @link(url: \"x\") {\n  query: Query\n}"},"input":{"text":"schema @link(url: \"x\") { query: Query }"}}
+{"answer":{"once":"directive @d on FIELD | FRAGMENT_SPREAD","twice":"directive @d on FIELD | FRAGMENT_SPREAD"},"input":{"text":"directive @d on FIELD | FRAGMENT_SPREAD"}}
+{"answer":{"once":"{\n  a(b: \"\"\"line one\n  \\\"\"\" escaped\n\"\"\")\n}","twice":"{\n  a(b: \"\"\"line one\n  \\\"\"\" escaped\n\"\"\")\n}"},"input":{"text":"{ a(b: \"\"\"line one\n  \\\"\"\" escaped\n\"\"\") }"}}
+{"answer":{"once":"{\n  a(b: \"unterminated) }","twice":"{\n  a(b: \"unterminated) }"},"input":{"text":"{ a(b: \"unterminated) }"}}
+{"answer":{"once":"{\n  a(b: \"\"\"open block) }","twice":"{\n  a(b: \"\"\"open block) }"},"input":{"text":"{ a(b: \"\"\"open block) }"}}
+{"answer":{"once":"{\n  a # trailing comment\n  b\n}","twice":"{\n  a # trailing comment\n  b\n}"},"input":{"text":"{ a # trailing comment\n b }"}}
+{"answer":{"once":"{\n  a # comment with crlf\r\n b }","twice":"{\n  a # comment with crlf\r\n b }"},"input":{"text":"{ a # comment with crlf\r\n b }"}}
+{"answer":{"once":"{\n  a(s: \"x\r\ny\")\n  b\n}","twice":"{\n  a(s: \"x\r\ny\")\n  b\n}"},"input":{"text":"{ a(s: \"x\r\ny\") b }"}}
+{"answer":{"once":"{\n  a\n}","twice":"{\n  a\n}"},"input":{"text":"﻿{ a }"}}
+{"answer":{"once":"{\n  a(n: 1e10, m: -0.5E-3, k: - -1)\n}","twice":"{\n  a(n: 1e10, m: -0.5E-3, k: - -1)\n}"},"input":{"text":"{ a(n: 1e10, m: -0.5E-3, k: --1) }"}}
+{"answer":{"once":"{\n  h é llo\n  w ö rld\n}","twice":"{\n  h é llo\n  w ö rld\n}"},"input":{"text":"{ héllo wörld }"}}
+{"answer":{"once":"{\n  a(x: [[1, 2], [3, 4]], o: {p: {q: 1}, r: 2})\n}","twice":"{\n  a(x: [[1, 2], [3, 4]], o: {p: {q: 1}, r: 2})\n}"},"input":{"text":"{ a(x: [[1 2] [3, 4]], o: {p: {q: 1} r: 2}) }"}}
+{"answer":{"once":"{\n  ...F\n  ...G @skip(if: true)\n}","twice":"{\n  ...F\n  ...G @skip(if: true)\n}"},"input":{"text":"{ ...F ...G @skip(if: true) }"}}
+{"answer":{"once":"{\n  a\n}\n}}}(((]]]","twice":"{\n  a\n}\n}}}(((]]]"},"input":{"text":"{ a } }}} ((( ]]]"}}
+{"answer":{"once":"{\n  a(x: 1, y: 2)\n}","twice":"{\n  a(x: 1, y: 2)\n}"},"input":{"text":"{ a(\n  x: 1\n  y: 2\n) }"}}
+{"answer":{"once":"query Q($a: Int, $b: String) {\n  f(a: $a, b: $b)\n}","twice":"query Q($a: Int, $b: String) {\n  f(a: $a, b: $b)\n}"},"input":{"text":"query Q($a: Int $b: String) { f(a: $a b: $b) }"}}
+{"answer":{"once":"{\n  a\n  b\n  c\n}","twice":"{\n  a\n  b\n  c\n}"},"input":{"text":"{ a,,, b ,c }"}}
+{"answer":{"once":"{\n  é a\n}","twice":"{\n  é a\n}"},"input":{"text":"{ éa }"}}
+{"answer":{"once":"{\n  a }́","twice":"{\n  a }́"},"input":{"text":"{ a }́"}}
+{"answer":{"once":"fragment A on T {\n  x\n}\n\nfragment B on T {\n  y\n}","twice":"fragment A on T {\n  x\n}\n\nfragment B on T {\n  y\n}"},"input":{"text":"fragment A on T { x } fragment B on T { y }"}}
+{"answer":{"once":"extend type T @key(fields: \"id\") {\n  id: ID!\n}","twice":"extend type T @key(fields: \"id\") {\n  id: ID!\n}"},"input":{"text":"extend type T @key(fields: \"id\") { id: ID! }"}}
+{"answer":{"once":"{\n  a(b: $c) @d(e: $f, g: 2)\n}","twice":"{\n  a(b: $c) @d(e: $f, g: 2)\n}"},"input":{"text":"{ a(b: $c) @d(e: $f, g: 2) }"}}
+{"answer":{"once":"{\n  field(arg: ENUM_VALUE) {\n    alias: name\n  }\n}","twice":"{\n  field(arg: ENUM_VALUE) {\n    alias: name\n  }\n}"},"input":{"text":"{ field(arg: ENUM_VALUE) { alias: name } }"}}
+{"answer":{"once":"{\n  a(x: \"\\\\\")\n  b\n}","twice":"{\n  a(x: \"\\\\\")\n  b\n}"},"input":{"text":"{ a(x: \"\\\\\") b }"}}
+{"answer":{"once":"{\n  x\n}\n# last","twice":"{\n  x\n}\n# last"},"input":{"text":"{ x } # last\n"}}

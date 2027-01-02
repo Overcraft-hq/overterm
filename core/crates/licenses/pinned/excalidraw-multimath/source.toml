@@ -1,0 +1,9 @@
+name = "multimath"
+version = "2.0.0"
+license = "MIT"
+url = "https://github.com/nodeca/multimath"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-toRx66cAMJ+Ccz7pMIg38xSIrtnbozk0dchXezwQDMgQmbGpfxjtv68H+L00iFL8hxDaVjrmwAFSb3I6bg8Q2g=="
+packages = ["multimath@2.0.0"]

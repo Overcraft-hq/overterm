@@ -1,0 +1,9 @@
+name = "es6-promise-pool"
+version = "2.5.0"
+license = "MIT"
+url = "https://github.com/timdp/es6-promise-pool"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-VHErXfzR/6r/+yyzPKeBvO0lgjfC5cbDCQWjWwMZWSb6YU39TGIl51OUmCfWCq4ylMdJSB8zkz2vIuIeIxXApA=="
+packages = ["es6-promise-pool@2.5.0"]

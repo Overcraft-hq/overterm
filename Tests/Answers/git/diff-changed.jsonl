@@ -1,0 +1,15 @@
+{"answer":{"new":[12,1],"old":[12,1]},"input":{"new":"let total = 2","old":"let total = 1"}}
+{"answer":null,"input":{"new":"abc","old":"abc"}}
+{"answer":null,"input":{"new":"x","old":""}}
+{"answer":null,"input":{"new":"","old":"x"}}
+{"answer":null,"input":{"new":"nothing alike","old":"completely different"}}
+{"answer":{"new":[5,2],"old":[5,8]},"input":{"new":"café 👩 ok","old":"café 👨‍👩‍👧 ok"}}
+{"answer":{"new":[0,1],"old":[0,2]},"input":{"new":"éclair","old":"éclair"}}
+{"answer":{"new":[4,1],"old":[4,0]},"input":{"new":"aaaaa","old":"aaaa"}}
+{"answer":{"new":[7,2],"old":[7,3]},"input":{"new":"prefix or the end","old":"prefix and the end"}}
+{"answer":{"new":[0,4],"old":[0,4]},"input":{"new":"🇺🇸 flag","old":"🇹🇷 flag"}}
+{"answer":{"new":[1,1],"old":[1,2]},"input":{"new":"a\nb","old":"a\r\nb"}}
+{"answer":{"new":[4,6],"old":[4,6]},"input":{"new":"abcdXXXXXX","old":"abcdefghij"}}
+{"answer":null,"input":{"new":"abcdXXXXXXX","old":"abcdefghij"}}
+{"answer":{"new":[6,1],"old":[6,1]},"input":{"new":"foo(baz)","old":"foo(bar)"}}
+{"answer":null,"input":{"new":"ba","old":"ab"}}

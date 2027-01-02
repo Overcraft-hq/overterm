@@ -1,0 +1,350 @@
+{"answer":{"account":null,"account-fill":null,"create-databases":false,"create-roles":false,"grant-kinds":[{"fields":[],"title":"Commands"},{"fields":[["Key pattern","text","*"]],"title":"Keys"},{"fields":[["Channel pattern","text","*"]],"title":"Channels"}],"grant-option":false,"grants-note":null,"login":true,"no-grants":"No rules: it may run no command.","noun":"User","password-note":"The password goes as its SHA-256 (#…), never in the clear, and is never kept here. ACL SETUSER changes the running server: ACL SAVE (with an aclfile) or CONFIG REWRITE keeps it over a restart.","sql":false,"superuser":"Every command, key and channel (~* &* +@all)","valid-until":false},"input":{"form":"redis"}}
+{"answer":[{"shown":"ACL SETUSER ann reset on #••••••••","sql":"ACL SETUSER ann reset on #eba18dd4d2a35d33e6d0d4a2fdd17d53c37bbfa1ef647d6794463f1437328377"}],"input":{"create":"plain"}}
+{"answer":[{"shown":"ACL SETUSER \" Ann_1$# \" reset on #••••••••","sql":"ACL SETUSER \" Ann_1$# \" reset on #142e95a1b54aa40aaa673dad3ac805ba5b130961a8b73677fca4371d88be0213"}],"input":{"create":"mixed"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"role"}}
+{"answer":[{"shown":"ACL SETUSER readers reset off #••••••••","sql":"ACL SETUSER readers reset off #2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}],"input":{"create":"role-password"}}
+{"answer":[{"shown":"ACL SETUSER ann reset on #••••••••","sql":"ACL SETUSER ann reset on #2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}],"input":{"create":"dated"}}
+{"answer":[{"shown":"ACL SETUSER ann reset on #••••••••","sql":"ACL SETUSER ann reset on #2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}],"input":{"create":"bad-date"}}
+{"answer":[{"shown":"ACL SETUSER \"a\\\"b\" reset on #••••••••","sql":"ACL SETUSER \"a\\\"b\" reset on #2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}],"input":{"create":"quoted"}}
+{"answer":[{"shown":"ACL SETUSER ann reset on #••••••••","sql":"ACL SETUSER ann reset on #1f9f312279f4eb6141d1dee73c730d31cd0a1b1e3f4f75d4a7ef460ff456d7e4"}],"input":{"create":"quoted-password"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank"}}
+{"answer":[{"shown":"ACL SETUSER Ünal reset on #••••••••","sql":"ACL SETUSER Ünal reset on #607474ca475a9724d7360aba71a56d5df77e61350e3f724cfa1f46e857e2d85f"}],"input":{"create":"unicode"}}
+{"answer":[{"shown":"ACL SETUSER 1st reset on #••••••••","sql":"ACL SETUSER 1st reset on #2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}],"input":{"create":"digit"}}
+{"answer":{"shown":"ACL SETUSER ann resetpass #••••••••","sql":"ACL SETUSER ann resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ann","to":""}}
+{"answer":{"shown":"ACL DELUSER ann","sql":"ACL DELUSER ann"},"input":{"drop":"ann"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"ann"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"ann"}}
+{"answer":true,"input":{"offers":"password","on":"ann"}}
+{"answer":true,"input":{"offers":"grant","on":"ann"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ann"}}
+{"answer":true,"input":{"offers":"drop","on":"ann"}}
+{"answer":[],"input":{"role-candidates":"ann"}}
+{"answer":null,"input":{"from":"ann","revoke":0}}
+{"answer":null,"input":{"from":"ann","revoke":1}}
+{"answer":null,"input":{"from":"ann","revoke":2}}
+{"answer":null,"input":{"from":"ann","revoke":3}}
+{"answer":null,"input":{"from":"ann","revoke":4}}
+{"answer":null,"input":{"from":"ann","revoke":5}}
+{"answer":null,"input":{"from":"ann","revoke":6}}
+{"answer":null,"input":{"from":"ann","revoke":7}}
+{"answer":null,"input":{"from":"ann","revoke":8}}
+{"answer":null,"input":{"from":"ann","revoke":9}}
+{"answer":null,"input":{"from":"ann","revoke":10}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" resetpass #••••••••","sql":"ACL SETUSER \"mixed Case\" resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"mixed Case","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"mixed Case","to":""}}
+{"answer":{"shown":"ACL DELUSER \"mixed Case\"","sql":"ACL DELUSER \"mixed Case\""},"input":{"drop":"mixed Case"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"mixed Case"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"mixed Case"}}
+{"answer":true,"input":{"offers":"password","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"grant","on":"mixed Case"}}
+{"answer":false,"input":{"offers":"grant-role","on":"mixed Case"}}
+{"answer":true,"input":{"offers":"drop","on":"mixed Case"}}
+{"answer":[],"input":{"role-candidates":"mixed Case"}}
+{"answer":null,"input":{"from":"mixed Case","revoke":0}}
+{"answer":null,"input":{"from":"mixed Case","revoke":1}}
+{"answer":null,"input":{"from":"mixed Case","revoke":2}}
+{"answer":null,"input":{"from":"mixed Case","revoke":3}}
+{"answer":null,"input":{"from":"mixed Case","revoke":4}}
+{"answer":null,"input":{"from":"mixed Case","revoke":5}}
+{"answer":null,"input":{"from":"mixed Case","revoke":6}}
+{"answer":null,"input":{"from":"mixed Case","revoke":7}}
+{"answer":null,"input":{"from":"mixed Case","revoke":8}}
+{"answer":null,"input":{"from":"mixed Case","revoke":9}}
+{"answer":null,"input":{"from":"mixed Case","revoke":10}}
+{"answer":{"shown":"ACL SETUSER readers resetpass #••••••••","sql":"ACL SETUSER readers resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"role","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"role","to":""}}
+{"answer":{"shown":"ACL DELUSER readers","sql":"ACL DELUSER readers"},"input":{"drop":"role"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"role"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"role"}}
+{"answer":true,"input":{"offers":"password","on":"role"}}
+{"answer":true,"input":{"offers":"grant","on":"role"}}
+{"answer":false,"input":{"offers":"grant-role","on":"role"}}
+{"answer":true,"input":{"offers":"drop","on":"role"}}
+{"answer":[],"input":{"role-candidates":"role"}}
+{"answer":null,"input":{"from":"role","revoke":0}}
+{"answer":null,"input":{"from":"role","revoke":1}}
+{"answer":null,"input":{"from":"role","revoke":2}}
+{"answer":null,"input":{"from":"role","revoke":3}}
+{"answer":null,"input":{"from":"role","revoke":4}}
+{"answer":null,"input":{"from":"role","revoke":5}}
+{"answer":null,"input":{"from":"role","revoke":6}}
+{"answer":null,"input":{"from":"role","revoke":7}}
+{"answer":null,"input":{"from":"role","revoke":8}}
+{"answer":null,"input":{"from":"role","revoke":9}}
+{"answer":null,"input":{"from":"role","revoke":10}}
+{"answer":{"shown":"ACL SETUSER default resetpass #••••••••","sql":"ACL SETUSER default resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"config","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"config","to":""}}
+{"answer":{"shown":"ACL DELUSER default","sql":"ACL DELUSER default"},"input":{"drop":"config"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"config"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"config"}}
+{"answer":true,"input":{"offers":"password","on":"config"}}
+{"answer":true,"input":{"offers":"grant","on":"config"}}
+{"answer":false,"input":{"offers":"grant-role","on":"config"}}
+{"answer":true,"input":{"offers":"drop","on":"config"}}
+{"answer":[],"input":{"role-candidates":"config"}}
+{"answer":null,"input":{"from":"config","revoke":0}}
+{"answer":null,"input":{"from":"config","revoke":1}}
+{"answer":null,"input":{"from":"config","revoke":2}}
+{"answer":null,"input":{"from":"config","revoke":3}}
+{"answer":null,"input":{"from":"config","revoke":4}}
+{"answer":null,"input":{"from":"config","revoke":5}}
+{"answer":null,"input":{"from":"config","revoke":6}}
+{"answer":null,"input":{"from":"config","revoke":7}}
+{"answer":null,"input":{"from":"config","revoke":8}}
+{"answer":null,"input":{"from":"config","revoke":9}}
+{"answer":null,"input":{"from":"config","revoke":10}}
+{"answer":{"shown":"ACL SETUSER ldapper resetpass #••••••••","sql":"ACL SETUSER ldapper resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"ldap","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"ldap","to":""}}
+{"answer":{"shown":"ACL DELUSER ldapper","sql":"ACL DELUSER ldapper"},"input":{"drop":"ldap"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"ldap"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"ldap"}}
+{"answer":true,"input":{"offers":"password","on":"ldap"}}
+{"answer":true,"input":{"offers":"grant","on":"ldap"}}
+{"answer":false,"input":{"offers":"grant-role","on":"ldap"}}
+{"answer":true,"input":{"offers":"drop","on":"ldap"}}
+{"answer":[],"input":{"role-candidates":"ldap"}}
+{"answer":null,"input":{"from":"ldap","revoke":0}}
+{"answer":null,"input":{"from":"ldap","revoke":1}}
+{"answer":null,"input":{"from":"ldap","revoke":2}}
+{"answer":null,"input":{"from":"ldap","revoke":3}}
+{"answer":null,"input":{"from":"ldap","revoke":4}}
+{"answer":null,"input":{"from":"ldap","revoke":5}}
+{"answer":null,"input":{"from":"ldap","revoke":6}}
+{"answer":null,"input":{"from":"ldap","revoke":7}}
+{"answer":null,"input":{"from":"ldap","revoke":8}}
+{"answer":null,"input":{"from":"ldap","revoke":9}}
+{"answer":null,"input":{"from":"ldap","revoke":10}}
+{"answer":{"shown":"ACL SETUSER DBA resetpass #••••••••","sql":"ACL SETUSER DBA resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"oracles","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"oracles","to":""}}
+{"answer":{"shown":"ACL DELUSER DBA","sql":"ACL DELUSER DBA"},"input":{"drop":"oracles"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"oracles"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"oracles"}}
+{"answer":true,"input":{"offers":"password","on":"oracles"}}
+{"answer":true,"input":{"offers":"grant","on":"oracles"}}
+{"answer":false,"input":{"offers":"grant-role","on":"oracles"}}
+{"answer":true,"input":{"offers":"drop","on":"oracles"}}
+{"answer":[],"input":{"role-candidates":"oracles"}}
+{"answer":null,"input":{"from":"oracles","revoke":0}}
+{"answer":null,"input":{"from":"oracles","revoke":1}}
+{"answer":null,"input":{"from":"oracles","revoke":2}}
+{"answer":null,"input":{"from":"oracles","revoke":3}}
+{"answer":null,"input":{"from":"oracles","revoke":4}}
+{"answer":null,"input":{"from":"oracles","revoke":5}}
+{"answer":null,"input":{"from":"oracles","revoke":6}}
+{"answer":null,"input":{"from":"oracles","revoke":7}}
+{"answer":null,"input":{"from":"oracles","revoke":8}}
+{"answer":null,"input":{"from":"oracles","revoke":9}}
+{"answer":null,"input":{"from":"oracles","revoke":10}}
+{"answer":{"shown":"ACL SETUSER \"we\\\"ird\" resetpass #••••••••","sql":"ACL SETUSER \"we\\\"ird\" resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"quoted","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"quoted","to":""}}
+{"answer":{"shown":"ACL DELUSER \"we\\\"ird\"","sql":"ACL DELUSER \"we\\\"ird\""},"input":{"drop":"quoted"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"quoted"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"quoted"}}
+{"answer":true,"input":{"offers":"password","on":"quoted"}}
+{"answer":true,"input":{"offers":"grant","on":"quoted"}}
+{"answer":false,"input":{"offers":"grant-role","on":"quoted"}}
+{"answer":true,"input":{"offers":"drop","on":"quoted"}}
+{"answer":[],"input":{"role-candidates":"quoted"}}
+{"answer":null,"input":{"from":"quoted","revoke":0}}
+{"answer":null,"input":{"from":"quoted","revoke":1}}
+{"answer":null,"input":{"from":"quoted","revoke":2}}
+{"answer":null,"input":{"from":"quoted","revoke":3}}
+{"answer":null,"input":{"from":"quoted","revoke":4}}
+{"answer":null,"input":{"from":"quoted","revoke":5}}
+{"answer":null,"input":{"from":"quoted","revoke":6}}
+{"answer":null,"input":{"from":"quoted","revoke":7}}
+{"answer":null,"input":{"from":"quoted","revoke":8}}
+{"answer":null,"input":{"from":"quoted","revoke":9}}
+{"answer":null,"input":{"from":"quoted","revoke":10}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"drop":"blank"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"blank"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"blank"}}
+{"answer":true,"input":{"offers":"password","on":"blank"}}
+{"answer":true,"input":{"offers":"grant","on":"blank"}}
+{"answer":false,"input":{"offers":"grant-role","on":"blank"}}
+{"answer":true,"input":{"offers":"drop","on":"blank"}}
+{"answer":[],"input":{"role-candidates":"blank"}}
+{"answer":null,"input":{"from":"blank","revoke":0}}
+{"answer":null,"input":{"from":"blank","revoke":1}}
+{"answer":null,"input":{"from":"blank","revoke":2}}
+{"answer":null,"input":{"from":"blank","revoke":3}}
+{"answer":null,"input":{"from":"blank","revoke":4}}
+{"answer":null,"input":{"from":"blank","revoke":5}}
+{"answer":null,"input":{"from":"blank","revoke":6}}
+{"answer":null,"input":{"from":"blank","revoke":7}}
+{"answer":null,"input":{"from":"blank","revoke":8}}
+{"answer":null,"input":{"from":"blank","revoke":9}}
+{"answer":null,"input":{"from":"blank","revoke":10}}
+{"answer":{"shown":"ACL SETUSER ann resetpass #••••••••","sql":"ACL SETUSER ann resetpass #bdc51bf72401e4710136bb0544e982928cb0215c92cfb74d79ff21bdadc49258"},"input":{"password":"member","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"password":"member","to":""}}
+{"answer":{"shown":"ACL DELUSER ann","sql":"ACL DELUSER ann"},"input":{"drop":"member"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"grant-role":"member"}}
+{"answer":{"refused":"Redis has no roles."},"input":{"role-of":"member"}}
+{"answer":true,"input":{"offers":"password","on":"member"}}
+{"answer":true,"input":{"offers":"grant","on":"member"}}
+{"answer":false,"input":{"offers":"grant-role","on":"member"}}
+{"answer":true,"input":{"offers":"drop","on":"member"}}
+{"answer":[],"input":{"role-candidates":"member"}}
+{"answer":null,"input":{"from":"member","revoke":0}}
+{"answer":null,"input":{"from":"member","revoke":1}}
+{"answer":null,"input":{"from":"member","revoke":2}}
+{"answer":null,"input":{"from":"member","revoke":3}}
+{"answer":null,"input":{"from":"member","revoke":4}}
+{"answer":null,"input":{"from":"member","revoke":5}}
+{"answer":null,"input":{"from":"member","revoke":6}}
+{"answer":null,"input":{"from":"member","revoke":7}}
+{"answer":null,"input":{"from":"member","revoke":8}}
+{"answer":null,"input":{"from":"member","revoke":9}}
+{"answer":null,"input":{"from":"member","revoke":10}}
+{"answer":["server"],"input":{"fields":["shop","orders"],"target":"Commands"}}
+{"answer":["server"],"input":{"fields":["only"],"target":"Commands"}}
+{"answer":["server"],"input":{"fields":[],"target":"Commands"}}
+{"answer":["named","Keys","shop"],"input":{"fields":["shop","orders"],"target":"Keys"}}
+{"answer":["named","Keys","only"],"input":{"fields":["only"],"target":"Keys"}}
+{"answer":["named","Keys",""],"input":{"fields":[],"target":"Keys"}}
+{"answer":["named","Channels","shop"],"input":{"fields":["shop","orders"],"target":"Channels"}}
+{"answer":["named","Channels","only"],"input":{"fields":["only"],"target":"Channels"}}
+{"answer":["named","Channels",""],"input":{"fields":[],"target":"Channels"}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"server"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"server","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"server","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"server","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"server","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"server","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"server","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"server","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"server","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"server","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"server","option":true}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"database"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"database","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"database","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"database","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"database","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"database","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"database","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"database","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"database","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"database","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"database","option":true}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"table"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"table","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"table","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"table","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"table","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"table","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"table","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"table","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"table","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"table","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"table","option":true}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"bare-table"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"bare-table","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"bare-table","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"bare-table","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"bare-table","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"bare-table","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"bare-table","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"bare-table","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"bare-table","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"bare-table","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"bare-table","option":true}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"odd-table"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"odd-table","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"odd-table","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"odd-table","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"odd-table","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"odd-table","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"odd-table","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"odd-table","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"odd-table","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"odd-table","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"odd-table","option":true}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"schema"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"schema","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"schema","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"schema","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"schema","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"schema","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"schema","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"schema","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"schema","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"schema","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"schema","option":true}}
+{"answer":["+@all","+@read","+@write","+@keyspace","+@string","+@hash","+@list","+@set","+@sortedset","+@stream","+@bitmap","+@geo","+@hyperloglog","+@pubsub","+@transaction","+@scripting","+@connection","+@fast","+@slow","+@admin","+@dangerous"],"input":{"privileges":"empty-database"}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"empty-database","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@all","sql":"ACL SETUSER \"mixed Case\" +@all"},"input":{"grant":0,"on":"empty-database","option":true}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"empty-database","option":false}}
+{"answer":{"shown":"ACL SETUSER \"mixed Case\" +@read +@write","sql":"ACL SETUSER \"mixed Case\" +@read +@write"},"input":{"grant":1,"on":"empty-database","option":true}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"empty-database","option":false}}
+{"answer":{"refused":"SELECT isn't one of Redis's rules here."},"input":{"grant":2,"on":"empty-database","option":true}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"empty-database","option":false}}
+{"answer":{"refused":"Pick what it may do."},"input":{"grant":3,"on":"empty-database","option":true}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"empty-database","option":false}}
+{"answer":{"refused":"NOPE isn't one of Redis's rules here."},"input":{"grant":4,"on":"empty-database","option":true}}
+{"answer":[{"shown":"ACL SETUSER ops reset on ~* &* +@all #••••••••","sql":"ACL SETUSER ops reset on ~* &* +@all #30c952fab122c3f9759f02a6d95c3758b246b4fee239957b2d4fee46e26170c4"}],"input":{"redis-create":"super"}}
+{"answer":[{"shown":"ACL SETUSER idle reset off #••••••••","sql":"ACL SETUSER idle reset off #30c952fab122c3f9759f02a6d95c3758b246b4fee239957b2d4fee46e26170c4"}],"input":{"redis-create":"off"}}
+{"answer":[{"shown":"ACL SETUSER \"a b\" reset on #••••••••","sql":"ACL SETUSER \"a b\" reset on #98913e6cb4a5776c38dbbc32f28532ae88f01ced08853a91c1bbdcbe3210f68e"}],"input":{"redis-create":"spaced"}}
+{"answer":{"shown":"ACL SETUSER ann ~cache:*","sql":"ACL SETUSER ann ~cache:*"},"input":{"pattern":"cache:*","redis-keys":"both"}}
+{"answer":{"shown":"ACL SETUSER ann %R~cache:*","sql":"ACL SETUSER ann %R~cache:*"},"input":{"pattern":"cache:*","redis-keys":"read"}}
+{"answer":{"shown":"ACL SETUSER ann %W~cache:*","sql":"ACL SETUSER ann %W~cache:*"},"input":{"pattern":"cache:*","redis-keys":"write"}}
+{"answer":{"shown":"ACL SETUSER ann ~cache:*","sql":"ACL SETUSER ann ~cache:*"},"input":{"pattern":"cache:*","redis-keys":"read-write"}}
+{"answer":{"refused":"Pick what it may do."},"input":{"pattern":"cache:*","redis-keys":"none"}}
+{"answer":{"refused":"+@all isn't one of Redis's rules here."},"input":{"pattern":"cache:*","redis-keys":"odd"}}
+{"answer":{"shown":"ACL SETUSER ann &cache:*","sql":"ACL SETUSER ann &cache:*"},"input":{"redis-channels":"cache:*"}}
+{"answer":{"shown":"ACL SETUSER ann \"~a b\"","sql":"ACL SETUSER ann \"~a b\""},"input":{"pattern":"a b","redis-keys":"both"}}
+{"answer":{"shown":"ACL SETUSER ann \"%R~a b\"","sql":"ACL SETUSER ann \"%R~a b\""},"input":{"pattern":"a b","redis-keys":"read"}}
+{"answer":{"shown":"ACL SETUSER ann \"%W~a b\"","sql":"ACL SETUSER ann \"%W~a b\""},"input":{"pattern":"a b","redis-keys":"write"}}
+{"answer":{"shown":"ACL SETUSER ann \"~a b\"","sql":"ACL SETUSER ann \"~a b\""},"input":{"pattern":"a b","redis-keys":"read-write"}}
+{"answer":{"refused":"Pick what it may do."},"input":{"pattern":"a b","redis-keys":"none"}}
+{"answer":{"refused":"+@all isn't one of Redis's rules here."},"input":{"pattern":"a b","redis-keys":"odd"}}
+{"answer":{"shown":"ACL SETUSER ann \"&a b\"","sql":"ACL SETUSER ann \"&a b\""},"input":{"redis-channels":"a b"}}
+{"answer":{"refused":"A key pattern, please."},"input":{"pattern":"","redis-keys":"both"}}
+{"answer":{"refused":"A key pattern, please."},"input":{"pattern":"","redis-keys":"read"}}
+{"answer":{"refused":"A key pattern, please."},"input":{"pattern":"","redis-keys":"write"}}
+{"answer":{"refused":"A key pattern, please."},"input":{"pattern":"","redis-keys":"read-write"}}
+{"answer":{"refused":"Pick what it may do."},"input":{"pattern":"","redis-keys":"none"}}
+{"answer":{"refused":"+@all isn't one of Redis's rules here."},"input":{"pattern":"","redis-keys":"odd"}}
+{"answer":{"refused":"A channel pattern, please."},"input":{"redis-channels":""}}
+{"answer":{"shown":"ACL SETUSER ann ~*","sql":"ACL SETUSER ann ~*"},"input":{"pattern":"*","redis-keys":"both"}}
+{"answer":{"shown":"ACL SETUSER ann %R~*","sql":"ACL SETUSER ann %R~*"},"input":{"pattern":"*","redis-keys":"read"}}
+{"answer":{"shown":"ACL SETUSER ann %W~*","sql":"ACL SETUSER ann %W~*"},"input":{"pattern":"*","redis-keys":"write"}}
+{"answer":{"shown":"ACL SETUSER ann ~*","sql":"ACL SETUSER ann ~*"},"input":{"pattern":"*","redis-keys":"read-write"}}
+{"answer":{"refused":"Pick what it may do."},"input":{"pattern":"*","redis-keys":"none"}}
+{"answer":{"refused":"+@all isn't one of Redis's rules here."},"input":{"pattern":"*","redis-keys":"odd"}}
+{"answer":{"shown":"ACL SETUSER ann &*","sql":"ACL SETUSER ann &*"},"input":{"redis-channels":"*"}}
+{"answer":{"shown":"ACL SETUSER ann +@read +@write","sql":"ACL SETUSER ann +@read +@write"},"input":{"redis-commands":"two"}}
+{"answer":{"shown":"ACL SETUSER ann nocommands","sql":"ACL SETUSER ann nocommands"},"input":{"from":"ann","redis-revoke":"commands"}}
+{"answer":null,"input":{"from":"blank","redis-revoke":"commands"}}
+{"answer":{"shown":"ACL SETUSER \"we\\\"ird\" nocommands","sql":"ACL SETUSER \"we\\\"ird\" nocommands"},"input":{"from":"quoted","redis-revoke":"commands"}}
+{"answer":{"shown":"ACL SETUSER ann resetkeys","sql":"ACL SETUSER ann resetkeys"},"input":{"from":"ann","redis-revoke":"keys"}}
+{"answer":null,"input":{"from":"blank","redis-revoke":"keys"}}
+{"answer":{"shown":"ACL SETUSER \"we\\\"ird\" resetkeys","sql":"ACL SETUSER \"we\\\"ird\" resetkeys"},"input":{"from":"quoted","redis-revoke":"keys"}}
+{"answer":{"shown":"ACL SETUSER ann resetchannels","sql":"ACL SETUSER ann resetchannels"},"input":{"from":"ann","redis-revoke":"channels"}}
+{"answer":null,"input":{"from":"blank","redis-revoke":"channels"}}
+{"answer":{"shown":"ACL SETUSER \"we\\\"ird\" resetchannels","sql":"ACL SETUSER \"we\\\"ird\" resetchannels"},"input":{"from":"quoted","redis-revoke":"channels"}}
+{"answer":{"shown":"ACL SETUSER ann clearselectors","sql":"ACL SETUSER ann clearselectors"},"input":{"from":"ann","redis-revoke":"selector"}}
+{"answer":null,"input":{"from":"blank","redis-revoke":"selector"}}
+{"answer":{"shown":"ACL SETUSER \"we\\\"ird\" clearselectors","sql":"ACL SETUSER \"we\\\"ird\" clearselectors"},"input":{"from":"quoted","redis-revoke":"selector"}}
+{"answer":null,"input":{"from":"ann","redis-revoke":"role"}}
+{"answer":null,"input":{"from":"blank","redis-revoke":"role"}}
+{"answer":null,"input":{"from":"quoted","redis-revoke":"role"}}
+{"answer":"#e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","input":{"redis-hash":""}}
+{"answer":"#2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b","input":{"redis-hash":"secret"}}
+{"answer":"#607474ca475a9724d7360aba71a56d5df77e61350e3f724cfa1f46e857e2d85f","input":{"redis-hash":"ü"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["+@all"],"target":["server"]},{"grantable":false,"kind":"keys","object":"*","privileges":["~"],"target":["named","Keys",""]},{"grantable":false,"kind":"channels","object":"*","privileges":["&"],"target":["named","Channels",""]}],"user":{"attributes":["no password"],"host":null,"limit":null,"login":true,"member-of":[],"name":"default","role":false,"superuser":true,"valid-until":null}},"input":{"acl":"user default on nopass ~* &* +@all"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["-@all","+get","+set"],"target":["server"]},{"grantable":false,"kind":"keys","object":"cache:*","privileges":["~"],"target":["named","Keys",""]}],"user":{"attributes":["a password set"],"host":null,"limit":null,"login":true,"member-of":[],"name":"alice","role":false,"superuser":false,"valid-until":null}},"input":{"acl":"user alice on #5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8 ~cache:* resetchannels -@all +get +set"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["allcommands","-flushall"],"target":["server"]},{"grantable":false,"kind":"keys","object":"%R~logs:*","privileges":["~"],"target":["named","Keys",""]},{"grantable":false,"kind":"channels","object":"news:*","privileges":["&"],"target":["named","Channels",""]}],"user":{"attributes":["a password set","sanitize-payload"],"host":null,"limit":null,"login":false,"member-of":[],"name":"bob","role":false,"superuser":false,"valid-until":null}},"input":{"acl":"user bob off >plain %R~logs:* &news:* allcommands -flushall sanitize-payload"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["allcommands"],"target":["server"]},{"grantable":false,"kind":"keys","object":"*","privileges":["~"],"target":["named","Keys",""]},{"grantable":false,"kind":"channels","object":"*","privileges":["&"],"target":["named","Channels",""]}],"user":{"attributes":["2 passwords set"],"host":null,"limit":null,"login":true,"member-of":[],"name":"carol","role":false,"superuser":true,"valid-until":null}},"input":{"acl":"user carol on #a #b allkeys allchannels allcommands"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["-@all"],"target":["server"]},{"grantable":false,"kind":"selector","object":"(~logs:* +get)","privileges":["selector 1"],"target":["named","Selectors",""]},{"grantable":false,"kind":"selector","object":"(%W~tmp:* +set)","privileges":["selector 2"],"target":["named","Selectors",""]}],"user":{"attributes":["no password","2 selectors"],"host":null,"limit":null,"login":true,"member-of":[],"name":"dave","role":false,"superuser":false,"valid-until":null}},"input":{"acl":"user dave on nopass (~logs:* +get) (%W~tmp:* +set) resetkeys"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["nocommands"],"target":["server"]}],"user":{"attributes":[],"host":null,"limit":null,"login":false,"member-of":[],"name":"eve","role":false,"superuser":false,"valid-until":null}},"input":{"acl":"user eve on resetpass nocommands"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["-@all"],"target":["server"]},{"grantable":false,"kind":"selector","object":"(x y)","privileges":["selector 1"],"target":["named","Selectors",""]}],"user":{"attributes":["1 selector"],"host":null,"limit":null,"login":false,"member-of":[],"name":"frank","role":false,"superuser":false,"valid-until":null}},"input":{"acl":"user (x y) frank on"}}
+{"answer":null,"input":{"acl":"role x"}}
+{"answer":null,"input":{"acl":"user"}}
+{"answer":null,"input":{"acl":""}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["+get"],"target":["server"]}],"user":{"attributes":["a password set","(unclosed"],"host":null,"limit":null,"login":true,"member-of":[],"name":"gwen","role":false,"superuser":false,"valid-until":null}},"input":{"acl":"user gwen on #h (unclosed +get"}}
+{"answer":{"grants":[{"grantable":false,"kind":"commands","object":"commands","privileges":["+@all"],"target":["server"]},{"grantable":false,"kind":"keys","object":"*","privileges":["~"],"target":["named","Keys",""]}],"user":{"attributes":["no password"],"host":null,"limit":null,"login":true,"member-of":[],"name":"hal","role":false,"superuser":true,"valid-until":null}},"input":{"acl":"user  hal   on  nopass  ~*  +@all"}}

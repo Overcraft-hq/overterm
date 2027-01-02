@@ -1,0 +1,9 @@
+name = "aria-hidden"
+version = "1.2.6"
+license = "MIT"
+url = "https://github.com/theKashey/aria-hidden"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-ik3ZgC9dY/lYVVM++OISsaYDeg1tb0VtP5uL3ouh1koGOaUMDPpbFIei4JkFimWUFPn90sbMNMXQAIVOlnYKJA=="
+packages = ["aria-hidden@1.2.6"]

@@ -1,0 +1,97 @@
+== size 80x24 total 24
+== answers 426
+[21;6R[?21;6;1RP1$r0m\P1$r1 q\P1$r1;24r\[?0u[?1;1$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;1$y[?45;2$y[?47;2$y[?66;1$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;2$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;2$y[?2004;2$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;24;80t[?62;22;52c[?9999;0$y
+== plain 1145
+* 119cc0a (HEAD -> main) area: change 11, with a subject that is long enough to>
+* ae9da06 area: change 10, with a subject that is long enough to be wrapped or >
+*   94ca901 Merge topic-6
+|\  
+| * c06d96f (topic-6) topic-6: düzeltme 修正
+* | 3730190 area: change 9, with a subject that is long enough to be wrapped or>
+* | a4e8bd4 area: change 8, with a subject that is long enough to be wrapped or>
+* | 8835fd5 area: change 7, with a subject that is long enough to be wrapped or>
+|/  
+* cb83a29 area: change 6, with a subject that is long enough to be wrapped or c>
+*   11104b1 Merge topic-3
+|\  
+| * cb14088 (topic-3) topic-3: düzeltme 修正
+* | 4edb1eb area: change 5, with a subject that is long enough to be wrapped or>
+* | b0d45d7 area: change 4, with a subject that is long enough to be wrapped or>
+|/  
+* 328333e area: change 3, with a subject that is long enough to be wrapped or c>
+* 2b95e3d area: change 2, with a subject that is long enough to be wrapped or c>
+* fd87600 area: change 1, with a subject that is long enough to be wrapped or c>
+* fce2eef area: change 0, with a subject that is long enough to be wrapped or c>
+(END)
+== vt 2340
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\* [0m[38;2;240;198;116m119cc0a ([0m[1m[38;2;138;190;183mHEAD[0m[38;2;240;198;116m -> [0m[1m[38;2;181;189;104mmain[0m[38;2;240;198;116m)[0m area: change 11, with a subject that is long enough to[0m[7m>[0m
+* [0m[38;2;240;198;116mae9da06[0m area: change 10, with a subject that is long enough to be wrapped or [0m[7m>[0m
+*   [0m[38;2;240;198;116m94ca901[0m Merge topic-6
+[0m[38;2;181;189;104m|[0m[38;2;240;198;116m\[0m  
+[0m[38;2;181;189;104m|[0m * [0m[38;2;240;198;116mc06d96f ([0m[1m[38;2;181;189;104mtopic-6[0m[38;2;240;198;116m)[0m topic-6: düzeltme 修正
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m3730190[0m area: change 9, with a subject that is long enough to be wrapped or[0m[7m>[0m
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116ma4e8bd4[0m area: change 8, with a subject that is long enough to be wrapped or[0m[7m>[0m
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m8835fd5[0m area: change 7, with a subject that is long enough to be wrapped or[0m[7m>[0m
+[0m[38;2;240;198;116m|/[0m  
+* [0m[38;2;240;198;116mcb83a29[0m area: change 6, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+*   [0m[38;2;240;198;116m11104b1[0m Merge topic-3
+[0m[38;2;129;162;190m|[0m[38;2;178;148;187m\[0m  
+[0m[38;2;129;162;190m|[0m * [0m[38;2;240;198;116mcb14088 ([0m[1m[38;2;181;189;104mtopic-3[0m[38;2;240;198;116m)[0m topic-3: düzeltme 修正
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116m4edb1eb[0m area: change 5, with a subject that is long enough to be wrapped or[0m[7m>[0m
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116mb0d45d7[0m area: change 4, with a subject that is long enough to be wrapped or[0m[7m>[0m
+[0m[38;2;178;148;187m|/[0m  
+* [0m[38;2;240;198;116m328333e[0m area: change 3, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+* [0m[38;2;240;198;116m2b95e3d[0m area: change 2, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+* [0m[38;2;240;198;116mfd87600[0m area: change 1, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+* [0m[38;2;240;198;116mfce2eef[0m area: change 0, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+[0m[7m(END)[0m
+
+
+
+== size 57x18 total 33
+== answers 426
+[18;6R[?18;6;1RP1$r0m\P1$r1 q\P1$r1;18r\[?0u[?1;1$y[?5;2$y[?6;2$y[?7;1$y[?9;2$y[?12;1$y[?25;1$y[?45;2$y[?47;2$y[?66;1$y[?69;2$y[?1000;2$y[?1002;2$y[?1003;2$y[?1004;2$y[?1005;2$y[?1006;2$y[?1007;1$y[?1015;2$y[?1016;2$y[?1035;1$y[?1036;1$y[?1039;2$y[?1045;2$y[?1047;2$y[?1048;2$y[?1049;2$y[?2004;2$y[?2026;2$y[?2027;1$y[?2031;2$y[?2048;2$y[4;2$y[20;2$y[8;18;57t[?62;22;52c[?9999;0$y
+== plain 1145
+* 119cc0a (HEAD -> main) area: change 11, with a subject that is long enough to>
+* ae9da06 area: change 10, with a subject that is long enough to be wrapped or >
+*   94ca901 Merge topic-6
+|\  
+| * c06d96f (topic-6) topic-6: düzeltme 修正
+* | 3730190 area: change 9, with a subject that is long enough to be wrapped or>
+* | a4e8bd4 area: change 8, with a subject that is long enough to be wrapped or>
+* | 8835fd5 area: change 7, with a subject that is long enough to be wrapped or>
+|/  
+* cb83a29 area: change 6, with a subject that is long enough to be wrapped or c>
+*   11104b1 Merge topic-3
+|\  
+| * cb14088 (topic-3) topic-3: düzeltme 修正
+* | 4edb1eb area: change 5, with a subject that is long enough to be wrapped or>
+* | b0d45d7 area: change 4, with a subject that is long enough to be wrapped or>
+|/  
+* 328333e area: change 3, with a subject that is long enough to be wrapped or c>
+* 2b95e3d area: change 2, with a subject that is long enough to be wrapped or c>
+* fd87600 area: change 1, with a subject that is long enough to be wrapped or c>
+* fce2eef area: change 0, with a subject that is long enough to be wrapped or c>
+(END)
+== vt 2334
+]10;rgb:ff/ff/ff\]11;rgb:28/2c/34\* [0m[38;2;240;198;116m119cc0a ([0m[1m[38;2;138;190;183mHEAD[0m[38;2;240;198;116m -> [0m[1m[38;2;181;189;104mmain[0m[38;2;240;198;116m)[0m area: change 11, with a subject that is long enough to[0m[7m>[0m
+* [0m[38;2;240;198;116mae9da06[0m area: change 10, with a subject that is long enough to be wrapped or [0m[7m>[0m
+*   [0m[38;2;240;198;116m94ca901[0m Merge topic-6
+[0m[38;2;181;189;104m|[0m[38;2;240;198;116m\[0m  
+[0m[38;2;181;189;104m|[0m * [0m[38;2;240;198;116mc06d96f ([0m[1m[38;2;181;189;104mtopic-6[0m[38;2;240;198;116m)[0m topic-6: düzeltme 修正
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m3730190[0m area: change 9, with a subject that is long enough to be wrapped or[0m[7m>[0m
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116ma4e8bd4[0m area: change 8, with a subject that is long enough to be wrapped or[0m[7m>[0m
+* [0m[38;2;240;198;116m|[0m [0m[38;2;240;198;116m8835fd5[0m area: change 7, with a subject that is long enough to be wrapped or[0m[7m>[0m
+[0m[38;2;240;198;116m|/[0m  
+* [0m[38;2;240;198;116mcb83a29[0m area: change 6, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+*   [0m[38;2;240;198;116m11104b1[0m Merge topic-3
+[0m[38;2;129;162;190m|[0m[38;2;178;148;187m\[0m  
+[0m[38;2;129;162;190m|[0m * [0m[38;2;240;198;116mcb14088 ([0m[1m[38;2;181;189;104mtopic-3[0m[38;2;240;198;116m)[0m topic-3: düzeltme 修正
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116m4edb1eb[0m area: change 5, with a subject that is long enough to be wrapped or[0m[7m>[0m
+* [0m[38;2;178;148;187m|[0m [0m[38;2;240;198;116mb0d45d7[0m area: change 4, with a subject that is long enough to be wrapped or[0m[7m>[0m
+[0m[38;2;178;148;187m|/[0m  
+* [0m[38;2;240;198;116m328333e[0m area: change 3, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+* [0m[38;2;240;198;116m2b95e3d[0m area: change 2, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+* [0m[38;2;240;198;116mfd87600[0m area: change 1, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+* [0m[38;2;240;198;116mfce2eef[0m area: change 0, with a subject that is long enough to be wrapped or c[0m[7m>[0m
+[0m[7m(END)[0m

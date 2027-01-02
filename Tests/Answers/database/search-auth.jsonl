@@ -1,0 +1,9 @@
+{"answer":"Basic dTpw","input":{"secret":"p","user":"u"}}
+{"answer":"Basic dTo=","input":{"secret":null,"user":"u"}}
+{"answer":null,"input":{"secret":null,"user":""}}
+{"answer":null,"input":{"secret":" ","user":""}}
+{"answer":"Bearer tok","input":{"secret":"Bearer tok","user":""}}
+{"answer":"ApiKey abc","input":{"secret":"apikey abc","user":""}}
+{"answer":"ApiKey aWQ6a2V5","input":{"secret":"id:key","user":""}}
+{"answer":"ApiKey encoded==","input":{"secret":"encoded==","user":""}}
+{"answer":"Basic w6k6w7w=","input":{"secret":"ü","user":"é"}}

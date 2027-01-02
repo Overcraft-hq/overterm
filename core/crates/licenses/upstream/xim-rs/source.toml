@@ -1,0 +1,6 @@
+url = "https://github.com/Riey/xim-rs"
+commit = "79288e8e39c58620da46eb2be632b304e81b05bb"
+
+[crates]
+zed-xim-ctext = "0.3"
+zed-xim-parser = "0.3"

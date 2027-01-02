@@ -1,0 +1,159 @@
+[package]
+name = "overterm-app"
+description = "Overterm, the app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The app's checks of itself (docs/rust.md, Looking at the pane): it fills its
+# own window, writes its picture and measures itself. Never in what ships.
+diagnose = [
+    "dep:image",
+    "dep:windows",
+    "gpui/profiler",
+    "gpui/test-support",
+    "gpui_platform/test-support",
+    "overterm-preview/diagnose",
+    "overterm-terminal/diagnose",
+]
+
+# The scenarios in a real window (src/e2e_window.rs, tests/window.rs): the app
+# drives itself from inside. Never in what ships.
+e2e = ["dep:overterm-e2e"]
+
+[dependencies]
+futures.workspace = true
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
+gpui.workspace = true
+# runtime_shaders: macOS compiles the shaders as the app starts, so a build
+# needs no Metal toolchain (a download of its own since Xcode 26).
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+image = { workspace = true, features = ["png"], optional = true }
+jiff.workspace = true
+overterm-activity = { path = "../../../core/crates/activity" }
+overterm-activity-page = { path = "../activity" }
+overterm-agent-container = { path = "../../../core/crates/agent-container" }
+overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-agents-view = { path = "../agents" }
+overterm-ask = { path = "../ask" }
+overterm-ask-agent = { path = "../ask-agent" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-changes = { path = "../changes" }
+overterm-checkpoints-view = { path = "../checkpoints-view" }
+overterm-checkpoints = { path = "../../../core/crates/checkpoints" }
+overterm-command-line = { path = "../../../core/crates/command-line" }
+overterm-conflicts = { path = "../conflicts" }
+# What New Task clones into a worktree; the menu bar's readings of the disk.
+overterm-disk = { path = "../../../core/crates/disk" }
+overterm-disk-page = { path = "../disk" }
+# Not used in code: its build script says where it put DuckDB's library (build.rs).
+overterm-database-duckdb = { path = "../../../core/crates/database-duckdb" }
+overterm-database = { path = "../../../core/crates/database" }
+overterm-database-page = { path = "../db" }
+overterm-api-page = { path = "../api" }
+overterm-api-script = { path = "../../../core/crates/api-script" }
+overterm-browser = { path = "../../../core/crates/browser" }
+overterm-blocks-view = { path = "../blocks" }
+overterm-clipboard = { path = "../../../core/crates/clipboard" }
+overterm-clipboard-view = { path = "../clipboard" }
+overterm-browser-column = { path = "../browser" }
+overterm-lsp = { path = "../../../core/crates/lsp" }
+# The iOS simulator at the right, on a Mac.
+overterm-simulator = { path = "../simulator" }
+overterm-simulator-view = { path = "../simulator-view" }
+overterm-docker = { path = "../../../core/crates/docker" }
+overterm-docker-page = { path = "../docker" }
+overterm-editor = { path = "../editor" }
+overterm-e2e = { path = "../e2e", optional = true }
+overterm-field = { path = "../field" }
+overterm-files = { path = "../files" }
+overterm-fonts = { path = "../fonts" }
+overterm-git = { path = "../../../core/crates/git" }
+overterm-github = { path = "../../../core/crates/github" }
+overterm-import = { path = "../import" }
+overterm-inbox = { path = "../inbox" }
+overterm-incoming = { path = "../../../core/crates/incoming" }
+overterm-info = { path = "../info" }
+overterm-kube = { path = "../../../core/crates/kube" }
+overterm-kube-detail = { path = "../../../core/crates/kube-detail" }
+overterm-kube-agents = { path = "../../../core/crates/kube-agents" }
+overterm-kubernetes = { path = "../kubernetes" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-masking = { path = "../../../core/crates/masking" }
+# The update check's requests.
+overterm-net = { path = "../../../core/crates/net" }
+overterm-notes-view = { path = "../notes" }
+overterm-notify = { path = "../notify" }
+overterm-palette-view = { path = "../palette" }
+overterm-onboarding = { path = "../../../core/crates/onboarding" }
+overterm-onboarding-view = { path = "../onboarding" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-preview = { path = "../preview" }
+overterm-overgit = { path = "../overgit" }
+overterm-pullrequests = { path = "../pullrequests" }
+overterm-review = { path = "../review" }
+overterm-runnables = { path = "../../../core/crates/runnables" }
+overterm-search = { path = "../../../core/crates/search" }
+overterm-search-view = { path = "../search" }
+overterm-settings = { path = "../../../core/crates/settings" }
+overterm-settings-page = { path = "../settings" }
+overterm-saved-layouts = { path = "../../../core/crates/saved-layouts" }
+overterm-snippets = { path = "../../../core/crates/snippets" }
+overterm-snippets-view = { path = "../snippets" }
+overterm-terraform = { path = "../../../core/crates/terraform" }
+overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
+overterm-terraform-view = { path = "../terraform" }
+overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
+overterm-tasks = { path = "../../../core/crates/tasks" }
+overterm-update = { path = "../update" }
+overterm-tasks-view = { path = "../tasks" }
+overterm-text = { path = "../../../core/crates/text" }
+overterm-terminal = { path = "../terminal" }
+overterm-usage = { path = "../../../core/crates/usage" }
+overterm-usage-view = { path = "../usage" }
+overterm-window = { path = "../window" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The item in the menu bar, and when it is there.
+overterm-menu-bar = { path = "../menu-bar" }
+# What a window's colours mean, and how thick letters are: GPUI has no say.
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
+objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
+raw-window-handle.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# What the app uses of the machine, for `diagnose`.
+windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"], optional = true }
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-bundle = { path = "../../packaging/macos" }
+# The scenarios, run against the whole app without a screen.
+overterm-e2e = { path = "../e2e" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[[test]]
+name = "window"
+required-features = ["e2e"]
+
+[lints]
+workspace = true

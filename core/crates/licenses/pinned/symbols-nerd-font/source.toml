@@ -1,0 +1,6 @@
+name = "Symbols Nerd Font"
+version = "3.4.0"
+license = "MIT"
+url = "https://www.nerdfonts.com"
+pin_file = "desktop/crates/fonts/ghostty/build.zig.zon"
+pin = "N-V-__8AAMVLTABmYkLqhZPLXnMl-KyN38R8UVYqGrxqO26s"

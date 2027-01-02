@@ -1,0 +1,1 @@
+{"input":"w.txt\u00001\u0000one\r\nw.txt\u00002\u0000two\r\n","rust":[["w.txt",1,"one"],["w.txt",2,"two"]],"why":"A file with Windows' line endings: Swift splits git grep's output on the character \\n, which a \\r\\n is not, so every line of such a file is joined into the first's text. Rust splits on each \\n and leaves the file's \\r out of the text."}

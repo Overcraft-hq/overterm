@@ -1,0 +1,7 @@
+{"answer":{"message":"","status":0,"trailers":[["grpc-status","0"]]},"input":{"trailers":[["grpc-status","0"]]}}
+{"answer":{"message":"no such item","status":5,"trailers":[["grpc-status","5"],["grpc-message","no%20such%20item"]]},"input":{"trailers":[["grpc-status","5"],["grpc-message","no%20such%20item"]]}}
+{"answer":{"message":"","status":2,"trailers":[]},"input":{"trailers":[]}}
+{"answer":{"message":"","status":2,"trailers":[["grpc-status","x"]]},"input":{"trailers":[["grpc-status","x"]]}}
+{"answer":{"message":"50% ✓","status":2,"trailers":[["grpc-message","50%25 %E2%9C%93"]]},"input":{"trailers":[["grpc-message","50%25 %E2%9C%93"]]}}
+{"answer":{"message":"","status":16,"trailers":[["grpc-status","16"],["grpc-message","bad%zz"]]},"input":{"trailers":[["grpc-status","16"],["grpc-message","bad%zz"]]}}
+{"answer":{"message":"","status":2,"trailers":[["grpc-status"," 3"]]},"input":{"trailers":[["grpc-status"," 3"]]}}

@@ -1,0 +1,25 @@
+{"answer":"{\n  \"a\": 2\n}\n","input":{"json":"2","key":"a","text":"{\n  \"a\": 1\n}\n"}}
+{"answer":"{\n}\n","input":{"json":null,"key":"a","text":"{\n  \"a\": 1\n}\n"}}
+{"answer":"{\n  \"a\": 1,\n  \"b\": \"x\"\n}\n","input":{"json":"\"x\"","key":"b","text":"{\n  \"a\": 1\n}\n"}}
+{"answer":"{\n  \"a\": 1, // mine\n  \"b\": true\n}\n","input":{"json":"true","key":"b","text":"{\n  \"a\": 1 // mine\n}\n"}}
+{"answer":"{\n  \"a\": 3, // mine\n  \"b\": 2\n}\n","input":{"json":"3","key":"a","text":"{\n  \"a\": 1, // mine\n  \"b\": 2\n}\n"}}
+{"answer":"{\n  \"a\": \"new\", // kept\n}\n","input":{"json":"\"new\"","key":"a","text":"{\n  \"a\": \"it's \\\"quoted\\\"\", // kept\n}\n"}}
+{"answer":"{\n  \"a\": 1\n}\n","input":{"json":"1","key":"a","text":"{\n}\n"}}
+{"answer":"{\n  // only a comment\n  \"a\": 1\n}\n","input":{"json":"1","key":"a","text":"{\n  // only a comment\n}\n"}}
+{"answer":"{\n\t\"a\": 1,\n\t\"b\": 2\n}\n","input":{"json":"2","key":"b","text":"{\n\t\"a\": 1\n}\n"}}
+{"answer":"{\n  \"a\": [3], // list\n  \"b\": {\"c\": 1}\n}\n","input":{"json":"[3]","key":"a","text":"{\n  \"a\": [1, 2], // list\n  \"b\": {\"c\": 1}\n}\n"}}
+{"answer":"{\n  \"a\": [1, 2], // list\n  \"b\": {}\n}\n","input":{"json":"{}","key":"b","text":"{\n  \"a\": [1, 2], // list\n  \"b\": {\"c\": 1}\n}\n"}}
+{"answer":null,"input":{"json":"1","key":"a","text":"{\n  \"a\": {\n"}}
+{"answer":null,"input":{"json":"2","key":"a","text":"{\"a\": 1}"}}
+{"answer":null,"input":{"json":"2","key":"b","text":"{\"a\": 1}"}}
+{"answer":"{\n  \"a\": 1\n}\n","input":{"json":null,"key":"missing","text":"{\n  \"a\": 1\n}\n"}}
+{"answer":null,"input":{"json":"1","key":"a","text":""}}
+{"answer":"{\n  \"a\\\"b\": 2\n}\n","input":{"json":"2","key":"a\"b","text":"{\n  \"a\\\"b\": 1\n}\n"}}
+{"answer":"{\n  \"kubernetes.agentWrites\": [\n    // dev's\n    \"fake-dev\",\n    \"kind-fake\", // mine\n    \"acme-dev\"\n  ]\n}\n","input":{"json":"[]","key":"kubernetes.agentWrites","members":[["fake-dev","\"fake-dev\""],["kind-fake","\"kind-fake\""],["acme-dev","\"acme-dev\""]],"text":"{\n  \"kubernetes.agentWrites\": [\n    \"kind-fake\", // mine\n    // dev's\n    \"fake-dev\"\n  ]\n}\n"}}
+{"answer":"{\n  \"kubernetes.agentWrites\": [\"x\"]\n}\n","input":{"json":"[\"x\"]","key":"kubernetes.agentWrites","text":"{\n  \"kubernetes.agentWrites\": [\n    \"kind-fake\", // mine\n    // dev's\n    \"fake-dev\"\n  ]\n}\n"}}
+{"answer":"{\n  \"b\": 1\n}\n","input":{"json":null,"key":"kubernetes.agentWrites","text":"{\n  \"kubernetes.agentWrites\": [\n    \"kind-fake\" // mine\n  ],\n  \"b\": 1\n}\n"}}
+{"answer":"{\n  \"kubernetes.contexts\": { // the clusters\n    // inside\n    \"dev\": {\"class\":\"remote\"},\n    \"stage\": {\"class\":\"remote\"}\n    // closing\n  }\n}\n","input":{"json":"{}","key":"kubernetes.contexts","members":[["dev","\"dev\": {\"class\":\"remote\"}"],["stage","\"stage\": {\"class\":\"remote\"}"]],"text":"{\n  \"kubernetes.contexts\": { // the clusters\n    // prod\n    \"prod\": { \"class\": \"production\" },\n    \"dev\": {\n      \"class\": \"local\" // inside\n    }\n    // closing\n  }\n}\n"}}
+{"answer":"{\n  \"x\": [\n    /* block\n       over lines */\n    \"a\"\n  ]\n}\n","input":{"json":"[]","key":"x","members":[["a","\"a\""]],"text":"{\n  \"x\": [\n    /* block\n       over lines */ \"a\"\n  ]\n}\n"}}
+{"answer":"{\n  \"x\": []\n}\n","input":{"json":"[]","key":"x","members":[],"text":"{\n  \"x\": [\n  ]\n}\n"}}
+{"answer":"{\n  \"a\": 1,\n  \"b\": 2\n}","input":{"json":"2","key":"b","text":"{\n  \"a\": 1\n}"}}
+{"answer":"{\n  \"aa\": 1,\n  \"a\": 3\n}\n","input":{"json":"3","key":"a","text":"{\n  \"aa\": 1,\n  \"a\": 2\n}\n"}}

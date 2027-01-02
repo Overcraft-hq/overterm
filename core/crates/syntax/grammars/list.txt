@@ -1,0 +1,31 @@
+# Every language: its name in the queries and in C (tree_sitter_<name>), the
+# package it is in (build.zig.zon) and the folder there, and Helix's folder of
+# its queries where that has another name.
+bash bash .
+c c .
+cpp cpp .
+css css .
+diff diff .
+dockerfile dockerfile .
+go go .
+hcl hcl .
+html html .
+java java .
+javascript javascript .
+json json .
+kotlin kotlin .
+lua lua .
+make make .
+markdown markdown tree-sitter-markdown
+markdown_inline markdown tree-sitter-markdown-inline markdown.inline
+php php .
+python python .
+ruby ruby .
+rust rust .
+sql sql .
+swift swift .
+toml toml .
+tsx typescript tsx
+typescript typescript typescript
+yaml yaml .
+zig zig .

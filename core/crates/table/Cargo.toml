@@ -1,0 +1,21 @@
+[package]
+name = "overterm-table"
+description = "A file of rows, of any size: CSV, TSV and JSON Lines, read where somebody looks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+memchr.workspace = true
+overterm-text = { path = "../text" }
+# A line's keys and values as they are read, with no tree of it between.
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

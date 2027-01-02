@@ -1,0 +1,22 @@
+{"answer":{"table":{"prefix":"ord","schema":null}},"input":{"before":"select * from ord"}}
+{"answer":{"table":{"prefix":"us","schema":"public"}},"input":{"before":"select * from public.us"}}
+{"answer":{"table":{"prefix":"","schema":null}},"input":{"before":"select * from orders o join "}}
+{"answer":{"qualified-column":{"prefix":"to","table":"o"}},"input":{"before":"select o.to"}}
+{"answer":{"qualified-column":{"prefix":"","table":"Users"}},"input":{"before":"select \"Users\"."}}
+{"answer":{"any":{"prefix":"sta"}},"input":{"before":"select * from orders where sta"}}
+{"answer":{"any":{"prefix":"sel"}},"input":{"before":"sel"}}
+{"answer":{"any":{"prefix":""}},"input":{"before":""}}
+{"answer":{"qualified-column":{"prefix":"c","table":"t"}},"input":{"before":"select `s`.`t`.c"}}
+{"answer":{"table":{"prefix":"","schema":null}},"input":{"before":"insert into "}}
+{"answer":{"table":{"prefix":"","schema":"sch"}},"input":{"before":"update sch."}}
+{"answer":{"table":{"prefix":"","schema":"x"}},"input":{"before":"describe x."}}
+{"answer":{"any":{"prefix":""}},"input":{"before":"select a, "}}
+{"answer":{"any":{"prefix":""}},"input":{"before":"select f("}}
+{"answer":{"any":{"prefix":"é"}},"input":{"before":"select é"}}
+{"answer":{"qualified-column":{"prefix":"cö","table":"tablé"}},"input":{"before":"select tablé.cö"}}
+{"answer":{"any":{"prefix":""}},"input":{"before":"SELECT * FROM t WHERE x = 1 AND "}}
+{"answer":{"table":{"prefix":"pub","schema":null}},"input":{"before":"select * from\n\tpub"}}
+{"answer":{"qualified-column":{"prefix":"","table":"Name"}},"input":{"before":"delete from \"Odd Name\"."}}
+{"answer":{"qualified-column":{"prefix":"","table":""}},"input":{"before":"select [x]."}}
+{"answer":{"qualified-column":{"prefix":"","table":"1"}},"input":{"before":"select 1."}}
+{"answer":{"qualified-column":{"prefix":"","table":"from"}},"input":{"before":"from."}}

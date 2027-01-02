@@ -1,0 +1,9 @@
+name = "object-assign"
+version = "4.1.1"
+license = "MIT"
+url = "https://github.com/sindresorhus/object-assign"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg=="
+packages = ["object-assign@4.1.1"]

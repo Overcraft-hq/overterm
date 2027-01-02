@@ -1,0 +1,7 @@
+{"answer":"busybox","input":{"reference":"docker.io/library/busybox:1.36"}}
+{"answer":"busybox","input":{"reference":"busybox"}}
+{"answer":"nicolaka/netshoot","input":{"reference":"nicolaka/netshoot"}}
+{"answer":"alpine","input":{"reference":"index.docker.io/library/alpine:3"}}
+{"answer":"debian","input":{"reference":"library/debian@sha256:abc"}}
+{"answer":"ghcr.io/acme/tool","input":{"reference":"ghcr.io/acme/tool:1"}}
+{"answer":"localhost:5000/x","input":{"reference":"localhost:5000/x"}}

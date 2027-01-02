@@ -1,0 +1,3 @@
+{"answer":["resource.service.name","span.a","span.http.route","bare","name","status"],"input":{"data":"{\"scopes\":[{\"name\":\"span\",\"tags\":[\"http.route\",\"a\"]},{\"name\":\"intrinsic\",\"tags\":[\"name\",\"status\"]},{\"name\":\"resource\",\"tags\":[\"service.name\"]},{\"tags\":[\"bare\"]}]}"}}
+{"answer":["a","z"],"input":{"data":"{\"tagNames\":[\"z\",\"a\"]}"}}
+{"answer":[],"input":{"data":"{\"scopes\":[]}"}}

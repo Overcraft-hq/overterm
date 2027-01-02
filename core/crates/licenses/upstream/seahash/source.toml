@@ -1,0 +1,7 @@
+# Neither the crate nor its repository holds a text (its Cargo.toml says MIT).
+url = "https://gitlab.redox-os.org/redox-os/seahash"
+commit = "94b632aeac099031c373599313d5b5f0acbbaec0"
+note = "The authors published no licence text, neither with this version nor in its repository. Its package says MIT."
+
+[crates]
+seahash = "4"

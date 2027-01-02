@@ -1,0 +1,9 @@
+{"answer":"","input":""}
+{"answer":"ls","input":"ls"}
+{"answer":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","input":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"answer":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…","input":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"answer":"first","input":"first\nsecond"}
+{"answer":"after","input":"\nafter"}
+{"answer":"\n","input":"\n"}
+{"answer":"a\r\nb","input":"a\r\nb"}
+{"answer":"ééééééééééééééééééééééééééééééééééééééé…","input":"ééééééééééééééééééééééééééééééééééééééééééééé"}

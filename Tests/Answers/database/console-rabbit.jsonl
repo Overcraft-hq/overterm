@@ -1,0 +1,39 @@
+{"answer":{"agent-reads":true,"command":{"use":"/"},"danger":null,"only-reads":true,"subject":"/","verb":"USE"},"input":{"statement":"USE /"}}
+{"answer":{"agent-reads":true,"command":{"use":"my vhost"},"danger":null,"only-reads":true,"subject":"my vhost","verb":"USE"},"input":{"statement":"use \"my vhost\""}}
+{"answer":{"agent-reads":false,"command":{"problem":"USE takes a vhost: USE /"},"danger":null,"only-reads":false,"subject":null,"verb":"USE"},"input":{"statement":"USE"}}
+{"answer":{"agent-reads":false,"command":{"problem":"USE takes a vhost: USE /"},"danger":null,"only-reads":false,"subject":null,"verb":"USE"},"input":{"statement":"USE a b"}}
+{"answer":{"agent-reads":false,"command":{"peek":["orders",null]},"danger":null,"only-reads":true,"subject":"orders","verb":"PEEK"},"input":{"statement":"PEEK orders"}}
+{"answer":{"agent-reads":false,"command":{"peek":["orders",5]},"danger":null,"only-reads":true,"subject":"orders","verb":"PEEK"},"input":{"statement":"PEEK orders 5"}}
+{"answer":{"agent-reads":false,"command":{"peek":["a \"q\" b",3]},"danger":null,"only-reads":true,"subject":"a \"q\" b","verb":"PEEK"},"input":{"statement":"PEEK \"a \\\"q\\\" b\" 3"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PEEK's count is a number above 0, not 0."},"danger":null,"only-reads":false,"subject":null,"verb":"PEEK"},"input":{"statement":"PEEK orders 0"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PEEK's count is a number above 0, not x."},"danger":null,"only-reads":false,"subject":null,"verb":"PEEK"},"input":{"statement":"PEEK orders x"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PEEK takes a queue and a count, nothing more."},"danger":null,"only-reads":false,"subject":null,"verb":"PEEK"},"input":{"statement":"PEEK orders 5 6"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PEEK takes a queue: PEEK orders 10"},"danger":null,"only-reads":false,"subject":null,"verb":"PEEK"},"input":{"statement":"PEEK"}}
+{"answer":{"agent-reads":false,"command":{"publish":["amq.default","orders","{\"id\": 1}"]},"danger":null,"only-reads":false,"subject":"amq.default","verb":"PUBLISH"},"input":{"statement":"PUBLISH amq.default orders {\"id\": 1}"}}
+{"answer":{"agent-reads":false,"command":{"publish":["","key"," two  spaces"]},"danger":null,"only-reads":false,"subject":"amq.default","verb":"PUBLISH"},"input":{"statement":"PUBLISH \"\" key  two  spaces"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PUBLISH takes an exchange, a routing key and the payload: PUBLISH amq.default orders {\"id\": 1}"},"danger":null,"only-reads":false,"subject":null,"verb":"PUBLISH"},"input":{"statement":"PUBLISH ex"}}
+{"answer":{"agent-reads":false,"command":{"publish":["ex","key",""]},"danger":null,"only-reads":false,"subject":"ex","verb":"PUBLISH"},"input":{"statement":"PUBLISH ex key"}}
+{"answer":{"agent-reads":false,"command":{"publish":["ex","key","payload"]},"danger":null,"only-reads":false,"subject":"ex","verb":"PUBLISH"},"input":{"statement":"PUBLISH ex key\tpayload"}}
+{"answer":{"agent-reads":false,"command":{"purge":"orders"},"danger":"PURGE deletes every ready message in orders — they can't be got back.","only-reads":false,"subject":"orders","verb":"PURGE"},"input":{"statement":"PURGE orders"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PURGE takes a queue: PURGE orders"},"danger":null,"only-reads":false,"subject":null,"verb":"PURGE"},"input":{"statement":"PURGE"}}
+{"answer":{"agent-reads":false,"command":{"problem":"PURGE takes a queue: PURGE orders"},"danger":null,"only-reads":false,"subject":null,"verb":"PURGE"},"input":{"statement":"PURGE a b"}}
+{"answer":{"agent-reads":true,"command":{"api":["GET","/api/queues/%2F?columns=name",null]},"danger":null,"only-reads":true,"subject":"/api/queues/%2F?columns=name","verb":"GET"},"input":{"statement":"GET /api/queues/%2F?columns=name"}}
+{"answer":{"agent-reads":true,"command":{"api":["GET","/api/overview",null]},"danger":null,"only-reads":true,"subject":"/api/overview","verb":"GET"},"input":{"statement":"get /api/overview"}}
+{"answer":{"agent-reads":false,"command":{"problem":"GET takes a management API path: GET /api/queues"},"danger":null,"only-reads":false,"subject":null,"verb":"GET"},"input":{"statement":"GET /queues"}}
+{"answer":{"agent-reads":false,"command":{"problem":"A path has no spaces — percent-encode them (%20)."},"danger":null,"only-reads":false,"subject":null,"verb":"GET"},"input":{"statement":"GET /api/a b"}}
+{"answer":{"agent-reads":true,"command":{"api":["GET","/api",null]},"danger":null,"only-reads":true,"subject":"/api","verb":"GET"},"input":{"statement":"GET /api"}}
+{"answer":{"agent-reads":false,"command":{"api":["PUT","/api/queues/%2F/q","{\"durable\": true}"]},"danger":null,"only-reads":false,"subject":"/api/queues/%2F/q","verb":"PUT"},"input":{"statement":"PUT /api/queues/%2F/q\n{\"durable\": true}"}}
+{"answer":{"agent-reads":false,"command":{"api":["POST","/api/exchanges/%2F/x/publish","{}"]},"danger":null,"only-reads":false,"subject":"/api/exchanges/%2F/x/publish","verb":"POST"},"input":{"statement":"POST /api/exchanges/%2F/x/publish\n  {}  \n"}}
+{"answer":{"agent-reads":false,"command":{"api":["DELETE","/api/queues/%2F/q",null]},"danger":"DELETE /api/queues/%2F/q removes it — a queue's messages with it.","only-reads":false,"subject":"/api/queues/%2F/q","verb":"DELETE"},"input":{"statement":"DELETE /api/queues/%2F/q"}}
+{"answer":{"agent-reads":false,"command":{"api":["GET","/api/users",null]},"danger":null,"only-reads":true,"subject":"/api/users","verb":"GET"},"input":{"statement":"GET /api/users"}}
+{"answer":{"agent-reads":false,"command":{"api":["GET","/api/users/guest",null]},"danger":null,"only-reads":true,"subject":"/api/users/guest","verb":"GET"},"input":{"statement":"GET /api/users/guest"}}
+{"answer":{"agent-reads":false,"command":{"api":["GET","/api/definitions?x=1",null]},"danger":null,"only-reads":true,"subject":"/api/definitions?x=1","verb":"GET"},"input":{"statement":"GET /api/definitions?x=1"}}
+{"answer":{"agent-reads":false,"command":{"api":["GET","/api/parameters/shovel",null]},"danger":null,"only-reads":true,"subject":"/api/parameters/shovel","verb":"GET"},"input":{"statement":"GET /api/parameters/shovel"}}
+{"answer":{"agent-reads":true,"command":{"api":["GET","/api/usersx",null]},"danger":null,"only-reads":true,"subject":"/api/usersx","verb":"GET"},"input":{"statement":"GET /api/usersx"}}
+{"answer":{"agent-reads":false,"command":{"problem":"RabbitMQ's console takes USE, PEEK, PUBLISH, PURGE, or GET/PUT/POST/DELETE /api/… — not LIST."},"danger":null,"only-reads":false,"subject":null,"verb":"LIST"},"input":{"statement":"LIST"}}
+{"answer":{"agent-reads":false,"command":{"problem":"No command."},"danger":null,"only-reads":false,"subject":null,"verb":""},"input":{"statement":""}}
+{"answer":{"agent-reads":false,"command":{"problem":"RabbitMQ's console takes USE, PEEK, PUBLISH, PURGE, or GET/PUT/POST/DELETE /api/… — not #."},"danger":null,"only-reads":false,"subject":null,"verb":"#"},"input":{"statement":"  # comment"}}
+{"answer":{"agent-reads":false,"command":{"problem":"A quote isn't closed."},"danger":null,"only-reads":false,"subject":null,"verb":"PEEK"},"input":{"statement":"PEEK \"open"}}
+{"answer":{"agent-reads":true,"command":{"use":""},"danger":null,"only-reads":true,"subject":"","verb":"USE"},"input":{"statement":"USE \"\""}}
+{"answer":{"agent-reads":false,"command":{"publish":["ex","key","payload\nsecond line"]},"danger":null,"only-reads":false,"subject":"ex","verb":"PUBLISH"},"input":{"statement":"PUBLISH ex key payload\nsecond line"}}
+{"answer":{"agent-reads":true,"command":{"api":["GET","/api/x\r\nbody",null]},"danger":null,"only-reads":true,"subject":"/api/x\r\nbody","verb":"GET"},"input":{"statement":"GET /api/x\r\nbody"}}

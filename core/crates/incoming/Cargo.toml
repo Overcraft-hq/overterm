@@ -1,0 +1,14 @@
+[package]
+name = "overterm-incoming"
+description = "What a link to Overterm asks this app for: Swift's four forms, two that only this app has, a folder of Windows, and the preview's own scheme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Swift's forms and rules, held to its answers.
+overterm-links = { path = "../links" }

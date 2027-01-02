@@ -1,0 +1,5 @@
+{"answer":[[0,2],[8,24]],"input":{"text":"up\n\n# c\nrate(x[5m])\n  sum by (a)\n\n\n"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[],"input":{"text":"# only\n\n"}}
+{"answer":[[0,4],[8,1]],"input":{"text":"a\r\nb\r\n\r\nc"}}
+{"answer":[[3,5]],"input":{"text":"  \n x  y"}}

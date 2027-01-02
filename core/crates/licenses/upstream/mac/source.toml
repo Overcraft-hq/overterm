@@ -1,0 +1,7 @@
+# Neither the crate nor its repository holds a text.
+url = "https://github.com/reem/rust-mac"
+commit = "66afc663b68a65633ea165c742b5a9c6734581c2"
+note = "The authors published no licence text, neither with this version nor in its repository. Its package says MIT/Apache-2.0."
+
+[crates]
+mac = "0.1"

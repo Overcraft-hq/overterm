@@ -1,0 +1,34 @@
+[package]
+name = "overterm-webview"
+description = "A web page in a window of the app: the system's own engine laid where GPUI draws its place, its state read, a script run in it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+# What a page's guard stops: the pure rule.
+overterm-browser = { path = "../../../core/crates/browser" }
+raw-window-handle.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["objc2-core-foundation", "NSResponder", "NSView", "NSWindow", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSPrintInfo", "NSPrintOperation", "NSAppearance"] }
+objc2-foundation = { workspace = true, features = ["block2", "NSArray", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSHTTPCookie", "NSKeyValueCoding", "NSURLResponse", "NSEnumerator", "NSStream", "NSJSONSerialization", "NSObject", "NSOperation", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSUUID", "NSValue"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKNavigationDelegate", "WKUIDelegate", "WKNavigation", "WKNavigationAction", "WKNavigationResponse", "WKDownload", "WKDownloadDelegate", "WKWindowFeatures", "WKFrameInfo", "WKSnapshotConfiguration", "WKPreferences", "WKBackForwardList", "WKBackForwardListItem", "WKContentWorld", "WKHTTPCookieStore", "WKSecurityOrigin", "WKUserContentController", "WKUserScript", "WKScriptMessage", "WKScriptMessageHandler", "WKScriptMessageHandlerWithReply", "WKURLSchemeHandler", "WKURLSchemeTask", "WKContentRuleList", "WKContentRuleListStore"] }
+
+# WebKit's views are made only on the first thread.
+[[test]]
+name = "page"
+harness = false
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSGraphics", "NSResponder", "NSRunningApplication", "NSView", "NSWindow"] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSGeometry", "NSRunLoop"] }

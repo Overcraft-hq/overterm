@@ -1,0 +1,7 @@
+values valuesObject valuesFrom parameters fileParameters extVars tlas env
+plugin helm kustomize directory
+patches patchesStrategicMerge patchesJson6902 postBuild substitute substituteFrom
+elements generators template
+manifests comparedTo
+data stringData binaryData
+kubectl.kubernetes.io/last-applied-configuration

@@ -1,0 +1,14 @@
+{"answer":true,"input":"/Users/someone/Desktop"}
+{"answer":true,"input":"/Users/someone/Desktop/"}
+{"answer":true,"input":"/Users/someone/Desktop/x"}
+{"answer":false,"input":"/Users/someone/DesktopX"}
+{"answer":true,"input":"/Users/someone/Library/Mobile Documents/a"}
+{"answer":false,"input":"/Users/someone/Library/Mobile"}
+{"answer":true,"input":"/Users/someone/x/../Documents/y"}
+{"answer":false,"input":"/Users/someone/Documents/../z"}
+{"answer":true,"input":"/Users/someone//Downloads"}
+{"answer":false,"input":"/Users/other/Desktop"}
+{"answer":true,"input":"/Users/someone/./Documents"}
+{"answer":true,"input":"/Users/someone/Documents/./"}
+{"answer":false,"input":""}
+{"answer":false,"input":"relative/Desktop"}

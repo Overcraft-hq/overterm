@@ -1,0 +1,9 @@
+{"answer":"/var/run/docker.sock","input":{"output":"unix:///var/run/docker.sock\n"}}
+{"answer":"/run/user/1000/docker.sock","input":{"output":"unix:///run/user/1000/docker.sock"}}
+{"answer":null,"input":{"output":"tcp://127.0.0.1:2375\n"}}
+{"answer":null,"input":{"output":"unix://"}}
+{"answer":null,"input":{"output":""}}
+{"answer":null,"input":{"output":"\n\n"}}
+{"answer":"/home/ci/.docker/run/docker.sock","input":{"output":"Warning: x\nunix:///home/ci/.docker/run/docker.sock  \n"}}
+{"answer":"/a b.sock","input":{"output":"  unix:///a b.sock\r\n"}}
+{"answer":null,"input":{"output":"npipe:////./pipe/docker_engine"}}

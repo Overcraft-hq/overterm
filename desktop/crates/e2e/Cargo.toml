@@ -1,0 +1,26 @@
+[package]
+name = "overterm-e2e"
+description = "The app tried end to end from inside: scenarios an area a folder, what each checks, the runner, and what the window gives them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A screenshot an agent was handed, read back.
+base64.workspace = true
+# The browser's history file, made as the app keeps it before it opens.
+overterm-browser = { path = "../../../core/crates/browser" }
+# The servers a scenario starts for the app before it opens (Given).
+overterm-fakes = { path = "../../../core/crates/fakes" }
+overterm-platform = { path = "../../../core/crates/platform" }
+# The commands a scenario may perform, by id: the menus' and the keys'.
+overterm-settings = { path = "../../../core/crates/settings" }
+# What a scenario reads of the files the app writes (session.json).
+jiff.workspace = true
+serde_json.workspace = true
+# The folder each scenario's isolated run is made in, before its app.
+tempfile.workspace = true

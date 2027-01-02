@@ -1,0 +1,6 @@
+name = "tree-sitter-bash"
+version = "487734f87fd8"
+license = "MIT"
+url = "https://github.com/tree-sitter/tree-sitter-bash"
+pin_file = "core/crates/syntax/grammars/build.zig.zon"
+pin = "487734f87fd87118028a65a4599352fa99c9cde8"

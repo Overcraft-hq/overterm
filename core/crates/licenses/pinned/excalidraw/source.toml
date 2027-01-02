@@ -1,0 +1,9 @@
+name = "Excalidraw"
+version = "0.18.1"
+license = "MIT"
+url = "https://github.com/excalidraw/excalidraw"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw=="
+packages = ["@excalidraw/excalidraw@0.18.1"]

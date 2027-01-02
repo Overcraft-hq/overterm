@@ -1,0 +1,5 @@
+{"answer":[],"input":"nothing secret"}
+{"answer":[[6,46]],"input":"token ghp_abcdefghijklmnopqrstuvwxyz0123456789 there"}
+{"answer":[[2,14],[17,25]],"input":"é s3cr3t-value é hunter22"}
+{"answer":[[3,19]],"input":"👍 hunter22hunter22"}
+{"answer":[[0,20],[25,37]],"input":"AKIAIOSFODNN7EXAMPLE and s3cr3t-value"}

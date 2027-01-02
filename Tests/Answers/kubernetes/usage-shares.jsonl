@@ -1,0 +1,54 @@
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":null,"request":null,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":null,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":1,"request":null,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":null,"request":0,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":1,"request":0,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":null,"request":0.25,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0.25,"used":null}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":1,"request":0.25,"used":null}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":null,"used":0}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":null,"used":0}}
+{"answer":{"cpu":[["0% of limit",false]],"memory":[["working set 0% of limit",false]]},"input":{"limit":1,"request":null,"used":0}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":0,"used":0}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0,"used":0}}
+{"answer":{"cpu":[["0% of limit",false]],"memory":[["working set 0% of limit",false]]},"input":{"limit":1,"request":0,"used":0}}
+{"answer":{"cpu":[["0% of request",false],["no limit",false]],"memory":[["0% of request",false]]},"input":{"limit":null,"request":0.25,"used":0}}
+{"answer":{"cpu":[["0% of request",false]],"memory":[["0% of request",false]]},"input":{"limit":0,"request":0.25,"used":0}}
+{"answer":{"cpu":[["0% of request",false],["0% of limit",false]],"memory":[["0% of request",false],["working set 0% of limit",false]]},"input":{"limit":1,"request":0.25,"used":0}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":null,"used":0.5}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":null,"used":0.5}}
+{"answer":{"cpu":[["50% of limit",false]],"memory":[["working set 50% of limit",false]]},"input":{"limit":1,"request":null,"used":0.5}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":0,"used":0.5}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0,"used":0.5}}
+{"answer":{"cpu":[["50% of limit",false]],"memory":[["working set 50% of limit",false]]},"input":{"limit":1,"request":0,"used":0.5}}
+{"answer":{"cpu":[["200% of request",false],["no limit",false]],"memory":[["200% of request",false]]},"input":{"limit":null,"request":0.25,"used":0.5}}
+{"answer":{"cpu":[["200% of request",false]],"memory":[["200% of request",false]]},"input":{"limit":0,"request":0.25,"used":0.5}}
+{"answer":{"cpu":[["200% of request",false],["50% of limit",false]],"memory":[["200% of request",false],["working set 50% of limit",false]]},"input":{"limit":1,"request":0.25,"used":0.5}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":null,"used":0.89490000000000003}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":null,"used":0.89490000000000003}}
+{"answer":{"cpu":[["89% of limit",false]],"memory":[["working set 89% of limit",false]]},"input":{"limit":1,"request":null,"used":0.89490000000000003}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":0,"used":0.89490000000000003}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0,"used":0.89490000000000003}}
+{"answer":{"cpu":[["89% of limit",false]],"memory":[["working set 89% of limit",false]]},"input":{"limit":1,"request":0,"used":0.89490000000000003}}
+{"answer":{"cpu":[["358% of request",false],["no limit",false]],"memory":[["358% of request",false]]},"input":{"limit":null,"request":0.25,"used":0.89490000000000003}}
+{"answer":{"cpu":[["358% of request",false]],"memory":[["358% of request",false]]},"input":{"limit":0,"request":0.25,"used":0.89490000000000003}}
+{"answer":{"cpu":[["358% of request",false],["89% of limit",false]],"memory":[["358% of request",false],["working set 89% of limit",false]]},"input":{"limit":1,"request":0.25,"used":0.89490000000000003}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":null,"used":0.90000000000000002}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":null,"used":0.90000000000000002}}
+{"answer":{"cpu":[["90% of limit",false]],"memory":[["working set 90% of limit · OOM risk",true]]},"input":{"limit":1,"request":null,"used":0.90000000000000002}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":0,"used":0.90000000000000002}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0,"used":0.90000000000000002}}
+{"answer":{"cpu":[["90% of limit",false]],"memory":[["working set 90% of limit · OOM risk",true]]},"input":{"limit":1,"request":0,"used":0.90000000000000002}}
+{"answer":{"cpu":[["360% of request",false],["no limit",false]],"memory":[["360% of request",false]]},"input":{"limit":null,"request":0.25,"used":0.90000000000000002}}
+{"answer":{"cpu":[["360% of request",false]],"memory":[["360% of request",false]]},"input":{"limit":0,"request":0.25,"used":0.90000000000000002}}
+{"answer":{"cpu":[["360% of request",false],["90% of limit",false]],"memory":[["360% of request",false],["working set 90% of limit · OOM risk",true]]},"input":{"limit":1,"request":0.25,"used":0.90000000000000002}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":null,"used":1.5}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":null,"used":1.5}}
+{"answer":{"cpu":[["150% of limit",false]],"memory":[["working set 150% of limit · OOM risk",true]]},"input":{"limit":1,"request":null,"used":1.5}}
+{"answer":{"cpu":[["no limit",false]],"memory":[]},"input":{"limit":null,"request":0,"used":1.5}}
+{"answer":{"cpu":[],"memory":[]},"input":{"limit":0,"request":0,"used":1.5}}
+{"answer":{"cpu":[["150% of limit",false]],"memory":[["working set 150% of limit · OOM risk",true]]},"input":{"limit":1,"request":0,"used":1.5}}
+{"answer":{"cpu":[["600% of request",false],["no limit",false]],"memory":[["600% of request",false]]},"input":{"limit":null,"request":0.25,"used":1.5}}
+{"answer":{"cpu":[["600% of request",false]],"memory":[["600% of request",false]]},"input":{"limit":0,"request":0.25,"used":1.5}}
+{"answer":{"cpu":[["600% of request",false],["150% of limit",false]],"memory":[["600% of request",false],["working set 150% of limit · OOM risk",true]]},"input":{"limit":1,"request":0.25,"used":1.5}}

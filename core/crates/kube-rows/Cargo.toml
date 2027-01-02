@@ -1,0 +1,29 @@
+[package]
+name = "overterm-kube-rows"
+description = "A cluster's lists as rows: read, followed, sorted and filtered, with no request made"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A context's name in a line for a terminal.
+overterm-command-line = { path = "../command-line" }
+# No address's password is kept, and no plugin's token said.
+overterm-masking = { path = "../masking" }
+# A cell that would run in a spreadsheet made inert, as every list's is.
+overterm-swift-text = { path = "../swift-text" }
+# Where in a text a manifest begins.
+regex.workspace = true
+# Its visitors: a row is made as its JSON is read, with no tree of it between.
+serde.workspace = true
+# A cell's own text, before a number or a list in it is anything else.
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+overterm-kube-fake = { path = "../kube-fake" }
+proptest.workspace = true

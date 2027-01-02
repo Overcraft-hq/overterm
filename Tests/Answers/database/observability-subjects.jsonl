@@ -1,0 +1,14 @@
+{"answer":{"clean":"rate(http_requests_total[5m])","subject":"rate"},"input":{"kind":"prometheus","query":"rate(http_requests_total[5m])"}}
+{"answer":{"clean":"node:cpu:rate5m","subject":"node:cpu:rate5m"},"input":{"kind":"prometheus","query":"# c\nnode:cpu:rate5m"}}
+{"answer":{"clean":"","subject":""},"input":{"kind":"prometheus","query":"  "}}
+{"answer":{"clean":"(sum)","subject":"(sum)"},"input":{"kind":"prometheus","query":"(sum)"}}
+{"answer":{"clean":".targets","subject":"targets"},"input":{"kind":"prometheus","query":".targets"}}
+{"answer":{"clean":"{app=\"a\"} |= \"x\"","subject":"{app=\"a\"}"},"input":{"kind":"loki","query":"{app=\"a\"} |= \"x\""}}
+{"answer":{"clean":"sum(rate({job=\"x\"}[1m]))","subject":"{job=\"x\"}"},"input":{"kind":"loki","query":"sum(rate({job=\"x\"}[1m]))"}}
+{"answer":{"clean":"no braces at all in this long loki query text here","subject":"no braces at all in this long loki query"},"input":{"kind":"loki","query":"no braces at all in this long loki query text here"}}
+{"answer":{"clean":"4bf92f3577b34da6a3ce929d0e0e4736","subject":"trace 4bf92f35"},"input":{"kind":"tempo","query":"4bf92f3577b34da6a3ce929d0e0e4736"}}
+{"answer":{"clean":"{}","subject":"recent traces"},"input":{"kind":"tempo","query":"{}"}}
+{"answer":{"clean":"","subject":"recent traces"},"input":{"kind":"tempo","query":""}}
+{"answer":{"clean":"{ span.http.status_code = 500 }","subject":"{ span.http.status_code = 500 }"},"input":{"kind":"tempo","query":"{ span.http.status_code = 500 }"}}
+{"answer":{"clean":"a\nb\nc","subject":"a"},"input":{"kind":"prometheus","query":"a\n# x\r\nb\n\nc"}}
+{"answer":{"clean":"métrique_é ok","subject":"métrique_é"},"input":{"kind":"prometheus","query":"métrique_é ok"}}

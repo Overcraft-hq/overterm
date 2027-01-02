@@ -1,0 +1,9 @@
+name = "inherits"
+version = "2.0.4"
+license = "ISC"
+url = "https://github.com/isaacs/inherits"
+group = "Notes"
+only = "macOS"
+pin_file = "Scripts/excalidraw/package-lock.json"
+pin = "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ=="
+packages = ["inherits@2.0.4"]
