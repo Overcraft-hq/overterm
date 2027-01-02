@@ -30,6 +30,8 @@ struct Whole {
     /// In no cell: another branch, somebody suspended it.
     spec: i64,
     version: u64,
+    /// Argo CD syncs it, or Flux reconciles it, which no cell says.
+    is_busy: bool,
 }
 
 const READY: [&str; 2] = ["False", "True"];
@@ -66,6 +68,7 @@ impl Server {
             revision: String::new(),
             spec: 9_000,
             version: 0,
+            is_busy: false,
         });
         (whole.is_well, whole.revision, whole.version) = (is_well, revision.into(), self.version);
     }
@@ -92,16 +95,22 @@ impl Server {
         let object = match role {
             APP => {
                 let health = if whole.is_well { "Healthy" } else { "Degraded" };
+                let phase = if whole.is_busy { "Running" } else { "Succeeded" };
                 let status = json!({
                     "sync": { "status": "Synced", "revision": revision },
                     "health": { "status": health },
+                    "operationState": { "phase": phase, "startedAt": common::ago(30) },
                 });
                 common::application(name, json!({}), status)
             }
             _ => {
                 let ready = READY[usize::from(whole.is_well)];
                 let condition = common::ready(ready, "X", &format!("Applied {revision}"), 60);
-                common::flux(role, name, json!({}), json!({ "conditions": [condition] }))
+                let mut conditions = vec![condition];
+                conditions.extend(whole.is_busy.then(
+                    || json!({ "type": "Reconciling", "status": "True", "reason": "Progressing" }),
+                ));
+                common::flux(role, name, json!({}), json!({ "conditions": conditions }))
             }
         };
         Some(with(object, json!({ "metadata": Self::metadata(role, name, whole) })))
@@ -136,6 +145,7 @@ impl Server {
         let names: Vec<_> = self.of_role(role).map(|(name, _)| name.clone()).collect();
         let is_here = !path.contains("/namespaces/")
             || path.contains(&format!("/namespaces/{}/", home(role)));
+        let is_here = is_here && !path.contains("/helmrepositories");
         let names = if is_here { names } else { Vec::new() };
         let from = of("continue")
             .map_or(0, |after| names.iter().position(|name| *name >= after).unwrap_or(names.len()));
@@ -369,6 +379,11 @@ fn one(name: &str) -> String {
     format!("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/{name}")
 }
 
+fn kustomization(name: &str) -> String {
+    let all = "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations";
+    format!("{all}/{name}")
+}
+
 #[test]
 fn each_kind_is_listed_once_a_page_at_a_time() {
     let mut world = World::of(Server::of(APP, 45));
@@ -438,6 +453,51 @@ fn only_what_says_something_new_is_read_again() {
     assert_eq!(world.settle(), [""; 0]);
 }
 
+/// Its cells may be the same when that is over, and nothing would tell.
+#[test]
+fn what_was_read_at_work_is_looked_at_until_that_is_over() {
+    for (role, path) in [(APP, one("acme-000")), (KS, kustomization("acme-000"))] {
+        let is_busy = |world: &mut World, is_busy: bool| {
+            world.server.all.get_mut(&(role, "acme-000".into())).unwrap().is_busy = is_busy;
+        };
+        let mut world = World::of(Server::of(role, 2));
+        is_busy(&mut world, true);
+        world.follow(role);
+        world.settle();
+        world.at += seconds(59);
+        assert_eq!(world.settle(), [""; 0]);
+        assert_eq!(world.objects.wakes(), Some(world.at + seconds(1)));
+        world.at += seconds(1);
+        assert_eq!(world.settle(), [&*path]);
+        // Nobody looks, and then somebody does.
+        world.objects.look(false);
+        world.at += seconds(60);
+        assert_eq!((world.settle(), world.objects.wakes()), (vec![], None));
+        world.objects.look(true);
+        assert_eq!(world.settle(), [&*path]);
+        // What a row tells comes first, and no sooner than ever.
+        world.at += seconds(60);
+        world.server.set(role, "acme-001", true, "c03f9aa");
+        world.follow(role);
+        is_busy(&mut world, false);
+        world.server.touch(role, "acme-000");
+        let asked = world.settle();
+        assert!(asked[0].ends_with("acme-001") && asked[1..] == [&*path], "{asked:?}");
+        world.at += seconds(60);
+        assert_eq!(world.settle(), [""; 0], "it is over");
+    }
+    // So many of them are read as their list, once a minute.
+    let mut world = World::of(Server::of(APP, 41));
+    world.server.all.values_mut().for_each(|it| it.is_busy = true);
+    world.follow(APP);
+    world.settle();
+    world.at += seconds(59);
+    assert_eq!(world.settle(), [""; 0]);
+    world.at += seconds(1);
+    let asked = world.settle();
+    assert!(asked.len() == 3 && asked.iter().all(|it| it.contains("?limit=20")), "{asked:?}");
+}
+
 #[test]
 fn one_object_is_not_asked_for_again_and_again() {
     let mut world = World::read(Server::of(APP, 1));
@@ -467,6 +527,17 @@ fn a_row_that_came_after_its_object_is_held_against_it() {
     world.server.set(APP, "acme-new", true, "a77b0d1");
     world.follow(APP);
     assert_eq!(world.settle(), ["acme-001", "acme-new"].map(one));
+    // Somebody changed what one is to be, which no cell says. Of the other there is nothing new.
+    let mut world = World::of(Server::of(KS, 2));
+    world.settle();
+    world.at += seconds(20);
+    world.server.touch(KS, "acme-000");
+    world.server.touch(KS, "acme-001");
+    world.server.all.get_mut(&(KS, "acme-001".into())).unwrap().spec = 10;
+    world.follow(KS);
+    assert_eq!(world.settle(), [kustomization("acme-001")]);
+    world.at += seconds(20);
+    assert_eq!(world.settle(), [""; 0], "once");
     // The other way round: what changed while the list was read is asked for after it.
     let mut world = World::of(Server::of(APP, 2));
     world.follow(APP);

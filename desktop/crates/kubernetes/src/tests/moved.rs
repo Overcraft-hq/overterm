@@ -1,5 +1,7 @@
 //! A name that leads elsewhere by now: nothing goes on under it.
 
+use gpui::AppContext as _;
+
 use super::*;
 
 const CONTEXTS: &str = "contexts:
@@ -64,6 +66,58 @@ fn a_page_goes_to_no_other_where_its_context_is_gone(cx: &mut TestAppContext) {
     // The same as it was is what was picked.
     files.write("config", &text);
     files.0.until("it goes on", |it| it.names().len() == 2);
+}
+
+/// The sheet was open meanwhile.
+#[gpui::test]
+fn a_tasks_terminal_goes_to_the_context_that_was_offered(cx: &mut TestAppContext) {
+    let mut files = Files::new(cx);
+    let (clusters, here) = (files.0.clusters.clone(), files.1.clone());
+    let offered = clusters.update(&mut files.0.cx, |it, cx| it.for_tasks(&here, cx));
+    let offered = files.0.cx.foreground_executor().clone().block_test(offered).unwrap();
+    let way = offered.choices.into_iter().find(|it| it.name == "fake-dev").unwrap().way;
+    let pin = |files: &mut Files, way: Option<&str>| {
+        let pin =
+            clusters.update(&mut files.0.cx, |it, cx| it.task_pin("fake-dev", way, &here, cx));
+        files.0.cx.foreground_executor().clone().block_test(pin)
+    };
+    assert_eq!(pin(&mut files, Some(&way)).unwrap().way.as_ref(), Some(&way));
+    std::fs::remove_file(files.1.join("user")).unwrap();
+    let why = pin(&mut files, Some(&way)).unwrap_err();
+    assert!(why.contains("fake-dev isn't the cluster and user you picked any more"), "{why}");
+    // One that is known by its name alone is whatever has it.
+    assert_ne!(pin(&mut files, None).unwrap().way.unwrap(), way);
+}
+
+/// The Swift app saves the names and the files, and no way.
+#[gpui::test]
+fn a_swift_pin_is_lost_where_one_of_its_files_cant_be_read(cx: &mut TestAppContext) {
+    let mut files = Files::new(cx);
+    let clusters = files.0.clusters.clone();
+    let pane = files.0.cx.new(|_| ());
+    let context =
+        clusters.read_with(&files.0.cx, |it, _| it.contexts.get("fake-dev").cloned()).unwrap();
+    let saved = overterm_layout::SavedPin { way: None, ..crate::pin_to(&context, None) };
+    let user = files.1.join("user").to_str().unwrap().to_owned();
+    assert!(saved.kubeconfigs.contains(&user), "{:?}", saved.kubeconfigs);
+    let goes = |files: &mut Files, pin: &overterm_layout::SavedPin| {
+        let again = clusters.update(&mut files.0.cx, |it, cx| {
+            it.comes_back(&pane, pin.clone(), cx);
+            it.pins_again(pane.entity_id(), cx)
+        });
+        files.0.cx.foreground_executor().clone().block_test(again)
+    };
+    goes(&mut files, &saved).unwrap();
+    // The next file has a user of that name.
+    files.write("user", "{ a: [");
+    let why = goes(&mut files, &saved).unwrap_err();
+    let says = format!("{user} can't be read now, and what fake-dev is may stand there.");
+    assert_eq!(why, says);
+    // One whose path only begins like it is another file.
+    let kubeconfigs = saved.kubeconfigs.iter().filter(|it| **it != user).cloned();
+    let longer = [format!("{user}-2"), format!("{user} 2")];
+    let kubeconfigs = kubeconfigs.chain(longer).collect();
+    goes(&mut files, &overterm_layout::SavedPin { kubeconfigs, ..saved }).unwrap();
 }
 
 #[gpui::test]

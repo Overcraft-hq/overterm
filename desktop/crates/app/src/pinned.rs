@@ -15,6 +15,7 @@ use futures::future::select;
 use gpui::{App, AsyncApp, Entity, WeakEntity, Window};
 use overterm_kubernetes::{Clusters, Lost};
 use overterm_layout::SavedPin;
+use overterm_tasks_view::Asked;
 use overterm_terminal::TerminalPane;
 
 use crate::agents::Before;
@@ -101,11 +102,12 @@ pub fn opens(
 pub async fn pins(
     clusters: &Entity<Clusters>,
     terminal: &WeakEntity<TerminalPane>,
-    context: &str,
+    context: &Asked,
     repository: &Path,
     cx: &mut AsyncApp,
 ) -> Option<Result<(), String>> {
-    let pin = clusters.update(cx, |it, cx| it.task_pin(context, repository, cx));
+    let Asked { name, way } = context;
+    let pin = clusters.update(cx, |it, cx| it.task_pin(name, way.as_deref(), repository, cx));
     let pin = match pin.await {
         Ok(pin) => pin,
         Err(why) => return Some(Err(why)),

@@ -555,16 +555,17 @@ fn a_task_is_offered_the_repositorys_own_context(cx: &mut TestAppContext) {
     };
     let pin = |stage: &mut Stage, context: &str| {
         let clusters = stage.clusters.clone();
-        let read = clusters.update(&mut stage.cx, |it, cx| it.task_pin(context, &repository, cx));
+        let read =
+            clusters.update(&mut stage.cx, |it, cx| it.task_pin(context, None, &repository, cx));
         stage.cx.foreground_executor().clone().block_test(read)
     };
     let none = offered(&mut stage);
     assert_eq!((none.suggested, none.note), (None, None));
-    assert!(none.choices.iter().all(|it| it.0 != "fake-prod"));
+    assert!(none.choices.iter().all(|it| it.name != "fake-prod"));
     bind(&mut stage, "fake-dev");
     let own = offered(&mut stage);
     assert_eq!(own.suggested.as_deref(), Some("fake-dev"));
-    assert!(own.choices[0].1.ends_with(" · carts"), "{:?}", own.choices);
+    assert!(own.choices[0].title.ends_with(" · carts"), "{:?}", own.choices);
     assert_eq!(pin(&mut stage, "fake-dev").unwrap().namespace.as_deref(), Some("carts"));
     bind(&mut stage, "fake-prod");
     let own = offered(&mut stage);

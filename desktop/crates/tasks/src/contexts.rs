@@ -9,11 +9,29 @@ use crate::NewTask;
 /// What there is to choose from. The app reads it once the sheet is open.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Contexts {
-    /// Each one's name, and what it is called.
-    pub choices: Vec<(String, String)>,
+    pub choices: Vec<Choice>,
     /// The repository's own, which is taken unless something else was chosen.
     pub suggested: Option<String>,
     pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub name: String,
+    /// What it is called.
+    pub title: String,
+    /// Where it leads, in whatever words the app compares it by.
+    pub way: String,
+}
+
+/// The context that was asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub name: String,
+    /// Where it led as it was offered: by the time that the task is there its name may lead
+    /// elsewhere. None: nothing was read yet, and a preset has no more than its name. That is
+    /// on purpose: a preset means the context of that name, whenever it is picked.
+    pub way: Option<String>,
 }
 
 /// Which one the task's terminal goes to.
@@ -27,14 +45,20 @@ pub(crate) struct Pinned {
 }
 
 impl Pinned {
+    fn offered(&self, name: &str) -> Option<&Choice> {
+        self.offered.as_ref()?.choices.iter().find(|it| it.name == name)
+    }
+
     fn offers(&self, name: &str) -> bool {
-        self.offered.iter().any(|it| it.choices.iter().any(|it| it.0 == name))
+        self.offered(name).is_some()
     }
 
     /// Where nothing was read yet it is the one that a preset wants: whoever opens the
     /// terminal looks whether it is there.
-    pub fn context(&self) -> Option<&String> {
-        self.context.as_ref()
+    pub fn asked(&self) -> Option<Asked> {
+        let name = self.context.clone()?;
+        let way = self.offered(&name).map(|it| it.way.clone());
+        Some(Asked { name, way })
     }
 
     /// As a preset has it from now on. One that isn't offered here stays in it, unless
@@ -84,7 +108,7 @@ impl NewTask {
         }
         let theme = &self.theme;
         let none = (None, "Your current context".to_owned());
-        let some = offered.choices.iter().map(|it| (Some(it.0.clone()), it.1.clone()));
+        let some = offered.choices.iter().map(|it| (Some(it.name.clone()), it.title.clone()));
         let choices = [none].into_iter().chain(some).enumerate().map(|(at, (name, words))| {
             let is_it = self.pinned.context == name;
             push(words, is_it, theme)

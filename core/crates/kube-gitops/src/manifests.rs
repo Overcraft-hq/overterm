@@ -242,7 +242,7 @@ impl Manifests {
     fn take(&mut self, path: &str, text: &str, is_kustomizes: bool) {
         // Read first: a template in a quoted text, an alert's words say, is YAML.
         let Ok(documents) = documents(text) else {
-            let count = if text.contains("{{") { &mut self.templates } else { &mut self.unread };
+            let count = if has_template(text) { &mut self.templates } else { &mut self.unread };
             *count += 1;
             return;
         };
@@ -520,7 +520,7 @@ impl<'a> Events<'a> {
         if let Event::Scalar(text, style, ..) = event {
             let is_nothing = text.is_empty() || style == ScalarStyle::Plain && is_null(&text);
             return Ok(match text {
-                text if text.contains("{{") => Value::Template,
+                text if has_template(&text) => Value::Template,
                 _ if is_nothing => Value::Other,
                 text => Value::Text(Cow::into_owned(text)),
             });
@@ -545,6 +545,14 @@ impl<'a> Events<'a> {
         }
         Ok(if is_template { Value::Template } else { Value::Other })
     }
+}
+
+/// Whether a Helm template's braces are in it. Those with a `$` right before them are a
+/// GitHub workflow's.
+fn has_template(text: &str) -> bool {
+    let text = text.as_bytes();
+    let mut pairs = text.windows(2).enumerate().filter(|(_, pair)| pair == b"{{");
+    pairs.any(|(at, _)| at == 0 || text[at - 1] != b'$')
 }
 
 fn is_null(text: &str) -> bool {

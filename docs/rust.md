@@ -4664,9 +4664,10 @@ cluster, kind and namespaces it looks at.
   `snippet`), and runs in a tab pinned to that context. On production its line is asked first,
   each time.
 - **A new task's terminal goes to a cluster**: the sheet offers the contexts that aren't marked as
-  production, the one that the repository is bound to first and chosen; a preset keeps its own. The
-  terminal is pinned before the setup and the agent begin. Where it can't be, they wait for the
-  person: a `kubectl` of theirs would go to the current context.
+  production, the one that the repository is bound to first and chosen; a preset keeps its own, by
+  name. The terminal is pinned before the setup and the agent begin. Where it can't be, they wait
+  for the person: a `kubectl` of theirs would go to the current context. It can't be either where
+  the name leads elsewhere by then than as it was offered.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is
@@ -4783,7 +4784,7 @@ cluster, kind and namespaces it looks at.
   Secret only the name is known.
 - **GitOps is read in one section** (`gitops`; what it means is `kube-gitops`): Argo CD's and
   Flux's kinds, each once as rows that are followed and once as objects, and after that only
-  the object whose row changed. Where a cluster has no Applications, the apps are made of the
+  the object whose row changed, or once a minute one that was being synced. Where a cluster has no Applications, the apps are made of the
   marks that Argo CD leaves on what it deploys: rows first, then one object at a time, within
   one minute's places for all pages. What was read stays for five minutes after the section
   showed. The rows are made off the main thread and drawn here; the section tells the page
@@ -4842,7 +4843,8 @@ cluster, kind and namespaces it looks at.
   the context led. Its shell starts with a `KUBECONFIG` that names no cluster; once the shell
   waits for a line it is told a new file, looked up in the kubeconfigs and marks as they are
   now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
-  and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
+  and why; so it does for a pin of the Swift app's, which has no digest, while one of its files
+  can't be read, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
   the next start tries again.
   - What the person types first is theirs: it waits for the next empty prompt. What they typed
     before there was one comes behind it only once the shell has read it, and an empty prompt

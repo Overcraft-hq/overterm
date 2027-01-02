@@ -135,6 +135,9 @@ impl Clusters {
                 if !is_read {
                     return Err(WRITTEN.into());
                 }
+                if let Some(why) = hidden(&saved, &it.unread) {
+                    return Err(why);
+                }
                 let context = it.contexts.get(&saved.context);
                 context
                     .ok_or_else(|| gone(&it.unread))
@@ -616,6 +619,17 @@ fn gone(unread: &[Unread]) -> String {
         [] => "No kubeconfig names that context any more.".into(),
         _ => "No kubeconfig that can be read names that context.".into(),
     }
+}
+
+/// Why nobody can say what its context is now. With no more than the names of a cluster and a
+/// user, the next file's of these names would pass for them while its own can't be read.
+fn hidden(then: &SavedPin, unread: &[Unread]) -> Option<String> {
+    if then.way.is_some() {
+        return None;
+    }
+    let is_unread = |file: &&String| unread.iter().any(|it| it.file == Path::new(file));
+    let file = then.kubeconfigs.iter().find(is_unread)?;
+    Some(format!("{file} can't be read now, and what {} is may stand there.", then.context))
 }
 
 /// Why it isn't the one that was meant, though it has its name.

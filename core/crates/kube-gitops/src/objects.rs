@@ -10,14 +10,17 @@
 //! - Anything about it is another while it isn't well: how far it has come, what
 //!   stops it now. Of one that is well that would be a request every few minutes for
 //!   nothing: Argo CD writes down when it last looked.
-//! - It came. Or its row says otherwise than the object did: the object may be of a
-//!   moment that no row told of. That is looked at until both were of the same version
+//! - It came. Or its row says otherwise than the object did, or that its `spec` was changed
+//!   since: the object may be of a moment that no row told of. That is looked at until both were of the same version
 //!   once, for a server may say something in another way in its cells.
+//! - It was at work when it was read, and a minute has passed: its cells may be the same
+//!   when that is over.
 //!
 //! None is asked for more often than every fifteen seconds, whatever came of it. Only
 //! after one in vain needn't a press wait, or a way that is there again. Those that
-//! aren't well are first. Where many of a kind changed at once, for they all deploy the same
-//! commit, their list is read again in place of each of them.
+//! aren't well are first, and those that were at work last. Where many of a kind changed at
+//! once, for they all deploy the same commit, or are at work, their list is read again in
+//! place of each of them.
 //!
 //! A kind that nobody follows, a HelmRepository say, is listed every five minutes. How
 //! this is driven: [`wire`](overterm_kube_rows::wire).
@@ -41,7 +44,7 @@ use serde_json::value::RawValue;
 
 use crate::controllers::home;
 use crate::ladder::State;
-use crate::object::{Key, Object, Page, Role};
+use crate::object::{Condition, Key, Object, Page, Role};
 use crate::section;
 use crate::summary::served;
 use crate::tracking::is_name;
@@ -58,6 +61,8 @@ const AT_ONCE: usize = 4;
 const EVERY: Duration = Duration::from_secs(300);
 /// The least between two requests for the same object.
 const SOON: Duration = Duration::from_secs(15);
+/// How long one that was at work is left alone.
+const AT_WORK: Duration = Duration::from_secs(60);
 /// More than so many of a kind are read as its list, once a minute at the most.
 const MANY: usize = 40;
 const AGAIN: Duration = Duration::from_secs(60);
@@ -501,13 +506,14 @@ impl Objects {
 
     fn are_many(&self, list: &List) -> bool {
         let is_its = |(key, known): &(&Key, &Known)| {
-            key.role == list.role && known.is_due && known.object.is_some()
+            key.role == list.role
+                && known.object.as_ref().is_some_and(|it| known.is_due || is_at_work(it))
         };
         list.result.cut.is_none() && self.known.iter().filter(is_its).nth(MANY).is_some()
     }
 
-    /// The objects to be read: when, whether that has time, and which.
-    fn waiting(&self) -> impl Iterator<Item = (Duration, bool, &Key)> {
+    /// The objects to be read: when, in which turn, the lowest first, and which.
+    fn waiting(&self) -> impl Iterator<Item = (Duration, u8, &Key)> {
         // While a list is read its objects may be in the next page.
         let is_open = |at: usize| self.open.iter().any(|open| open.of == Of::Page(at));
         let is_read = |(at, list): &(usize, &List)| {
@@ -521,12 +527,18 @@ impl Objects {
             // One that the list was too long for is read where it isn't well.
             let is_wanted =
                 known.is_due || known.object.is_none() && known.row.is_some() && !known.is_well;
-            let is_asked = roles.contains(&key.role) && is_wanted && !known.is_denied;
+            let is_at_work = known.object.as_ref().is_some_and(is_at_work);
+            let is_asked =
+                roles.contains(&key.role) && (is_wanted || is_at_work) && !known.is_denied;
             if !is_asked || !is_named || is_open() {
                 return None;
             }
             let after = known.asked.into_iter().chain(known.failed).max();
-            Some((after.map_or(Duration::ZERO, |at| at + SOON), known.is_well, key))
+            let (pause, turn) = match is_wanted {
+                true => (SOON, u8::from(known.is_well)),
+                false => (AT_WORK, 2),
+            };
+            Some((after.map_or(Duration::ZERO, |at| at + pause), turn, key))
         })
     }
 
@@ -614,8 +626,20 @@ impl Known {
     }
 }
 
+/// Whether Argo CD or Flux was doing something with it as it was read.
+fn is_at_work(object: &Object) -> bool {
+    let operation = object.application().and_then(|app| app.operation.as_ref());
+    operation.is_some_and(|it| matches!(&*it.phase, "Running" | "Terminating"))
+        || object.condition("Reconciling").is_some_and(Condition::is_true)
+}
+
 /// Whether `row` says otherwise than `object`.
 fn is_other(object: &Object, row: &Row, columns: &Columns) -> bool {
+    // No cell says that somebody suspended it. Any other newer version of it is no news.
+    let changed = row.kept().nth(1).flatten().and_then(|at| at.parse::<i64>().ok());
+    if changed.zip(object.spec_changed).is_some_and(|(row, object)| row > object) {
+        return true;
+    }
     let is_other = |name: &str, said: Option<&str>| {
         let cell = columns.find(name).map(|at| row.cell(at).text).unwrap_or_default();
         !cell.is_empty() && Some(cell) != said

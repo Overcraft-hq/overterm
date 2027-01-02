@@ -76,7 +76,7 @@ pub use panel::{
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
 pub use reaching::{Agrees, reaches};
 pub use setting::{Becomes, Writes};
-pub use tasks::TaskContexts;
+pub use tasks::{TaskContext, TaskContexts};
 pub use terminal::{Lost, pin_to};
 pub use watches::ask_why;
 
