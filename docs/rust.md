@@ -5543,7 +5543,9 @@ thread that draws, and shown.
 - **One yes to a repository's providers is for the person's runs and the agents' tools**
   (`Session::agreed`), as long as the files are the same. The question says who asks, and
   whom else the yes is for. One that was said in the editor, to providers without a
-  credential, is for the editor alone.
+  credential, is for the editor alone. A run that waits for its turn looks once more right
+  before terraform starts (`LastLook`), an agent's plan at its lock file as well: what came
+  meanwhile isn't started. An apply wants what the repository brought at its plan.
 - **An apply** is asked about in the question that `overterm-terraform-run` makes, and the
   window asks it (`Workspace::confirm`): with the name to type and the box to tick, where it
   has them. Its yes is to that question alone. All that the plan goes by is read again after

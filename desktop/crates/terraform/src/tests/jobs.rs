@@ -232,6 +232,29 @@ fn mocked_tests_run_at_once_and_say_what_failed(cx: &mut TestAppContext) {
     assert!(call.contains("argument -filter=tests"), "{call}");
 }
 
+/// While a manager says which terraform it is, which may take long.
+fn meanwhile(stage: &mut Stage, begins: impl FnOnce(&mut Stage), does: impl FnOnce(&mut Stage)) {
+    stage.desk.says("which-terraform.then", "\n");
+    stage.desk.says("which-terraform.ready", "");
+    let before = calls(stage, "which").0;
+    begins(stage);
+    stage.until("the manager is asked", |it| calls(it, "which").0 > before);
+    does(stage);
+    stage.desk.says("which-terraform.go", "");
+}
+
+#[gpui::test]
+fn what_comes_while_terraform_is_looked_for_is_asked_about(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), Desk::is_chosen) else { return };
+    let begins = |stage: &mut Stage| press(stage, Job::Validate);
+    meanwhile(&mut stage, begins, |stage| {
+        stage.desk.has("envs/dev/.terraform/providers/x/provider", "one");
+    });
+    let question = asked(&mut stage);
+    assert_eq!(question.title, "Start the providers of envs/dev?");
+    assert_eq!(calls(&stage, "validate").0, 0);
+}
+
 /// Each time, and on production its name is typed.
 #[gpui::test]
 fn real_tests_are_asked_about_each_time(cx: &mut TestAppContext) {

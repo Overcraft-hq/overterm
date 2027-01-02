@@ -3,9 +3,10 @@
 use gpui::TestAppContext;
 use overterm_terraform::marked::Marked;
 use overterm_terraform_run::ApplyHow;
+use overterm_terraform_run::session::PlanNow;
 use overterm_window::Confirmation;
 
-use super::support::{Desk, SECRET, Stage, production, stage};
+use super::support::{Desk, S3, SECRET, Stage, production, stage};
 use crate::lines::Line;
 use crate::plan::Shows;
 
@@ -160,6 +161,47 @@ fn providers_that_came_with_the_repository_are_named(cx: &mut TestAppContext) {
     stage.click("plan");
     planned(&mut stage);
     assert!(asks(&mut stage).is_none());
+}
+
+/// The line can be long: what came while it waited, nobody has said yes to.
+#[gpui::test]
+fn what_comes_with_the_repository_while_a_plan_waits_isnt_started(cx: &mut TestAppContext) {
+    let twin = |desk: &Desk| desk.has("envs/twin/main.tf", &S3.replace("net", "dev"));
+    let Some(mut stage) = ready(cx, Marked::default(), twin) else { return };
+    stage.desk.says("plan.then", "");
+    stage.click("plan");
+    stage.until("it runs", |it| {
+        it.plans(|it, _, cx| it.session(cx).all_plans().iter().any(|it| it.stopper().is_some()))
+    });
+    stage.open("envs/twin");
+    stage.click("plan");
+    stage.until("it waits", |it| it.plans(|it, _, cx| it.session(cx).all_plans().len() == 2));
+    stage.desk.has("envs/twin/.terraform/providers/x/provider", "one");
+    stage.desk.says("plan.go", "");
+    stage.until("both are over", |it| {
+        it.plans(|it, _, cx| it.session(cx).all_plans().iter().all(|it| it.is_over()))
+    });
+    let both = stage.plans(|it, _, cx| it.session(cx).all_plans());
+    let PlanNow::Failed(failure) = both[0].now() else { panic!("{:?}", both[0].now()) };
+    assert!(
+        failure.why.contains("isn't what was agreed to") && failure.why.ends_with("plan again")
+    );
+    assert!(matches!(both[1].now(), PlanNow::Planned(_)));
+}
+
+#[gpui::test]
+fn what_came_with_the_repository_since_the_plan_holds_it_back(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    stage.click("plan");
+    planned(&mut stage);
+    stage.click("apply");
+    asked(&mut stage);
+    stage.desk.has("envs/dev/.terraform/providers/x/provider", "one");
+    stage.click("say yes");
+    stage.until("it is refused", |it| it.plans(|it, _, _| !it.is_applying));
+    let said = stage.plans(|it, _, _| it.says.clone().unwrap());
+    assert!(said.contains("the repository brings") && said.contains("plan again"), "{said}");
+    assert_eq!(applies(&mut stage), 0);
 }
 
 #[gpui::test]

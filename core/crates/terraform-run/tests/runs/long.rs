@@ -15,7 +15,7 @@ use overterm_terraform_run::{
     Who,
 };
 
-use crate::desk::{Desk, SECRET, eventually};
+use crate::desk::{Desk, SECRET, eventually, free};
 
 const S3: &str =
     "terraform {\n  backend \"s3\" {\n    bucket = \"acme\"\n    key = \"net.tfstate\"\n  }\n}\n";
@@ -178,7 +178,7 @@ fn an_init_is_kept_with_what_it_said() {
         workspace: "default".to_owned(),
     };
     let files = ["dev.s3.tfbackend".to_owned()];
-    let init = || block_on(session.init(&terraform, &root, place(), &files));
+    let init = || block_on(session.init(&terraform, &root, place(), &files, free()));
     desk.says(
         "init.stdout",
         format!("{{\"@message\":\"Installing acme/acme\\u202e token={SECRET}{SECRET}\",\"type\":\"log\"}}\n"),
@@ -197,9 +197,40 @@ fn an_init_is_kept_with_what_it_said() {
     assert_eq!(second.wait(Duration::from_secs(30)).end.unwrap().how, How::Passed);
     assert!(session.last_init(&place()).unwrap().is_over());
 
-    let odd = block_on(session.init(&terraform, &root, place(), &["key=a.hcl".to_owned()]));
+    let odd = block_on(session.init(&terraform, &root, place(), &["key=a.hcl".to_owned()], free()));
     assert!(matches!(odd, Err(Refused::File(_))));
     assert_eq!(desk.calls().len(), 2);
+}
+
+/// What was agreed to before it waited may be another by its turn.
+#[test]
+fn an_init_is_looked_at_once_more_when_it_is_its_turn() {
+    let desk = Desk::new();
+    let root = desk.root("envs/dev", S3);
+    let session = Session::default();
+    let terraform = desk.find(&desk.runs_of(&["bin"], &session), "envs/dev");
+    let place = Place {
+        checkout: desk.checkout(),
+        root: "envs/dev".to_owned(),
+        workspace: "default".to_owned(),
+    };
+    desk.says("init.then", "");
+    let init = |look| block_on(session.init(&terraform, &root, place.clone(), &[], look)).unwrap();
+    let first = init(free());
+    desk.waits("init");
+    let (tell, told) = std::sync::mpsc::channel();
+    let second = init(Box::new(move || {
+        tell.send(()).unwrap();
+        Err("it is another: init again".to_owned())
+    }));
+    assert!(told.try_recv().is_err(), "not before its turn");
+    desk.says("init.go", "");
+    assert_eq!(first.wait(Duration::from_secs(30)).end.unwrap().how, How::Passed);
+    let how = second.wait(Duration::from_secs(30)).end.unwrap().how;
+    assert_eq!(how, How::Failed("it is another: init again".to_owned()));
+    assert_eq!(desk.calls().len(), 1);
+    // And it is the next one's turn.
+    assert_eq!(init(free()).wait(Duration::from_secs(30)).end.unwrap().how, How::Passed);
 }
 
 /// A new worktree's: nobody is asked, so it has nothing of the person's.
@@ -215,10 +246,10 @@ fn an_init_without_its_backend_has_no_credential() {
         workspace: "default".to_owned(),
     };
     desk.says("init.then", "");
-    let first = block_on(session.prepare(&terraform, &root, place.clone())).unwrap();
+    let first = block_on(session.prepare(&terraform, &root, place.clone(), free())).unwrap();
     desk.waits("init");
     // The person's own is another, and waits for it.
-    let own = block_on(session.init(&terraform, &root, place.clone(), &[])).unwrap();
+    let own = block_on(session.init(&terraform, &root, place.clone(), &[], free())).unwrap();
     assert!(!first.has_backend() && own.has_backend());
     assert_eq!(session.setting_up().len(), 2, "neither is forgotten");
     assert!(session.last_init(&place).unwrap().has_backend());
@@ -236,7 +267,7 @@ fn an_init_without_its_backend_has_no_credential() {
     assert!(calls[1].all("variable").contains(&"AWS_SECRET_ACCESS_KEY"), "this one is theirs");
 
     let hcp = desk.root("envs/hcp", "terraform {\n  cloud {}\n}\n");
-    let hcp = block_on(session.prepare(&terraform, &hcp, place));
+    let hcp = block_on(session.prepare(&terraform, &hcp, place, free()));
     assert!(matches!(hcp, Err(Refused::RunsElsewhere)));
 }
 

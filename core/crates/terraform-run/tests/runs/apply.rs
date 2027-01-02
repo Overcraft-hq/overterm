@@ -9,6 +9,7 @@ use futures::executor::block_on;
 use overterm_platform::Folder;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::apply::Unfit;
+use overterm_terraform::carried::Carried;
 use overterm_terraform::disk::Checkout;
 use overterm_terraform::marked::{Answer, Judged, Mark, Unknown, Why};
 use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session};
@@ -18,7 +19,7 @@ use overterm_terraform_run::{
 };
 use serde_json::{Value, json};
 
-use crate::desk::{Desk, SECRET, eventually};
+use crate::desk::{Desk, SECRET, eventually, free};
 
 const ROOT: &str = "envs/dev";
 const S3: &str =
@@ -260,14 +261,14 @@ fn unmarked() -> Judged {
 }
 
 fn now<'n>(checkout: &'n Checkout, judged: &'n (dyn Fn() -> Judged + Sync)) -> Now<'n> {
-    Now { checkout, judged, state_elsewhere: None, most_age: Now::MOST_AGE }
+    Now { checkout, judged, carried: &|| None, state_elsewhere: None, most_age: Now::MOST_AGE }
 }
 
 fn planned(desk: &Desk, runs: &Runs, session: &Session, ask: &Ask, mark: Mark) -> PlanRun {
     let (terraform, root) = (desk.find(runs, ROOT), desk.read(ROOT));
     let (checkout, workspace) = (desk.open().top().to_owned(), "default".to_owned());
     let place = Place { checkout, root: ROOT.to_owned(), workspace };
-    block_on(session.plan(&terraform, &root, place, mark, ask)).unwrap()
+    block_on(session.plan(&terraform, &root, place, mark, ask, free())).unwrap()
 }
 
 #[track_caller]
@@ -552,6 +553,40 @@ fn an_old_plan_isnt_applied() {
     let office = Office::new();
     office.session.state_was_written(office.plan.place(), None);
     assert_eq!(old(office.asks_as(NONE)), Old::State);
+}
+
+fn brings_one() -> Option<Carried> {
+    Some(Carried::default())
+}
+
+/// The lock file says nothing of a program that came with the repository.
+#[test]
+fn what_the_repository_brings_is_what_it_was_at_the_plan() {
+    let office = Office::new();
+    let asked = office.asks(&unmarked, |now| now.carried = &brings_one);
+    let Err(NotApplied::Moved(why)) = asked else { panic!("{asked:?}") };
+    assert_eq!(why, Moved::Carried);
+    // While the person was asked, too.
+    let ready = office.ready();
+    let now = Now { carried: &brings_one, ..now(&office.checkout, &unmarked) };
+    let refused = block_on(ready.apply(&now, Yes::default())).unwrap_err();
+    assert!(refused.to_string().ends_with("has changed since the plan: plan again"), "{refused}");
+    assert_eq!(office.count(), 0);
+
+    // It brought something then, and brings the same or nothing.
+    let terraform = office.desk.find(&office.runs, ROOT);
+    let (root, place) = (office.desk.read(ROOT), office.plan.place().clone());
+    let look = Box::new(|| Ok(brings_one()));
+    let ask = Ask::default();
+    let plan = office.session.plan(&terraform, &root, place, NONE, &ask, look);
+    let plan = block_on(plan).unwrap();
+    assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)));
+    let asks = |carried: &(dyn Fn() -> Option<Carried> + Sync)| {
+        let now = Now { carried, ..now };
+        block_on(office.session.ready(&terraform, &plan, &now)).err()
+    };
+    assert!(asks(&brings_one).is_none());
+    assert!(matches!(asks(&|| None), Some(NotApplied::Moved(Moved::Carried))));
 }
 
 #[test]
@@ -914,7 +949,7 @@ fn a_state_that_the_settings_dont_tell_is_probably_the_twins() {
     let place = Place { checkout: top, root: ROOT.to_owned(), workspace };
     let root = checkout.root(ROOT).unwrap();
     let ask = Ask::default();
-    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask, free())).unwrap();
     assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "it is in no line with the other");
     let now = now(&checkout, &unmarked);
     let refused = block_on(office.session.ready(&terraform, &plan, &now)).unwrap_err();
@@ -1311,7 +1346,7 @@ fn refusal(office: &Office, checkout: &std::path::Path) -> Option<NotApplied> {
     let place = Place { checkout: top, root: ROOT.to_owned(), workspace };
     let root = checkout.root(ROOT).unwrap();
     let ask = Ask::default();
-    let plan = block_on(session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    let plan = block_on(session.plan(&terraform, &root, place, NONE, &ask, free())).unwrap();
     assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "{:?}", plan.now());
     let now = now(&checkout, &unmarked);
     block_on(session.ready(&terraform, &plan, &now)).err()
@@ -1649,7 +1684,7 @@ fn a_file_of_another_workspace_is_never_said_to_be_the_plans() {
     let place = Place { workspace: "eu".to_owned(), ..office.plan.place().clone() };
     let root = office.desk.read(ROOT);
     let ask = Ask::default();
-    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask, free())).unwrap();
     assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "{:?}", plan.now());
     let now = now(&office.checkout, &unmarked);
     let refused = || block_on(office.session.ready(&terraform, &plan, &now)).unwrap_err();
@@ -1723,7 +1758,7 @@ fn another_workspace_of_the_folder_is_another_state() {
     let place = Place { workspace: "eu".to_owned(), ..office.plan.place().clone() };
     let root = office.desk.read(ROOT);
     let ask = Ask::default();
-    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask, free())).unwrap();
     assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "{:?}", plan.now());
     let now = now(&office.checkout, &unmarked);
     block_on(office.session.ready(&terraform, &plan, &now)).unwrap();

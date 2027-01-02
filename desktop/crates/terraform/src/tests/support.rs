@@ -327,12 +327,28 @@ impl Desk {
         fs::write(self.bin.join(file), text).unwrap();
     }
 
+    /// From now on a version manager is asked which terraform it is: the same one. Called
+    /// before the app is there.
+    pub fn is_chosen(&self) {
+        fs::copy(self.program.as_ref().unwrap(), self.manager()).unwrap();
+        self.says("which-terraform.stdout", self.program.as_ref().unwrap().to_str().unwrap());
+    }
+
+    fn manager(&self) -> PathBuf {
+        self.bin.join(format!("mise{}", std::env::consts::EXE_SUFFIX))
+    }
+
     pub fn known(&self, marked: Option<Marked>) -> Known {
-        Known { is_on: true, marked, program: self.program.clone() }
+        let manager = Some(self.manager()).filter(|it| it.is_file());
+        Known { is_on: true, marked, program: manager.or_else(|| self.program.clone()) }
     }
 
     pub fn app(&self, marked: Option<Marked>, cx: &mut App) -> Entity<Terraform> {
-        let (environment, session) = (self.platform.environment(), Session::default());
+        let (mut environment, session) = (self.platform.environment(), Session::default());
+        if self.manager().is_file() {
+            // Where managers are looked for.
+            environment = environment.with("PATH", &self.bin);
+        }
         let runs = Runs::new(&self.platform, &self.processes, &environment, &session);
         let (known, running) = (self.known(marked), self.running.clone());
         let looks = Arc::new(move || running.lock().unwrap().clone());

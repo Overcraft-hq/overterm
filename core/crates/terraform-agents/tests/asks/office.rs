@@ -34,6 +34,8 @@ pub struct App {
     states: Mutex<States>,
     changes: AtomicU64,
     has_not_read: AtomicBool,
+    /// What happens while terraform is looked for, once.
+    meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Host for App {
@@ -51,6 +53,12 @@ impl Host for App {
         let only = self.workspaces.lock().unwrap().get(root.root).cloned();
         let is_it = only.zip(root.workspace).is_none_or(|(only, workspace)| only == workspace);
         if is_it { mark } else { Mark::default() }
+    }
+
+    fn program(&self) -> Option<PathBuf> {
+        let does = self.meanwhile.lock().unwrap().take();
+        does.into_iter().for_each(|it| it());
+        None
     }
 
     fn marks(&self) -> Marks {
@@ -138,6 +146,11 @@ impl Office {
     /// Which states a mark has made production is known for one run of the app.
     pub fn starts_again(&self) {
         *self.app.states.lock().unwrap() = States::default();
+    }
+
+    /// Does this while terraform is looked for the next time.
+    pub fn meanwhile(&self, does: impl FnOnce() + Send + 'static) {
+        *self.app.meanwhile.lock().unwrap() = Some(Box::new(does));
     }
 
     /// To mark a root while the person is asked.

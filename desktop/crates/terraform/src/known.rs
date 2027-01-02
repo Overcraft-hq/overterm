@@ -16,7 +16,7 @@ use overterm_terraform::marked::{About, By, Judged, Marked, Reached, States};
 use overterm_terraform::running::Running;
 use overterm_terraform::version::Version;
 use overterm_terraform_run::environment;
-use overterm_terraform_run::session::Session;
+use overterm_terraform_run::session::{LastLook, Session, brings_another};
 use overterm_terraform_run::{Asked, Finding, Runs, Terraform as Program};
 use serde::{Deserialize, Serialize};
 
@@ -209,11 +209,24 @@ impl Shared {
     /// where the person hasn't agreed to them. What `reaches` something has the person's
     /// variables, and so their settings.
     pub fn carried(&self, folder: &Path, reaches: bool) -> Option<Carried> {
+        self.brought(folder, reaches).filter(|it| !self.session.agreed().has(it))
+    }
+
+    /// The same, whether they have agreed to them or not.
+    pub fn brought(&self, folder: &Path, reaches: bool) -> Option<Carried> {
         let settings = if reaches { self.settings() } else { Vec::new() };
         let settings = settings.iter().map(PathBuf::as_path);
         let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
-        let found = carried::carried(folder, false, settings, git);
-        found.filter(|it| !self.session.agreed().has(it))
+        carried::carried(folder, false, settings, git)
+    }
+
+    /// Of a plan in `folder`.
+    pub fn last_look(&self, folder: &Path) -> LastLook {
+        let (shared, folder) = (self.clone(), folder.to_owned());
+        Box::new(move || match shared.brought(&folder, true) {
+            Some(it) if !shared.session.agreed().has(&it) => Err(brings_another("plan again")),
+            brought => Ok(brought),
+        })
     }
 
     /// The same of what an init in `folder` would take from the repository.

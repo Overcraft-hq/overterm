@@ -60,7 +60,11 @@ fn plans(stage: &mut Stage, top: &Path, path: &str, scope: Scope) -> PlanRun {
     let run = block_on(async {
         let program = shared.program(&checkout.top().join(path), false).await.unwrap();
         let ask = Ask { scope, ..Ask::default() };
-        shared.session.plan(&program, &root, place, Mark::default(), &ask).await.unwrap()
+        shared
+            .session
+            .plan(&program, &root, place, Mark::default(), &ask, Box::new(|| Ok(None)))
+            .await
+            .unwrap()
     });
     run.wait(std::time::Duration::from_secs(30));
     run

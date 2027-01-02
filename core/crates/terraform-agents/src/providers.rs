@@ -7,7 +7,7 @@
 use std::io::Read as _;
 
 use overterm_bridge::Call;
-use overterm_terraform::disk::Root;
+use overterm_terraform::disk::{Checkout, Root};
 
 use crate::Agents;
 use crate::base::plain;
@@ -23,13 +23,17 @@ impl At {
 }
 
 impl Here {
-    /// A file of the checkout as text, with git's ends of lines.
     pub(crate) fn text(&self, path: &str) -> Option<String> {
-        const LARGEST: u64 = 1 << 20;
-        let mut bytes = Vec::new();
-        self.checkout.open_file(path).ok()?.take(LARGEST).read_to_end(&mut bytes).ok()?;
-        Some(plain(String::from_utf8_lossy(&bytes).into_owned()))
+        text(&self.checkout, path)
     }
+}
+
+/// A file of the checkout as text, with git's ends of lines.
+pub(crate) fn text(checkout: &Checkout, path: &str) -> Option<String> {
+    const LARGEST: u64 = 1 << 20;
+    let mut bytes = Vec::new();
+    checkout.open_file(path).ok()?.take(LARGEST).read_to_end(&mut bytes).ok()?;
+    Some(plain(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 impl Agents {

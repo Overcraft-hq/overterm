@@ -14,7 +14,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::executor::block_on;
 use overterm_platform::process::Environment;
 use overterm_terraform::backend::{Backend, Identity};
-use overterm_terraform::carried::Agreed;
+use overterm_terraform::carried::{Agreed, Carried};
 use overterm_terraform::closing::Ours;
 use overterm_terraform::diagnostic::Diagnostic;
 use overterm_terraform::disk::{Checkout, Root};
@@ -99,6 +99,19 @@ pub struct Contents {
     pub state: Option<State>,
 }
 
+/// The last look at what a run would start, once it is its turn: the line can be long, and
+/// what a person has agreed to before it may be another by then. It waits for what it asks.
+/// It says what the repository brings of it, for a plan's apply to be held against, or why
+/// the run doesn't start: what a person is to read then, with what to do.
+pub type LastLook = Box<dyn FnOnce() -> Result<Option<Carried>, String> + Send>;
+
+/// Why a [`LastLook`] lets nothing start: `again` is what to do.
+pub fn brings_another(again: &str) -> String {
+    format!(
+        "what it would start from the repository isn't what was agreed to: nothing was run, {again}"
+    )
+}
+
 impl Session {
     pub(crate) fn all(&self) -> MutexGuard<'_, All> {
         self.0.all.lock().unwrap_or_else(PoisonError::into_inner)
@@ -154,6 +167,7 @@ impl Session {
         place: Place,
         mark: Mark,
         ask: &Ask,
+        look: LastLook,
     ) -> Result<PlanRun, Refused> {
         // One whose app has just gone is at the state all the same.
         let _ = self.find_again(terraform.runs());
@@ -200,7 +214,7 @@ impl Session {
         };
         let (own, session, terraform) = (run.clone(), self.clone(), terraform.clone());
         let thread = thread::Builder::new().name("terraform plan".to_owned());
-        let follow = move || block_on(own.follow(&session, &terraform, waiting));
+        let follow = move || block_on(own.follow(&session, &terraform, waiting, look));
         if let Err(error) = thread.spawn(follow) {
             let failed = PlanNow::Failed(Arc::new(Failure {
                 why: format!("no thread for it: {error}"),
@@ -238,8 +252,9 @@ impl Session {
         root: &Root,
         place: Place,
         settings: &[String],
+        look: LastLook,
     ) -> Result<InitRun, Refused> {
-        self.follow_init(terraform.init(root, settings).await?, place, true)
+        self.follow_init(terraform.init(root, settings).await?, place, true, look)
     }
 
     /// The same of [`Terraform::prepare`].
@@ -248,8 +263,9 @@ impl Session {
         terraform: &Terraform,
         root: &Root,
         place: Place,
+        look: LastLook,
     ) -> Result<InitRun, Refused> {
-        self.follow_init(terraform.prepare(root).await?, place, false)
+        self.follow_init(terraform.prepare(root).await?, place, false, look)
     }
 
     fn follow_init(
@@ -257,6 +273,7 @@ impl Session {
         waiting: Waiting<Init>,
         place: Place,
         has_backend: bool,
+        look: LastLook,
     ) -> Result<InitRun, Refused> {
         let began = SystemTime::now();
         let (what, by) = match has_backend {
@@ -278,7 +295,7 @@ impl Session {
         }
         let (own, log) = (run.clone(), self.0.log.clone());
         let thread = thread::Builder::new().name("terraform init".to_owned());
-        if let Err(error) = thread.spawn(move || block_on(own.follow(&log, waiting))) {
+        if let Err(error) = thread.spawn(move || block_on(own.follow(&log, waiting, look))) {
             let how = How::Failed(format!("no thread for it: {error}"));
             run.ends(&self.0.log, RunEnd { how, left_behind: None });
         }
@@ -580,6 +597,8 @@ pub(crate) struct Made {
     /// `None` where that changed while it was made.
     pub(crate) basis: Option<Basis>,
     ground: Ground,
+    /// What its repository brought of all that it started.
+    pub(crate) carried: Option<Carried>,
     pub(crate) has_overrides: bool,
     /// When it had its turn, by the clock and by the session's writes.
     pub(crate) began: SystemTime,
@@ -675,8 +694,18 @@ impl PlanRun {
         session: &Session,
         terraform: &Terraform,
         waiting: Waiting<crate::Plan<PlanFile>>,
+        look: LastLook,
     ) {
         waiting.turn().await;
+        let failed =
+            |why, told, left_behind| PlanNow::Failed(Arc::new(Failure { why, told, left_behind }));
+        let carried = match look() {
+            Ok(carried) => carried,
+            Err(why) => {
+                drop(waiting);
+                return self.ends(session, failed(why, Told::default(), None));
+            }
+        };
         let (began, at) = (SystemTime::now(), session.all().clock);
         let was_overtaken = self.0.was_overtaken.load(Ordering::Acquire);
         let going = waiting.await;
@@ -693,8 +722,6 @@ impl PlanRun {
             }
             self.0.now.set(PlanNow::Running(progress));
         }
-        let failed =
-            |why, told, left_behind| PlanNow::Failed(Arc::new(Failure { why, told, left_behind }));
         let now = match going.ended().await {
             Err(error) => failed(error.to_string(), Told::default(), None),
             Ok(ended) => match ended.outcome {
@@ -707,6 +734,7 @@ impl PlanRun {
                         made: Made {
                             basis: planned.basis,
                             ground: terraform.ground(),
+                            carried,
                             has_overrides: ended.told.has_overrides,
                             began,
                             at,
@@ -798,8 +826,12 @@ impl InitRun {
         self.0.stopper.get()
     }
 
-    async fn follow(&self, log: &Log, waiting: Waiting<Init>) {
+    async fn follow(&self, log: &Log, waiting: Waiting<Init>, look: LastLook) {
         waiting.turn().await;
+        if let Err(why) = look() {
+            drop(waiting);
+            return self.ends(log, RunEnd { how: How::Failed(why), left_behind: None });
+        }
         let going = waiting.await;
         let _ = self.0.stopper.set(going.stopper());
         self.0.now.change(|now| (now.behind, now.is_running) = (None, true));

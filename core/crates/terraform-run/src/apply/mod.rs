@@ -4,8 +4,8 @@
 //! - **Only a plan that Overterm has made and shown**, by its content: the file has no name
 //!   any more, and its bytes are compared as it is handed to terraform.
 //! - **Everything is as it was when it was planned** ([`Moved`]): the program and its
-//!   version, the folder, the workspace, the backend, the lock file, every variable. And it
-//!   is a fresh one ([`Old`]).
+//!   version, the folder, the workspace, the backend, the lock file, what the repository brings
+//!   of its providers, every variable. And it is a fresh one ([`Old`]).
 //! - **All of that is looked at twice**, before the person is asked ([`Session::ready`]) and
 //!   after they have said yes ([`Ready::apply`]). A yes is to the words that were shown:
 //!   where they would be others by now, there is another question.
@@ -29,6 +29,7 @@ use overterm_platform::process::{Command, Environment, Held, ProcessError, Strea
 use overterm_platform::sealed::SealedError;
 use overterm_platform::{this_boot, this_machine};
 use overterm_terraform::apply::{Beside, Place, Planned, Purpose, Question, Unfit, unfit};
+use overterm_terraform::carried::Carried;
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::marked::{Answer, Judged};
 use overterm_terraform::risks::Risk;
@@ -59,6 +60,9 @@ pub struct Now<'n> {
     ///
     /// [`Marked::judge`]: overterm_terraform::marked::Marked::judge
     pub judged: &'n (dyn Fn() -> Judged + Sync),
+    /// What the repository brings by now of all that the plan started, agreed to or not. An
+    /// apply starts the same.
+    pub carried: &'n (dyn Fn() -> Option<Carried> + Sync),
     /// Another worktree that has the state of this root, where this one has none.
     pub state_elsewhere: Option<&'n str>,
     /// How old a plan may be: terraform notices a state that was written since, and not
@@ -185,6 +189,8 @@ pub enum Moved {
     },
     Backend,
     LockFile,
+    /// What came with the repository of its providers, and of terraform's own settings.
+    Carried,
     /// By their names.
     Variables(Vec<String>),
     /// The lock file, the program or the code changed while it was made.
@@ -442,6 +448,10 @@ fn settle(
 
     let can_outlive = terraform.runs().processes.can_outlive_the_app();
     let risks = risks(now.checkout, terraform);
+    // A plan's file names its providers, and nothing tells the programs in their place apart.
+    if (now.carried)() != made.carried {
+        return moved(Moved::Carried);
+    }
     // The last: a person may have marked it while all that was read.
     let judged = (now.judged)();
     let mark = judged.mark();
@@ -712,6 +722,9 @@ impl fmt::Display for Moved {
             Self::LockFile => {
                 out.write_str("the lock file has changed since the plan, and with it the providers")
             }
+            Self::Carried => out.write_str(
+                "what the repository brings of its providers has changed since the plan",
+            ),
             Self::Variables(names) => {
                 let named: Vec<_> = names.iter().take(NAMED).map(|name| escaped(name)).collect();
                 write!(out, "the environment has changed since the plan ({}", named.join(", "))?;

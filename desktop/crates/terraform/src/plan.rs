@@ -881,7 +881,8 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     };
     let top = want.overview.checkout.top();
     let before = Stamp::now(shared, top);
-    let run = shared.session.plan(&program, &root, place, mark, &ask).await;
+    let run =
+        shared.session.plan(&program, &root, place, mark, &ask, shared.last_look(&folder)).await;
     let run = run.map_err(|why| sentence(&why.to_string()))?;
     // Of a checkout that was switched meanwhile nobody can say.
     if let Some(before) = before.filter(|it| Stamp::now(shared, top).as_ref() == Some(it)) {
@@ -942,7 +943,8 @@ impl Of {
             program.map_err(|_| NotApplied::Moved(overterm_terraform_run::Moved::Program))?;
         let elsewhere = overview.state_elsewhere(path);
         let judged = || self.judged(shared, &overview);
-        let now = now(&overview.checkout, &judged, elsewhere.as_deref());
+        let carried = || shared.brought(&overview.folder(&self.place.root), true);
+        let now = now(&overview.checkout, &judged, &carried, elsewhere.as_deref());
         shared.session.ready(&program, run, &now).await
     }
 
@@ -955,7 +957,8 @@ impl Of {
         let overview = self.overview(shared).ok_or(NotApplied::NoPlan)?;
         let elsewhere = overview.state_elsewhere(&self.place.root);
         let judged = || self.judged(shared, &overview);
-        let now = now(&overview.checkout, &judged, elsewhere.as_deref());
+        let carried = || shared.brought(&overview.folder(&self.place.root), true);
+        let now = now(&overview.checkout, &judged, &carried, elsewhere.as_deref());
         ready.apply(&now, Yes { typed: &yes.typed, to_the_move: yes.to_the_move }).await
     }
 }
@@ -963,7 +966,8 @@ impl Of {
 fn now<'n>(
     checkout: &'n Checkout,
     judged: &'n (dyn Fn() -> Judged + Sync),
+    carried: &'n (dyn Fn() -> Option<Carried> + Sync),
     state_elsewhere: Option<&'n str>,
 ) -> Now<'n> {
-    Now { checkout, judged, state_elsewhere, most_age: Now::MOST_AGE }
+    Now { checkout, judged, carried, state_elsewhere, most_age: Now::MOST_AGE }
 }

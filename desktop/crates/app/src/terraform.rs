@@ -447,12 +447,14 @@ impl Terraforms {
         let of = folder.to_owned();
         let (processes, environment) = (self.processes.clone(), self.environment.clone());
         let runs = cx.background_executor().spawn(async move {
+            // First: it may take long to find, and nothing starts long after the look.
+            let terraform = finds.await;
             let carried = carried(&of, false, &processes, &environment);
             let carried = carried.filter(|it| !agreed.iter().any(|agreed| agreed.has(it)));
             if carried.is_some() {
                 return (Says::Carries, BTreeMap::new(), carried);
             }
-            let (says, found) = match finds.await {
+            let (says, found) = match terraform {
                 Err(why) => (Says::Failed(why), BTreeMap::new()),
                 Ok(terraform) => match terraform.validate().await {
                     Ok(validation) => read(validation),

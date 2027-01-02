@@ -14,7 +14,7 @@ use overterm_terraform::risks::Risk;
 use overterm_terraform::roots;
 use overterm_terraform::said::escaped;
 use overterm_terraform::used_by;
-use overterm_terraform_run::session::{Failure, How, InitNow, Place, PlanNow, PlanRun};
+use overterm_terraform_run::session::{Failure, How, InitNow, LastLook, Place, PlanNow, PlanRun};
 use overterm_terraform_run::{Ask, Old, Patience, Scope};
 
 use crate::Agents;
@@ -69,9 +69,10 @@ impl Agents {
             self.is_no_init_going(&here, &at)?;
             let risks = here.checkout.risks(&at.folder).ok_or_else(gone)?;
             let before = self.agreed_to(&place, &backend);
+            let look = self.last_look(&here, &at);
             let foreign = self.foreign(call, &here, &at, true);
             if foreign.is_none() && before.as_ref().is_some_and(|it| risks.is_subset(it)) {
-                return self.go(call, &here, &at, place, scope);
+                return self.go(call, &here, &at, place, scope, look);
             }
             let starts = foreign.as_ref().map(Foreign::said);
             call.ask(self.question(&at, &risks, before.as_ref(), starts, is_drift))?;
@@ -184,12 +185,14 @@ impl Agents {
         at: &At,
         place: Place,
         scope: Scope,
+        look: LastLook,
     ) -> Result<String, ToolError> {
         let terraform = self.terraform(call, here, &at.path)?;
         let is_drift = scope == Scope::Drift;
         // Not a word of it is the agent's.
         let ask = Ask { scope, patience: Patience::None, ..Ask::default() };
-        let started = call.wait(self.session.plan(&terraform, &at.root, place, at.mark, &ask))?;
+        let plan = self.session.plan(&terraform, &at.root, place, at.mark, &ask, look);
+        let started = call.wait(plan)?;
         let run = started.map_err(|why| ToolError::refused(format!("{}: {why}.", at.name())))?;
         let what = if is_drift { "Checking the drift of" } else { "Planning" };
         Ok(format!("{what} {} · workspace {}: {}", at.name(), at.workspace(), ask_for(&run)))
@@ -298,6 +301,7 @@ impl Agents {
         };
         let gone = || ToolError::refused(format!("{} can't be read.", name(&root)));
         let at = self.at(here, &root).ok_or_else(gone)?;
+        let terraform = self.terraform(call, here, &root)?;
         if let Some(why) = self.may_start(call, here, &at)? {
             return Ok(format!(
                 "{shown}: not read — {} {why}, and reading a plan starts its providers. Ask the \
@@ -305,7 +309,6 @@ impl Agents {
                 at.name()
             ));
         }
-        let terraform = self.terraform(call, here, &root)?;
         match call.wait(terraform.show_for_agent(file))? {
             Ok(plan) => {
                 let title = at.title();

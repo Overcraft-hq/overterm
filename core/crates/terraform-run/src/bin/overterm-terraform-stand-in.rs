@@ -246,13 +246,21 @@ mod app {
         };
         let planned = checkout.root(ROOT).unwrap();
         let ask = Ask::default();
-        let plan =
-            block_on(session.plan(&terraform, &planned, place, Mark::default(), &ask)).unwrap();
+        let plan = block_on(session.plan(
+            &terraform,
+            &planned,
+            place,
+            Mark::default(),
+            &ask,
+            Box::new(|| Ok(None)),
+        ))
+        .unwrap();
         let now = plan.wait(Duration::from_secs(20));
         assert!(matches!(now, PlanNow::Planned(_)), "{now:?}");
         let now = Now {
             checkout: &checkout,
             judged: &unmarked,
+            carried: &|| None,
             state_elsewhere: None,
             most_age: Now::MOST_AGE,
         };

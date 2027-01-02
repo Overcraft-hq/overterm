@@ -16,13 +16,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use overterm_bridge::{Call, Question, ToolError};
+use overterm_platform::process::Cancel;
 use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::config::locked;
 use overterm_terraform::said::escaped;
 use overterm_terraform_run::environment::settings;
+use overterm_terraform_run::session::{LastLook, brings_another};
 
 use crate::Agents;
 use crate::places::{At, Here};
+use crate::providers::text;
 
 /// What a person hasn't heard of.
 pub(crate) struct Foreign {
@@ -72,6 +75,29 @@ impl Agents {
         let carried = carried.filter(|it| !self.session.agreed().has(it));
         let lock = self.foreign_lock(call, here, at);
         (lock.is_some() || carried.is_some()).then_some(Foreign { lock, carried })
+    }
+
+    /// For a plan, once it is its turn: whether its lock file is the one that is here now, and
+    /// all that the repository brings is agreed to. What a person is asked about is read after
+    /// this, so nothing that comes meanwhile is missed.
+    pub(crate) fn last_look(&self, here: &Here, at: &At) -> LastLook {
+        let (git, agreed) = (self.git.clone(), self.session.agreed().clone());
+        let (settings, folder) = (settings(&self.environment), at.folder.clone());
+        let (checkout, path) = (here.checkout.clone(), at.lock());
+        let lock = text(&checkout, &path);
+        Box::new(move || {
+            let git = |folder: &Path, asked: &[&str]| {
+                let said = git.as_ref()?.run(folder, asked, &Cancel::new()).ok()?;
+                (!said.cut).then_some(said.text)
+            };
+            let settings = settings.iter().map(PathBuf::as_path);
+            let brought = carried::carried(&folder, false, settings, git);
+            let is_agreed = brought.as_ref().is_none_or(|it| agreed.has(it));
+            match is_agreed && text(&checkout, &path) == lock {
+                true => Ok(brought),
+                false => Err(brings_another("plan again")),
+            }
+        })
     }
 
     /// Not the base branch's, as it is now or was where this branch began, nor one they

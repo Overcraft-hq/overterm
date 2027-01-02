@@ -152,13 +152,14 @@ impl Agents {
         at.is_terraforms()?;
         let at = self.after_init(call, &here, at)?;
         let folder = at.name();
+        // First: it may take long to find, and nothing starts long after the look.
+        let terraform = self.terraform(call, &here, &at.path)?;
         if let Some(why) = self.may_start(call, &here, &at)? {
             return Ok(format!(
                 "{folder} needs init: {why}. Ask the person to run terraform init there — no tool \
                  runs it."
             ));
         }
-        let terraform = self.terraform(call, &here, &at.path)?;
         let validation = match call.wait(terraform.validate())? {
             Ok(validation) => validation,
             Err(why) => return Ok(format!("{folder}: validate failed: {why}")),
