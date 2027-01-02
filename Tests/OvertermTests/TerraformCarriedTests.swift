@@ -183,24 +183,77 @@ final class TerraformCarriedTests: XCTestCase {
         try write("", to: "top/untracked.tfrc")
         let live = dir.appendingPathComponent("top/live")
         for (settings, name, files) in [("../dev.tfrc", "top/dev.tfrc", 1), (dir.appendingPathComponent("top/dev.tfrc").path, "top/dev.tfrc", 1), ("by.tfrc", "top/dev.tfrc", 2)] {
-            let found = await TerraformCarried.read(live, .run(settings: settings))
+            let found = await TerraformCarried.read(live, .run(settings: .named(settings)))
             XCTAssertEqual(found?.settings, name, settings)
             XCTAssertEqual(found?.files.count, files)
             XCTAssertEqual(found?.sentence, "Terraform has its own settings from a file of the repository, \(name): they can name any program as a provider.")
         }
-        for settings in ["../untracked.tfrc", dir.appendingPathComponent("own.tfrc").path, "none.tfrc", nil] {
-            let found = await TerraformCarried.read(live, .run(settings: settings))
-            XCTAssertNil(found, settings ?? "none named")
+        for settings in ["../untracked.tfrc", dir.appendingPathComponent("own.tfrc").path, "none.tfrc"] {
+            let found = await TerraformCarried.read(live, .run(settings: .named(settings)))
+            XCTAssertNil(found, settings)
         }
+        let none = await TerraformCarried.read(live, .run(settings: nil))
+        XCTAssertNil(none)
         try write("x", to: "top/live/\(provider)")
         try await git("add", "-Af")
-        let both = await TerraformCarried.read(live, .run(settings: "../dev.tfrc"))
+        let both = await TerraformCarried.read(live, .run(settings: .named("../dev.tfrc")))
         XCTAssertEqual(both?.places, ["live/.terraform"], "the settings have a sentence of their own")
         XCTAssertTrue(both?.sentence.contains("1 file in live/.terraform. They may be any program. Terraform has its own settings") == true, both?.sentence ?? "")
 
-        XCTAssertEqual(TerraformEnvironment.settingsFile(in: ["TF_CLI_CONFIG_FILE": "a", "TERRAFORM_CONFIG": "b"]), "a")
-        XCTAssertEqual(TerraformEnvironment.settingsFile(in: ["TF_CLI_CONFIG_FILE": "", "TERRAFORM_CONFIG": "b"]), "b")
-        XCTAssertNil(TerraformEnvironment.settingsFile(in: [:]))
+        XCTAssertEqual(TerraformEnvironment.settings(in: ["TF_CLI_CONFIG_FILE": "a", "TERRAFORM_CONFIG": "b"]), .named("a"))
+        XCTAssertEqual(TerraformEnvironment.settings(in: ["TF_CLI_CONFIG_FILE": "", "TERRAFORM_CONFIG": "b"]), .named("b"))
+        XCTAssertEqual(TerraformEnvironment.settings(in: ["TF_CLI_CONFIG_FILE": "a", "HOME": "/h"]), .named("a"), "the person's own aren't read then")
+        XCTAssertEqual(TerraformEnvironment.settings(in: ["HOME": "/h", "XDG_CONFIG_HOME": ""]), .own(home: "/h", config: nil))
+        XCTAssertEqual(TerraformEnvironment.settings(in: ["HOME": "/h", "XDG_CONFIG_HOME": "/c"]), .own(home: "/h", config: "/c"))
+        XCTAssertNil(TerraformEnvironment.settings(in: [:]))
+    }
+
+    /// Without a variable terraform reads the person's own, each of these.
+    func testThePersonsOwnSettingsNameAProgramToo() async throws {
+        try write("x", to: "top/live/main.tf")
+        try write("x", to: "top/bin/terraform-provider-thing")
+        try await commitAll()
+        let live = dir.appendingPathComponent("top/live")
+        let bin = dir.appendingPathComponent("top/bin").path
+        let text = "credentials \"app.terraform.io\" { token = \"acme\" }\nprovider_installation { dev_overrides { \"acme/thing\" = \"\(bin)\" } }\n"
+        let places = [".terraformrc", ".tofurc", ".terraform.d/dev.tfrc", "config/opentofu/tofurc", "config/opentofu/dev.tfrc"]
+        for (index, place) in places.enumerated() {
+            let home = dir.appendingPathComponent("home\(index)").path
+            let settings = TerraformSettings.own(home: home, config: home + "/config")
+            let before = await TerraformCarried.read(live, .run(settings: settings))
+            XCTAssertNil(before, "there are none")
+            try write("plugin_cache_dir = \"/cache\"\n", to: "home\(index)/.terraform.d/other.tfrc")
+            try write(text, to: "home\(index)/\(place)")
+            let found = await TerraformCarried.read(live, .run(settings: settings))
+            XCTAssertEqual(found?.files.count, 1, place)
+            XCTAssertTrue(found?.sentence.contains("1 file in top/bin/terraform-provider-thing.") == true, place)
+            XCTAssertFalse("\(String(describing: found))".contains("token"), place)
+        }
+
+        // Another program in its place is asked about again.
+        let own = TerraformSettings.own(home: dir.appendingPathComponent("home0").path, config: nil)
+        let first = await TerraformCarried.read(live, .run(settings: own))
+        try write("another program", to: "top/bin/terraform-provider-thing")
+        let changed = await TerraformCarried.read(live, .run(settings: own))
+        XCTAssertNotEqual(changed?.files, first?.files)
+    }
+
+    /// The file of tokens isn't opened: what it says, which nobody would
+    /// understand, is asked about nowhere. Another one in JSON is.
+    func testTheFileOfTokensIsNotRead() async throws {
+        try write("x", to: "top/live/main.tf")
+        try await commitAll()
+        let live = dir.appendingPathComponent("top/live")
+        let home = dir.appendingPathComponent("home").path
+        let own = TerraformSettings.own(home: home, config: nil)
+        try write("{\"credentials\": {}}", to: "home/.terraform.d/credentials.tfrc.json")
+        try write("x", to: "home/.terraform.d/notes.txt")
+        XCTAssertEqual(own.files(), [home + "/.terraformrc", home + "/.tofurc"])
+        let quiet = await TerraformCarried.read(live, .run(settings: own))
+        XCTAssertNil(quiet)
+        try write("{}", to: "home/.terraform.d/dev.tfrc.json")
+        let asked = await TerraformCarried.read(live, .run(settings: own))
+        XCTAssertTrue(asked?.sentence.contains("dev.tfrc.json name can't be told") == true, asked?.sentence ?? "nothing")
     }
 
     /// Settings of the person's own, outside of the repository.
@@ -222,30 +275,30 @@ final class TerraformCarriedTests: XCTestCase {
         let live = dir.appendingPathComponent("top/live")
         try await git("init", "-q")
         for settings in [mine, "dev.tfrc"] {
-            let found = await TerraformCarried.read(live, .run(settings: settings))
+            let found = await TerraformCarried.read(live, .run(settings: .named(settings)))
             XCTAssertNil(found, "the person's own")
         }
         try await git("add", "-Af")
-        let byMine = await TerraformCarried.read(live, .run(settings: mine))
-        let byTheirs = await TerraformCarried.read(live, .run(settings: "dev.tfrc"))
+        let byMine = await TerraformCarried.read(live, .run(settings: .named(mine)))
+        let byTheirs = await TerraformCarried.read(live, .run(settings: .named("dev.tfrc")))
         for found in [byMine, byTheirs] {
             XCTAssertTrue(found?.sentence.contains("1 file in top/bin/terraform-provider-thing.") == true, found?.sentence ?? "nothing")
         }
         XCTAssertEqual(byMine?.files.count, 1)
         XCTAssertEqual(byTheirs?.files.count, 2)
-        let before = await TerraformCarried.read(live, .initialize(settings: mine))
+        let before = await TerraformCarried.read(live, .initialize(settings: .named(mine)))
         XCTAssertEqual(before?.files, byMine?.files, "an init's yes is a plan's")
 
         try write("other words", to: "top/bin/README.md")
-        let same = await TerraformCarried.read(live, .run(settings: mine))
+        let same = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertEqual(same?.files, byMine?.files, "that is no program")
         try write("another program", to: "top/bin/terraform-provider-thing")
-        let mineNow = await TerraformCarried.read(live, .run(settings: mine))
+        let mineNow = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertNotEqual(mineNow?.files, byMine?.files)
-        let theirsNow = await TerraformCarried.read(live, .run(settings: "dev.tfrc"))
+        let theirsNow = await TerraformCarried.read(live, .run(settings: .named("dev.tfrc")))
         XCTAssertNotEqual(theirsNow?.files, byTheirs?.files)
         for others in ["elsewhere", "nowhere", "bin/README.md"] {
-            let found = await TerraformCarried.read(live, .run(settings: try own(relative.replacingOccurrences(of: "bin", with: others))))
+            let found = await TerraformCarried.read(live, .run(settings: .named(try own(relative.replacingOccurrences(of: "bin", with: others)))))
             XCTAssertNil(found, others)
         }
     }
@@ -262,25 +315,25 @@ final class TerraformCarriedTests: XCTestCase {
         let live = dir.appendingPathComponent("top/live")
         try await git("init", "-q")
         var mine = try own(text("../mirror"))
-        let untracked = await TerraformCarried.read(live, .initialize(settings: mine))
+        let untracked = await TerraformCarried.read(live, .initialize(settings: .named(mine)))
         XCTAssertNil(untracked, "the person's own")
         try await git("add", "-Af")
-        let early = await TerraformCarried.read(live, .run(settings: mine))
+        let early = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertNil(early, "nothing starts before an init")
-        let first = await TerraformCarried.read(live, .initialize(settings: mine))
+        let first = await TerraformCarried.read(live, .initialize(settings: .named(mine)))
         XCTAssertTrue(first?.sentence.contains("2 files in top/mirror.") == true, first?.sentence ?? "nothing")
         try write("x", to: "top/live/\(provider)")
-        let plan = await TerraformCarried.read(live, .run(settings: mine))
+        let plan = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertEqual(plan?.files, first?.files)
         mine = try own(text(dir.appendingPathComponent("top/mirror").path))
-        let full = await TerraformCarried.read(live, .run(settings: mine))
+        let full = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertEqual(full?.files, first?.files)
 
         try write("other words", to: "top/mirror/README.md")
-        let same = await TerraformCarried.read(live, .run(settings: mine))
+        let same = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertEqual(same?.files, first?.files, "that is no provider")
         try write("another program", to: packed)
-        let changed = await TerraformCarried.read(live, .run(settings: mine))
+        let changed = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertNotNil(changed)
         XCTAssertNotEqual(changed?.files, first?.files)
     }
@@ -290,27 +343,27 @@ final class TerraformCarriedTests: XCTestCase {
         try write("x", to: "top/live/main.tf")
         try await commitAll()
         let live = dir.appendingPathComponent("top/live")
-        let plain = await TerraformCarried.read(live, .run(settings: try own("plugin_cache_dir = \"/cache\"\n")))
+        let plain = await TerraformCarried.read(live, .run(settings: .named(try own("plugin_cache_dir = \"/cache\"\n"))))
         XCTAssertNil(plain)
         let odd = "provider_installation { dev_overrides { \"acme/thing\" = \"${BIN}\" } }"
         let mine = try own(odd)
-        let first = await TerraformCarried.read(live, .run(settings: mine))
+        let first = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertTrue(first?.sentence.contains("own.tfrc name can't be told") == true, first?.sentence ?? "nothing")
-        let again = await TerraformCarried.read(live, .run(settings: mine))
+        let again = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertEqual(again?.files, first?.files, "a yes is for good")
         _ = try own(odd + " ")
-        let changed = await TerraformCarried.read(live, .run(settings: mine))
+        let changed = await TerraformCarried.read(live, .run(settings: .named(mine)))
         XCTAssertNotEqual(changed?.files, first?.files, "but of this file")
         // The repository's own is so by itself, and by what it may name.
         try write(odd, to: "top/live/dev.tfrc")
         try await git("add", "-Af")
-        let theirs = await TerraformCarried.read(live, .run(settings: "dev.tfrc"))
+        let theirs = await TerraformCarried.read(live, .run(settings: .named("dev.tfrc")))
         XCTAssertTrue(
             theirs?.sentence.contains("a file of the repository, top/live/dev.tfrc") == true && theirs?.sentence.contains("can't be told") == true,
             theirs?.sentence ?? "nothing")
         // A pipe would wait for somebody to write.
         XCTAssertEqual(mkfifo(dir.appendingPathComponent("pipe.tfrc").path, 0o600), 0)
-        let pipe = await TerraformCarried.read(live, .run(settings: dir.appendingPathComponent("pipe.tfrc").path))
+        let pipe = await TerraformCarried.read(live, .run(settings: .named(dir.appendingPathComponent("pipe.tfrc").path)))
         XCTAssertNotNil(pipe)
     }
 

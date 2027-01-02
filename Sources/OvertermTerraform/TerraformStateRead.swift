@@ -238,7 +238,7 @@ package final class TerraformStateRead: ObservableObject, Identifiable {
     /// asked about before (`TerraformMCP.providers`).
     private func carriedRefusal(_ root: URL, environment: [String: String]) async -> String? {
         let providers = TerraformCarriedProviders.shared
-        let scope: TerraformCarried.Scope = reader == .agent ? .root : .run(settings: TerraformEnvironment.settingsFile(in: environment))
+        let scope: TerraformCarried.Scope = reader == .agent ? .root : .run(settings: TerraformEnvironment.settings(in: environment))
         if reader == .person, let carried = await providers.notAgreed(root, scope) {
             let detail = "Reading the values of \(card.name)'s state starts its providers with your credentials. " + carried.sentence
             guard await providers.ask(carried, detail: detail, over: window) else {

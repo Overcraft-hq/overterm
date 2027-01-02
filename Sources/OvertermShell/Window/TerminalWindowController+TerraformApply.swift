@@ -167,7 +167,7 @@ extension TerminalWindowController {
             }
             return facts
         }
-        let settings = TerraformEnvironment.settingsFile(in: read.environmentNow ?? [:])
+        let settings = TerraformEnvironment.settings(in: read.environmentNow ?? [:])
         read.carriedNow = await TerraformCarriedProviders.shared.notAgreed(card.folder, .run(settings: settings))?.sentence
         return read
     }

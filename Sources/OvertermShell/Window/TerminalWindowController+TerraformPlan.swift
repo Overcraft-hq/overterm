@@ -300,7 +300,7 @@ extension TerminalWindowController {
         let profile = AppEnvironment.guardsTerraform ? nil : ShellEnvironment.known()?["AWS_PROFILE"].flatMap { $0.isEmpty ? nil : $0 }
         // What came with the repository and would be started: asked once for each content, whoever plans.
         let providers = TerraformCarriedProviders.shared
-        let ownSettings = await TerraformPanelModel.blocking { TerraformEnvironment.settingsFile() }
+        let ownSettings = await TerraformPanelModel.blocking { TerraformEnvironment.settings() }
         let carried = await providers.read(card.folder, .run(settings: ownSettings))
         let carriedIsNew = carried.map { !providers.isAgreed($0) } ?? false
         if !agentAllowed || carriedIsNew,
@@ -481,7 +481,7 @@ extension TerminalWindowController {
 
     /// What of the repository's own is there for an init of `card`'s root, or was before it.
     private static func terraformInitCarries(_ card: TerraformRootCard) async -> TerraformCarried? {
-        let settings = await TerraformPanelModel.blocking { TerraformEnvironment.settingsFile() }
+        let settings = await TerraformPanelModel.blocking { TerraformEnvironment.settings() }
         return await TerraformCarriedProviders.shared.read(card.folder, .initialize(settings: settings))
     }
 

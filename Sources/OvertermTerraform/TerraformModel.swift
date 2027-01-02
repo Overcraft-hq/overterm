@@ -538,7 +538,7 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
         }
         defer { if let cacheKey { registry.release(cacheKey) } }
         // What was asked about is what runs: it may have waited for its turn for minutes.
-        let settings = TerraformEnvironment.settingsFile(in: environment)
+        let settings = TerraformEnvironment.settings(in: environment)
         if let why = await TerraformCarriedProviders.shared.refusal(card.name, root, kind == .plan ? .run(settings: settings) : .initialize(settings: settings)) {
             return refuse(why)
         }

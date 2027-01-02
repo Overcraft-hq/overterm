@@ -15494,7 +15494,11 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     program — and, whoever's file that is, what it names of the repository:
     the programs in a `dev_overrides` folder, the providers in a
     `filesystem_mirror`, packed ones too, of which an init leaves a copy and
-    no link. `TerraformChosen` reads these two and keeps nothing else: the
+    no link. Where no variable names one, the person's own files count
+    the same (`TerraformSettings`): `~/.terraformrc`, `~/.tofurc`, OpenTofu's in
+    `XDG_CONFIG_HOME`, and the `*.tfrc` and `*.tfrc.json` in `~/.terraform.d`, all
+    but `credentials.tfrc.json`, which holds tokens alone and is never opened.
+    `TerraformChosen` reads these two settings and keeps nothing else: a
     file may hold tokens. It is strict: what it doesn't understand (JSON, a
     variable, a template) is asked about. `Scope` says what is to start them. What git
     or the disk can't answer is asked about (`isUnsure`), never passed over.
@@ -15508,9 +15512,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     (`refusal`); an apply is, too (`TerraformApplyFacts.carriedNow`).
     terraform-ls waits for a yes, and one that runs is ended when such a
     file comes or changes (`settle`, over a `DirectoryWatcher` of the
-    checkout and git's index), until the person says yes at Validate. Not
-    seen: what `~/.terraformrc` and `~/.terraform.d/*.tfrc` name, which
-    Overterm never opens.
+    checkout and git's index), until the person says yes at Validate.
   - **Runs** (`TerraformRun.short`): a `ProcessGroup` child, cwd the
     folder (never `-chdir`), stdin from a pipe written off the thread
     (`F_SETNOSIGPIPE`), output bounded (1 MB, stderr 64 KB), 30 s then

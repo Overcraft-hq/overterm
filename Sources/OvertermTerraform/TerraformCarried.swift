@@ -40,11 +40,11 @@ package struct TerraformCarried: Equatable, Sendable {
         /// terraform has its own settings from (`TerraformEnvironment.settingsFile`):
         /// that can name a program for a provider, and no init is needed
         /// (`TerraformChosen`).
-        case run(settings: String?)
+        case run(settings: TerraformSettings?)
         /// An init with those: what is there for it to take counts already.
-        case initialize(settings: String?)
+        case initialize(settings: TerraformSettings?)
 
-        var settings: String? {
+        var settings: TerraformSettings? {
             switch self {
             case .root, .checkout: nil
             case .run(let settings), .initialize(let settings): settings
@@ -107,7 +107,10 @@ package struct TerraformCarried: Equatable, Sendable {
         var looks = TerraformCarriedLooks(top: ground.top)
         do {
             if ground.hasInit { try await looks.all(in: ground.folder, scope) }
-            if let settings = scope.settings { try await looks.settings(settings, from: ground.folder, hasInit: ground.hasInit || scope.isInit) }
+            if let settings = scope.settings {
+                guard let files = await TerraformPanelModel.blocking({ settings.files() }) else { throw TerraformCarriedLooks.Unsure() }
+                for file in files { try await looks.settings(file, from: ground.folder, hasInit: ground.hasInit || scope.isInit) }
+            }
         } catch {
             return TerraformCarried(files: ["\(ground.folder) can't be told"], isUnsure: true)
         }
@@ -164,7 +167,7 @@ package struct TerraformCarried: Equatable, Sendable {
 
 /// What was found so far. What it throws: nobody can say.
 private struct TerraformCarriedLooks {
-    private struct Unsure: Error {}
+    fileprivate struct Unsure: Error {}
 
     /// From `providers`: its host, namespace, type, version, platform, and the files there.
     private static let deepest = 6
@@ -264,7 +267,8 @@ private struct TerraformCarriedLooks {
         let path = full(named)
         // They have a sentence of their own.
         let (places, count) = (found.places, found.files.count)
-        found.settings = try await leads(path)
+        let theirs = try await leads(path)
+        found.settings = found.settings ?? theirs
         found.places = places
         let chosen: TerraformChosen
         switch await TerraformPanelModel.blocking({ Self.settings(at: path) }) {
@@ -272,11 +276,11 @@ private struct TerraformCarriedLooks {
         case .chosen(let read): chosen = read
         case .untold(let file):
             found.files.insert(file)
-            found.untold = found.settings ?? path
+            found.untold = found.untold ?? theirs ?? path
             chosen = TerraformChosen()
         case .unsure: throw Unsure()
         }
-        found.settingsFiles = found.files.count - count
+        found.settingsFiles += found.files.count - count
         for programs in chosen.overrides { try await self.programs(full(programs)) }
         if hasInit { for mirror in chosen.mirrors { try await self.mirror(full(mirror)) } }
     }
