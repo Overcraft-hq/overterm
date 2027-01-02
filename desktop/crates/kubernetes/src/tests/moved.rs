@@ -66,6 +66,27 @@ fn a_page_goes_to_no_other_where_its_context_is_gone(cx: &mut TestAppContext) {
     files.0.until("it goes on", |it| it.names().len() == 2);
 }
 
+/// The sheet was open meanwhile.
+#[gpui::test]
+fn a_tasks_terminal_goes_to_the_context_that_was_offered(cx: &mut TestAppContext) {
+    let mut files = Files::new(cx);
+    let (clusters, here) = (files.0.clusters.clone(), files.1.clone());
+    let offered = clusters.update(&mut files.0.cx, |it, cx| it.for_tasks(&here, cx));
+    let offered = files.0.cx.foreground_executor().clone().block_test(offered).unwrap();
+    let way = offered.choices.into_iter().find(|it| it.name == "fake-dev").unwrap().way;
+    let pin = |files: &mut Files, way: Option<&str>| {
+        let pin =
+            clusters.update(&mut files.0.cx, |it, cx| it.task_pin("fake-dev", way, &here, cx));
+        files.0.cx.foreground_executor().clone().block_test(pin)
+    };
+    assert_eq!(pin(&mut files, Some(&way)).unwrap().way.as_ref(), Some(&way));
+    std::fs::remove_file(files.1.join("user")).unwrap();
+    let why = pin(&mut files, Some(&way)).unwrap_err();
+    assert!(why.contains("fake-dev isn't the cluster and user you picked any more"), "{why}");
+    // One that is known by its name alone is whatever has it.
+    assert_ne!(pin(&mut files, None).unwrap().way.unwrap(), way);
+}
+
 #[gpui::test]
 fn a_yes_to_a_terminal_is_for_the_context_that_was_asked_about(cx: &mut TestAppContext) {
     for is_moved in [false, true] {

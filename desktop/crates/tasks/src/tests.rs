@@ -516,7 +516,13 @@ fn the_branchs_note_is_offered_as_what_to_do(cx: &mut TestAppContext) {
 fn a_task_may_go_to_a_cluster(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx);
     let offered = Contexts {
-        choices: vec![("dev".into(), "dev · shop".into()), ("stage".into(), "stage".into())],
+        choices: [("dev", "dev · shop"), ("stage", "stage")]
+            .map(|(name, title)| Choice {
+                name: name.into(),
+                title: title.into(),
+                way: format!("to {name}"),
+            })
+            .to_vec(),
         suggested: Some("dev".into()),
         note: None,
     };
@@ -527,29 +533,32 @@ fn a_task_may_go_to_a_cluster(cx: &mut TestAppContext) {
         stage.sheet.update(stage.cx, |it, cx| {
             it.kept(Ok(vec![preset]), None, cx);
             it.pick(Some("Ours"), cx);
-            (it.pinned.context().cloned(), it.presets.notes.len())
+            (it.pinned.asked(), it.presets.notes.len())
         })
     };
     // One that a preset wants is there from the start, and looked for once they are read.
-    assert_eq!(pick(&mut stage, Some("gone")), (Some("gone".into()), 0));
+    let asked =
+        |name: &str, way: Option<&str>| Some(Asked { name: name.into(), way: way.map(Into::into) });
+    // By its name alone: no more is known of it.
+    assert_eq!(pick(&mut stage, Some("gone")), (asked("gone", None), 0));
     stage.sheet.update(stage.cx, |it, cx| {
         it.set_contexts(offered.clone(), cx);
-        assert_eq!((it.pinned.context(), it.presets.notes.len()), (None, 1));
+        assert_eq!((it.pinned.asked(), it.presets.notes.len()), (None, 1));
         // It stays in the preset all the same.
         assert_eq!(it.as_kept("Ours", cx).kube_context.as_deref(), Some("gone"));
     });
-    assert_eq!(pick(&mut stage, Some("stage")), (Some("stage".into()), 0));
+    assert_eq!(pick(&mut stage, Some("stage")), (asked("stage", Some("to stage")), 0));
     assert_eq!(pick(&mut stage, None), (None, 0));
     stage.sheet.update(stage.cx, |it, cx| {
         it.pinned = Default::default();
         it.set_contexts(offered, cx);
-        assert_eq!(it.pinned.context().unwrap(), "dev");
+        assert_eq!(it.pinned.asked(), asked("dev", Some("to dev")));
     });
     stage.cx.simulate_input("feat/cart");
     stage.clicks("context 2");
     assert_eq!(pick_of(&mut stage).as_deref(), Some("stage"));
     stage.clicks("create");
-    assert_eq!(stage.made().1.context.as_deref(), Some("stage"));
+    assert_eq!(stage.made().1.context, asked("stage", Some("to stage")));
 }
 
 fn pick_of(stage: &mut Stage) -> Option<String> {

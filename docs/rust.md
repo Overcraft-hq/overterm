@@ -4660,9 +4660,10 @@ cluster, kind and namespaces it looks at.
   `snippet`), and runs in a tab pinned to that context. On production its line is asked first,
   each time.
 - **A new task's terminal goes to a cluster**: the sheet offers the contexts that aren't marked as
-  production, the one that the repository is bound to first and chosen; a preset keeps its own. The
-  terminal is pinned before the setup and the agent begin. Where it can't be, they wait for the
-  person: a `kubectl` of theirs would go to the current context.
+  production, the one that the repository is bound to first and chosen; a preset keeps its own, by
+  name. The terminal is pinned before the setup and the agent begin. Where it can't be, they wait
+  for the person: a `kubectl` of theirs would go to the current context. It can't be either where
+  the name leads elsewhere by then than as it was offered.
 - **What is checked out is followed until it has got there**: beside each that deploys the
   checkout's manifests and hasn't applied its commit, Follow until `<commit>` asks for that
   object alone every ten seconds, for half an hour (`lands`, `follows`). The tab it began in is

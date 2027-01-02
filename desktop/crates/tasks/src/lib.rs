@@ -48,7 +48,7 @@ use overterm_window::ChromeTheme;
 pub use board::{BOARD, Board, panels};
 pub use comparison::{COMPARISON, Comparison};
 pub use container::Containers;
-pub use contexts::Contexts;
+pub use contexts::{Asked, Choice, Contexts};
 pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
 
 /// Git isn't asked for each letter.
@@ -108,7 +108,7 @@ pub struct Request {
     /// The one that the fields came from. The setup is its, then, and not the repository's.
     pub preset: Option<String>,
     /// The Kubernetes context that its terminal goes to. None: the person's current one.
-    pub context: Option<String>,
+    pub context: Option<Asked>,
     /// The saved layout that is opened beside its tab, by name.
     pub layout: Option<String>,
     /// Those that were asked for together, to be compared, have the same.
@@ -514,7 +514,7 @@ impl NewTask {
                 .unwrap_or_default(),
             setup: self.setup(cx),
             preset: self.presets.picked.clone(),
-            context: self.pinned.context().cloned(),
+            context: self.pinned.asked(),
             layout: self.layout.clone().filter(|_| is_one),
             comparison: None,
             unported: None,

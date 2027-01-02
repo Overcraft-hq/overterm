@@ -28,7 +28,7 @@ use overterm_agents::screen::Screen;
 use overterm_disk::git::Program;
 use overterm_field::here;
 use overterm_git::program::Git;
-use overterm_kubernetes::{Clusters, TaskContexts};
+use overterm_kubernetes::{Clusters, TaskContext, TaskContexts};
 use overterm_layout::{Opening, TabId};
 use overterm_platform::{Folder, Platform};
 use overterm_saved_layouts::SavedLayout;
@@ -41,7 +41,7 @@ use overterm_tasks::setup::{Setup, Setups};
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
 use overterm_tasks_view::{
-    Contexts, Fill, NewTask, Offer, Request, TaskEvent, changed, show_comparison,
+    Choice, Contexts, Fill, NewTask, Offer, Request, TaskEvent, changed, show_comparison,
 };
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
@@ -306,6 +306,8 @@ fn show(
     let read = sheet.downgrade();
     cx.spawn(async move |_, cx| {
         let Some(TaskContexts { choices, suggested, note }) = contexts.await else { return };
+        let choice = |TaskContext { name, title, way }| Choice { name, title, way };
+        let choices = choices.into_iter().map(choice).collect();
         let contexts = Contexts { choices, suggested, note };
         let _ = read.update(cx, |it, cx| it.set_contexts(contexts, cx));
     })
@@ -503,7 +505,7 @@ async fn goes_there(
     let pinned = pins(clusters, terminal, context, &request.repository, cx).await?;
     let Err(why) = pinned else { return Some(()) };
     let question = Question {
-        title: format!("This terminal doesn’t go to {context}.").into(),
+        title: format!("This terminal doesn’t go to {}.", context.name).into(),
         words: format!(
             "{why} {} wait: a kubectl of theirs would go to your current context.",
             match layout {

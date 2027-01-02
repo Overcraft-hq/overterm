@@ -15,12 +15,20 @@ use crate::terminal::pin_to;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TaskContexts {
-    /// Each one's name, and what the person calls it.
-    pub choices: Vec<(String, String)>,
+    pub choices: Vec<TaskContext>,
     /// The repository's own.
     pub suggested: Option<String>,
     /// Why that isn't there.
     pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskContext {
+    pub name: String,
+    /// What the person calls it, and the namespace.
+    pub title: String,
+    /// Where it leads, for [`Clusters::task_pin`].
+    pub way: String,
 }
 
 impl Clusters {
@@ -60,7 +68,11 @@ impl Clusters {
             }
             let namespace = bound.map(|it| it.namespace.as_str()).or(context.opens_in());
             let at = namespace.map(|it| format!(" · {it}")).unwrap_or_default();
-            let choice = (context.name.clone(), format!("{}{at}", context.title()));
+            let choice = TaskContext {
+                name: context.name.clone(),
+                title: format!("{}{at}", context.title()),
+                way: context.way(),
+            };
             if bound.is_some() {
                 offered.suggested = Some(context.name.clone());
                 offered.choices.insert(0, choice);
@@ -71,10 +83,12 @@ impl Clusters {
         offered
     }
 
-    /// Where a task's terminal is to go, by the files and the marks as they are now.
+    /// Where a task's terminal is to go, by the files and the marks as they are now. `way`:
+    /// where the context led as it was offered. Without it its name is all that is known.
     pub fn task_pin(
         &mut self,
         context: &str,
+        way: Option<&str>,
         repository: &Path,
         cx: &mut Cx<Self>,
     ) -> Task<Result<SavedPin, String>> {
@@ -82,6 +96,7 @@ impl Clusters {
             return Task::ready(Err("Kubernetes is turned off in Settings.".into()));
         }
         let (read, name) = (self.read_through(cx), context.to_owned());
+        let way = way.map(str::to_owned);
         let (own, repository) = (Own(self.platform().clone()), repository.to_owned());
         cx.spawn(async move |this, cx| {
             if !read.await {
@@ -97,6 +112,9 @@ impl Clusters {
                         "{} is production: no task's terminal goes there.",
                         context.title()
                     ));
+                }
+                if way.is_some_and(|it| it != context.way()) {
+                    return Err(context.moved());
                 }
                 let bound = it.bindings.of(&own).filter(|it| it.context == name);
                 let namespace = bound.map(|it| it.namespace.as_str());
