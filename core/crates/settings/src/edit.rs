@@ -3,7 +3,106 @@
 //! comments and order included, stays. Line for line what the Swift app does
 //! (`SettingsJSON.setting`): the two apps write the same file.
 
-use crate::trim_spaces;
+use serde_json::{Map, Value};
+
+use crate::{read, trim_spaces};
+
+/// `text` with `key` set to `json`, or without it where that is `None`, sure to have happened:
+/// in place where the text allows, by [`setting`]'s lines first, then the member itself,
+/// wherever it stands on its line and however often. Each is read again before it counts.
+///
+/// Every other key stays, one Overterm doesn't know and a value it can't use too. The comments
+/// go only where no edit in place gets it right and the file is written whole. `None` where
+/// the text doesn't parse.
+pub fn edited(
+    text: &str,
+    key: &str,
+    json: Option<&str>,
+    members: Option<&[(String, String)]>,
+) -> Option<String> {
+    let mut wanted = read::object(text).ok()?;
+    match json {
+        Some(json) => _ = wanted.insert(key.to_owned(), read::value(json).ok()??),
+        None => _ = wanted.remove(key),
+    }
+    let is_done = |edited: &String| {
+        // Written twice, another reader may go by the other one.
+        let times =
+            |(_, all): (usize, Vec<read::Member>)| all.iter().filter(|it| it.name == key).count();
+        read::object(edited).is_ok_and(|it| it == wanted)
+            && read::members(edited).is_none_or(|it| times(it) <= 1)
+    };
+    setting(text, key, json, members)
+        .filter(is_done)
+        .or_else(|| member(text, key, json).filter(is_done))
+        // Nothing but comments yet: they stay above.
+        .or_else(|| member(&format!("{text}\n{{\n}}\n"), key, json).filter(is_done))
+        .or_else(|| Some(whole(&wanted)).filter(is_done))
+}
+
+/// What a file holds, and not only what Overterm understands of it, a line each.
+fn whole(object: &Map<String, Value>) -> String {
+    let mut lines: Vec<String> =
+        object.iter().map(|(key, it)| format!("  {}: {it}", Value::from(key.as_str()))).collect();
+    lines.sort_unstable();
+    if lines.is_empty() { "{\n}\n".to_owned() } else { format!("{{\n{}\n}}\n", lines.join(",\n")) }
+}
+
+/// The member itself changed, taken out or added: all around it stays, on its own line too.
+/// Of a key that is written several times one is left.
+fn member(text: &str, key: &str, json: Option<&str>) -> Option<String> {
+    let mut text = text.to_owned();
+    loop {
+        let (open, all) = read::members(&text)?;
+        let same: Vec<usize> = (0..all.len()).filter(|at| all[*at].name == key).collect();
+        let Some(json) = json else {
+            let Some(first) = same.first() else { return Some(text) };
+            take_out(*first, &all, &mut text);
+            continue;
+        };
+        if same.len() > 1 {
+            take_out(same[0], &all, &mut text);
+            continue;
+        }
+        let written = format!("{}: {json}", Value::from(key));
+        if let Some(only) = same.first() {
+            text.replace_range(all[*only].value.clone(), json);
+        } else if let Some(last) = all.last() {
+            text.insert_str(last.value.end, &format!(", {written}"));
+        } else {
+            text.insert_str(open + 1, &format!(" {written} "));
+        }
+        return Some(text);
+    }
+}
+
+/// Takes a member out with one comma: the one after it, else the one before. A comment beside
+/// it stays; a line that is left with nothing goes.
+fn take_out(index: usize, all: &[read::Member], text: &mut String) {
+    let it = &all[index];
+    let before = || index.checked_sub(1).and_then(|at| all[at].comma);
+    let mut at = it.start;
+    // The later one first: the places before it hold.
+    match (it.comma, before()) {
+        (Some(after), _) => {
+            text.remove(after);
+            text.replace_range(it.start..it.value.end, "");
+        }
+        (None, Some(comma)) => {
+            text.replace_range(it.start..it.value.end, "");
+            text.remove(comma);
+            at -= 1;
+        }
+        (None, None) => text.replace_range(it.start..it.value.end, ""),
+    }
+    let start = text[..at].rfind('\n').map_or(0, |it| it + 1);
+    let end = text[at..].find('\n').map_or(text.len(), |it| at + it + 1);
+    if start > 0 && end < text.len() && text[start..end].trim().is_empty() {
+        text.replace_range(start..end, "");
+    } else if text[at..].starts_with(' ') && text[..at].ends_with(' ') {
+        text.remove(at);
+    }
+}
 
 /// `text` with `key` set to `json` (a JSON value as text), or removed when
 /// `json` is `None`.
@@ -17,8 +116,9 @@ use crate::trim_spaces;
 /// it, and those before the closing bracket stay there. Without `members`
 /// such a value becomes `json`'s one line.
 ///
-/// `None` when the text isn't laid out so (a one-line object, say): the
-/// caller then writes the whole file instead.
+/// `None` when the text isn't laid out so (a one-line object, say). It goes by lines
+/// alone, so it may be wrong where one holds several keys: [`edited`] looks at what came
+/// of it.
 pub fn setting(
     text: &str,
     key: &str,

@@ -188,3 +188,28 @@ fn servers_added_here() {
         }
     });
 }
+
+#[test]
+fn added_servers_that_cant_be_read_are_kept_beside_the_new_ones() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("MCPServers.json");
+    let broken = r#"[{"name": "mine", "kind": "http", "url": 7}]"#;
+    fs::write(&file, broken).unwrap();
+    let added = AddedServers { file: file.clone(), secrets: Arc::new(MemorySecrets::new()) };
+    assert!(added.load().is_empty());
+    assert_eq!(fs::read_to_string(&file).unwrap(), broken, "only looked at");
+    let server = ServerConfig {
+        name: "new".into(),
+        source: Source::Overterm,
+        transport: Transport::Http { url: "http://mcp.test".into(), headers: BTreeMap::new() },
+        directory: None,
+    };
+    for _ in 0..2 {
+        added.save(std::slice::from_ref(&server)).unwrap();
+        assert_eq!(added.load().len(), 1);
+        let names = fs::read_dir(folder.path()).unwrap().map(|it| it.unwrap().path());
+        let aside: Vec<_> = names.filter(|it| *it != file).collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(fs::read_to_string(&aside[0]).unwrap(), broken);
+    }
+}

@@ -416,7 +416,7 @@ impl ApiPage {
         };
         let asks = Confirmation {
             title: format!("Run “{}” on production?", item.name).into(),
-            scope: Some(crate::marks::scope(&environment, &collection.name).into()),
+            scope: Some(self.hub.read(cx).scope(&environment, &collection.name).into()),
             is_grave: true,
             lines: vec![format!("{count}{changing}. Type “{environment}” to run them.").into()],
             typed: Some(environment.into()),

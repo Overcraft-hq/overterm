@@ -422,7 +422,7 @@ impl Host for Editing {
         let readings = self.panes.read(cx).readings().clone();
         let folders = self.launch.platform.folders();
         let browser_files = overterm_browser_column::Files {
-            history: folders.path(Folder::Support).join("BrowserHistory.sqlite"),
+            history: folders.path(Folder::Support).join(overterm_browser::history_store::FILE),
             permissions: folders.path(Folder::Support).join("browser-site-permissions.json"),
             content_rules: folders.path(Folder::Support).join("WebKit").join("ContentRuleLists"),
             downloads: folders.path(Folder::Downloads).to_owned(),

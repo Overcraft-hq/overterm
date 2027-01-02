@@ -40,10 +40,9 @@ pub trait Files {
 enum Trust {
     /// The file at the first launch that keeps a record.
     All,
-    /// The app's own edit of these keys (a set, a reset, Revert); the others
-    /// as the file has them. Who, for the history: none for Revert, which
-    /// keeps its own event.
-    Keys(BTreeSet<String>, Option<Writer>),
+    /// The app's own edit of these keys (a set, a reset); the others as the
+    /// file has them. Who, for the history.
+    Keys(BTreeSet<String>, Writer),
     /// The JSON view's Save: a security setting is the person's own only
     /// where the text changes it from the file before (`None`: that file
     /// didn't parse, so nothing is); the rest held as an outside edit.
@@ -202,19 +201,14 @@ impl<F: Files> Store<F> {
             return false;
         }
         let current = self.file_text();
-        let mut all = self.values.clone();
-        match &stored {
-            Some(value) => all.insert(key.to_owned(), value.clone()),
-            None => all.remove(key),
-        };
         let json = stored.as_ref().map(Value::json);
         let members = stored.as_ref().and_then(Value::members);
-        let text = edit::setting(&current, key, json.as_deref(), members.as_deref())
-            .unwrap_or_else(|| text_of(&all));
+        let text = edit::edited(&current, key, json.as_deref(), members.as_deref());
+        let Some(text) = text else { return false };
         if !self.write(&text) {
             return false;
         }
-        self.apply(&text, Trust::Keys([key.to_owned()].into(), Some(by)));
+        self.apply(&text, Trust::Keys([key.to_owned()].into(), by));
         true
     }
 
@@ -239,13 +233,9 @@ impl<F: Files> Store<F> {
         let current = self.file_text();
         let mut text = Some(current.clone());
         for key in &known {
-            text = text.and_then(|text| edit::setting(&text, key, None, None));
+            text = text.and_then(|text| edit::edited(&text, key, None, None));
         }
-        let mut all = self.values.clone();
-        for key in &known {
-            all.remove(*key);
-        }
-        let written = text.unwrap_or_else(|| text_of(&all));
+        let Some(written) = text else { return false };
         if written == current && !known.iter().any(|key| self.held.contains_key(*key)) {
             return true;
         }
@@ -253,7 +243,7 @@ impl<F: Files> Store<F> {
             return false;
         }
         let keys = known.iter().map(|key| (*key).to_owned()).collect();
-        self.apply(&written, Trust::Keys(keys, Some(by)));
+        self.apply(&written, Trust::Keys(keys, by));
         true
     }
 
@@ -306,20 +296,23 @@ impl<F: Files> Store<F> {
             let json = change.before.as_ref().map(Value::json);
             let members = change.before.as_ref().and_then(Value::members);
             text = text.and_then(|text| {
-                edit::setting(&text, &change.key, json.as_deref(), members.as_deref())
+                edit::edited(&text, &change.key, json.as_deref(), members.as_deref())
             });
         }
-        let written = text.unwrap_or_else(|| text_of(&self.values));
+        let Some(written) = text else { return };
         if !self.write(&written) {
             return;
         }
+        // Read as anyone's: what isn't as before in it is held on, never called trusted.
+        self.apply(&written, Trust::Outside);
         let now = history::now();
-        let events = shown.values().map(|it| {
+        let back = shown.values().filter(|it| !self.held.contains_key(&it.key));
+        let events = back.map(|it| {
             let (from, to) = (it.proposed.as_ref(), it.current.as_ref());
             Event::make(&it.key, history::Kind::Reverted, None, from, to, now.clone())
         });
-        self.remember(events.collect());
-        self.apply(&written, Trust::Keys(shown.keys().cloned().collect(), None));
+        let events = events.collect();
+        self.remember(events);
     }
 
     /// How many events this store added to the history.
@@ -407,7 +400,7 @@ impl<F: Files> Store<F> {
         let mut next_held = BTreeMap::new();
         let mut events = Vec::new();
         let writer = match &trust {
-            Trust::Keys(_, writer) => *writer,
+            Trust::Keys(_, writer) => Some(*writer),
             Trust::SavedText(_) => Some(Writer::SETTINGS_JSON),
             Trust::All | Trust::Outside => None,
         };
@@ -487,8 +480,7 @@ fn set_or_remove(map: &mut BTreeMap<String, Value>, key: &str, value: Option<Val
     };
 }
 
-/// A whole file holding `values`, sorted: for a new file, or when the text
-/// can't be edited in place.
+/// A whole file holding `values`, sorted: for a new file.
 pub fn text_of(values: &BTreeMap<String, Value>) -> String {
     if values.is_empty() {
         return EMPTY.to_owned();

@@ -128,7 +128,7 @@ impl Value {
     /// A list's items or entries' entries, each what tells it from the
     /// others (the item, the entry's name) and its JSON, for a value a person
     /// wrote over several lines, written back one a line with the comments of
-    /// those still there ([`crate::edit::setting`]). `None` for a plain value.
+    /// those still there ([`crate::edit::edited`]). `None` for a plain value.
     pub fn members(&self) -> Option<Vec<(String, String)>> {
         match self {
             Value::List(items) => Some(items.iter().map(|it| (it.clone(), quoted(it))).collect()),

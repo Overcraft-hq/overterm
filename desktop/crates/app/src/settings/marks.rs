@@ -158,9 +158,9 @@ impl About {
         }
     }
 
-    /// All of it as it was, also what nobody understands. Not by the store's own way
-    /// (`Store::revert`): in a file of one line it leaves a setting that is to go, and takes
-    /// it for the person's. This is read as somebody else's, so what isn't as before is held.
+    /// All of it as it was, also what nobody understands, which the store's own way
+    /// (`Store::revert`) knows nothing of. It is read as somebody else's, so what isn't as
+    /// before is held.
     pub fn take_back(&self, store: &mut Store<Disk>) {
         if !self.stands(store) || !store.files().is_whole() {
             return;
@@ -190,20 +190,11 @@ fn with(
     members: Option<&[(String, String)]>,
 ) -> String {
     let value = value.and_then(|it| serde_json::from_str::<serde_json::Value>(it).ok());
-    let is_so = |text: &String| read::object(text).is_ok_and(|it| it.get(key) == value.as_ref());
-    if is_so(&text.to_owned()) {
+    if read::object(text).is_ok_and(|it| it.get(key) == value.as_ref()) {
         return text.to_owned();
     }
     let json = value.as_ref().map(ToString::to_string);
-    if let Some(text) = edit::setting(text, key, json.as_deref(), members).filter(is_so) {
-        return text;
-    }
-    let mut object = read::object(text).unwrap_or_default();
-    match value {
-        Some(value) => _ = object.insert(key.to_owned(), value),
-        None => _ = object.remove(key),
-    }
-    serde_json::to_string_pretty(&object).map_or_else(|_| text.to_owned(), |it| it + "\n")
+    edit::edited(text, key, json.as_deref(), members).unwrap_or_else(|| text.to_owned())
 }
 
 /// The person sets a mark in the app, whatever stood there.

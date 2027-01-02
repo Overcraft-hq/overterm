@@ -169,14 +169,18 @@ pub struct PortStore {
     folder: PathBuf,
     /// The folder as given and as a real path: what a path of ours starts with.
     roots: Vec<String>,
+    /// There is an index, and it couldn't be opened.
+    is_unread: bool,
     pub overrides: BTreeMap<String, Override>,
 }
 
 impl PortStore {
     /// Reads the index and nothing else: nothing is written until something
-    /// is saved, forgotten or pruned. One that can't be read is set aside.
+    /// is saved, forgotten or pruned. One that can't be read is set aside,
+    /// at the latest before another is written.
     pub fn open(folder: &Path) -> PortStore {
         let index = folder.join("index.json");
+        let mut is_unread = false;
         let overrides = match overterm_platform::kept::read(&index, MOST) {
             Ok(Some(bytes)) => match serde_json::from_slice::<Vec<Override>>(&bytes) {
                 Ok(list) => list.into_iter().map(|it| (it.folder.clone(), it)).collect(),
@@ -186,9 +190,14 @@ impl PortStore {
                     BTreeMap::new()
                 }
             },
-            _ => BTreeMap::new(),
+            Ok(None) => BTreeMap::new(),
+            Err(_) => {
+                is_unread = true;
+                BTreeMap::new()
+            }
         };
-        let mut store = PortStore { folder: folder.to_path_buf(), roots: Vec::new(), overrides };
+        let folder = folder.to_path_buf();
+        let mut store = PortStore { folder, roots: Vec::new(), is_unread, overrides };
         store.update_roots();
         store
     }
@@ -360,25 +369,36 @@ impl PortStore {
         self.overrides = next;
     }
 
-    /// The overrides of folders that are gone (a worktree removed).
-    pub fn prune(&mut self) {
-        let gone: Vec<String> =
-            self.overrides.keys().filter(|it| !Path::new(it).exists()).cloned().collect();
-        if gone.is_empty() {
-            return;
-        }
-        for folder in gone {
-            if let Some(old) = self.overrides.remove(&folder) {
-                let _ = std::fs::remove_file(self.file_of(&old));
-            }
-        }
-        let next = self.overrides.clone();
-        let _ = self.write(&next);
+    /// The overrides whose folder was deleted (a worktree removed), and not one on a disk
+    /// that isn't connected. It asks the disks, so never on the interface's thread.
+    pub fn gone(&self) -> Vec<Override> {
+        let is_gone = |it: &&Override| overterm_platform::is_deleted(Path::new(&it.folder));
+        self.overrides.values().filter(is_gone).cloned().collect()
     }
 
-    fn write(&self, overrides: &BTreeMap<String, Override>) -> std::io::Result<()> {
+    /// Forgets those that [`gone`](Self::gone) found, but for one made anew since.
+    pub fn prune(&mut self, gone: &[Override]) {
+        let mut next = self.overrides.clone();
+        next.retain(|_, it| !gone.contains(it));
+        if next.len() == self.overrides.len() || self.write(&next).is_err() {
+            return;
+        }
+        for old in self.overrides.values().filter(|it| !next.contains_key(&it.folder)) {
+            let _ = std::fs::remove_file(self.file_of(old));
+        }
+        self.overrides = next;
+    }
+
+    fn write(&mut self, overrides: &BTreeMap<String, Override>) -> std::io::Result<()> {
+        let index = self.folder.join("index.json");
+        if self.is_unread {
+            match overterm_platform::kept::set_aside(&index, Timestamp::now().as_second()) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => self.is_unread = false,
+            }
+        }
         let list: Vec<&Override> = overrides.values().collect();
         let bytes = serde_json::to_vec_pretty(&list).map_err(std::io::Error::other)?;
-        overterm_platform::kept::write(&self.folder.join("index.json"), &bytes)
+        overterm_platform::kept::write(&index, &bytes)
     }
 }

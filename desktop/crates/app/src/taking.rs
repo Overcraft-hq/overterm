@@ -8,11 +8,11 @@
 //!   which `settings` holds and asks about.
 //! - The shipped app's tabs come only when they are asked for.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use gpui::{App, AsyncApp, Context, PromptLevel, Window, WindowHandle, actions};
-use overterm_import::{Import, Standing, Taken, What};
+use overterm_import::{Import, Standing, Taken, What, Wishes};
 use overterm_platform::Platform;
 use overterm_window::{Corner, Workspace, windows};
 
@@ -37,6 +37,15 @@ pub struct Taking {
     /// None: there is nowhere that the shipped app could have anything.
     import: Option<Arc<Mutex<Import>>>,
     taken: Arc<Taken>,
+    /// With the histories, which are taken beside the interface.
+    all: Arc<OnceLock<Taken>>,
+}
+
+/// The histories that the person keeps here.
+fn wishes(editing: &Editing, cx: &App) -> Wishes {
+    let settings = editing.settings.read(cx);
+    let browser = settings.browser();
+    Wishes { pages: browser.history.then_some(browser.history_days), clips: settings.clipboard() }
 }
 
 /// How it all is when somebody asks.
@@ -52,11 +61,11 @@ impl Taking {
         match Import::new(platform) {
             Ok(mut import) => {
                 let taken = Arc::new(import.at_start());
-                Self { import: Some(Arc::new(Mutex::new(import))), taken }
+                Self { import: Some(Arc::new(Mutex::new(import))), taken, all: Arc::default() }
             }
             Err(error) => {
                 eprintln!("overterm: nothing can be taken from Overterm: {error}");
-                Self { import: None, taken: Arc::default() }
+                Self { import: None, taken: Arc::default(), all: Arc::default() }
             }
         }
     }
@@ -82,12 +91,24 @@ impl Taking {
         Some(cx.background_executor().spawn(work).await)
     }
 
-    /// Says what this start took, once, when nothing else is said there.
+    /// Takes the histories, then says what this start took, once, when nothing else is
+    /// said there. Nothing waits for it: who reads a history here already finds more in
+    /// it a moment later.
     pub fn tell(&self, editing: &Editing, window: &Window, cx: &mut Context<Workspace>) {
-        let says = self.taken.says().or_else(|| self.taken.problems.first().cloned());
-        let Some(says) = says else { return };
         let (taking, editing) = (self.clone(), editing.clone());
+        let wishes = wishes(&editing, cx);
         cx.spawn_in(window, async move |workspace, cx| {
+            let late = taking.with(cx, move |import| import.histories(&wishes)).await;
+            let late = late.unwrap_or_default();
+            if late.files.iter().any(|it| it.0 == What::Clips) {
+                cx.update(|_, cx| shows_clips(cx)).ok();
+            }
+            let mut all = (*taking.taken).clone();
+            all.files.extend(late.files);
+            all.problems.extend(late.problems);
+            let says = all.says().or_else(|| all.problems.first().cloned());
+            let _ = taking.all.set(all);
+            let Some(says) = says else { return };
             loop {
                 let is_free = workspace.update(cx, |it, _| it.corner_words().is_none());
                 match is_free {
@@ -116,9 +137,10 @@ impl Taking {
         let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
         let Some(front) = front.or_else(|| windows(cx).pop()) else { return };
         let (taking, editing) = (self.clone(), editing.clone());
+        let wishes = wishes(&editing, cx);
         cx.spawn(async move |cx| {
-            let found = taking.with(cx, |import| Found {
-                standing: import.standing(),
+            let found = taking.with(cx, move |import| Found {
+                standing: import.standing(&wishes),
                 has_tabs: matches!(import.tabs(), Ok(Some(it)) if !it.windows.is_empty()),
             });
             let found = found.await;
@@ -153,7 +175,7 @@ impl Taking {
         let mut lines = standing.lines();
         let waits = |it: &What| WAITING.contains(it);
         lines.extend(standing.follow.iter().chain(&standing.own).any(waits).then(|| WAIT.into()));
-        lines.extend(self.taken.lines());
+        lines.extend(self.all.get().unwrap_or(&self.taken).lines());
         lines.join("\n\n")
     }
 
@@ -193,7 +215,12 @@ impl Taking {
         front: WindowHandle<Workspace>,
         cx: &mut AsyncApp,
     ) {
-        let taken = self.with(cx, move |import| import.take_again(what)).await;
+        let wishes = cx.update(|cx| wishes(editing, cx));
+        let taken = self.with(cx, move |import| match what {
+            What::Pages | What::Clips => import.take_history(what, &wishes).map(|_| None),
+            _ => import.take_again(what),
+        });
+        let taken = taken.await;
         let says = match taken {
             Some(Ok(aside)) => what.is_taken_again(aside.as_deref()),
             Some(Err(why)) => why,
@@ -203,7 +230,20 @@ impl Taking {
         if matches!(what, What::Settings | What::Keys) {
             cx.update(|cx| editing.settings.update(cx, |settings, cx| settings.reload(cx)));
         }
+        if what == What::Clips {
+            cx.update(shows_clips);
+        }
         say(front, says, cx);
+    }
+}
+
+/// The clipboard's list and count are read again.
+fn shows_clips(cx: &mut App) {
+    if let Some(history) = overterm_clipboard_view::history(cx) {
+        history.update(cx, |it, cx| {
+            it.reload(cx);
+            it.refresh_count(cx);
+        });
     }
 }
 

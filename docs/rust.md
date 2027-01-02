@@ -40,7 +40,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
 | `core/crates/kube-charts` | what a cluster's numbers look like: its charts, when a volume is full, what a container should ask for |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
-| `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
+| `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place — each edit read again before it is written, so that it has happened and changed nothing else —, and what of a change is held back |
 | `core/crates/themes` | Settings ▸ Themes without a window: a Ghostty theme file read for drawing it, the catalogue (the person's folder before Ghostty's own table from `ghostty-config`), the gallery's filter, grid and Back, a theme file edited in place, a VS Code theme imported. A crate of its own: `ghostty-config` reads a configuration by Ghostty's rules for the terminal; this is the settings page's, which draws, filters and writes theme files |
 | `core/crates/palette` | ⌘K without a window: rows ranked for what is typed, every command with its key as bound now, every setting a row (a security one never turned from there), the command history kept — never a line with a secret —, ranked and browsed |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
@@ -4304,7 +4304,8 @@ which section it shows and what the person made of each.
   (`U`) writes an override into Overterm's support folder (`overterm_docker::port_store`,
   `Compose/Ports`: `index.json` and one `<project>-<hash>.yaml` a checkout) and runs the stack
   under its own name on free ports; every later Up, Watch and command that reads the files
-  passes it after the checkout's files, a forgotten one's path left out. The repository's
+  passes it after the checkout's files, a forgotten one's path left out. A deleted checkout's
+  is forgotten once a start, never one's on a disk that isn't connected. The repository's
   compose files are never written. Back to the File's Ports… forgets it, asked first; Up as
   Written skips the look. It needs Compose 2.24.4 (`!override`).
 - **What only the files say** (`overterm_docker::facts`): which services `compose watch`
@@ -4397,7 +4398,10 @@ open.
 - **Production is the person's mark** (`marks`; the environment menu's Mark “…” as
   Production): kept in Overterm's folder as Swift keeps it (`api-environments.json`, by the
   collection's name and the environment's), never in the collection and never guessed from a
-  name. The chip says "· Production". A send of a method that may change something (any but
+  name. Where that file can't be read every environment counts as production, and the chip
+  says "· Marks Not Read", until the person begins the marks anew in the same menu; the file
+  is kept beside the new one, as an unreadable one of added MCP servers or of hosts whose
+  certificates aren't checked is. Else the chip says "· Production". A send of a method that may change something (any but
   GET, HEAD, OPTIONS) to it is asked first with the environment's name typed, and a run of a
   folder or a collection always; nothing is sent meanwhile.
 - **The response** (`response`): status, time, size and where it went (method, URL, the
@@ -8063,9 +8067,22 @@ it starts, before it reads anything of its own (`taking` in the app).
   `layouts.json`, New Task's `task-presets.json` and `task-setups.json`, and the
   database's `connections.json`. Another file is a line in
   `What`, once something here reads it. One that is broken is left and said.
-- **What isn't**: SQLite's files, as even who reads one may write beside it; the
-  command history, as commands hold passwords; tokens, sockets and the folders of
-  what runs; checkpoints and scrollback. No secret is read: they are in the
+- **The browser's history and the clipboard's are taken too** (`histories`), once the
+  first window is there and beside the interface. They are SQLite's files, and even who
+  only reads one of those with SQLite may write beside it. So each is copied by its
+  bytes, with its `-wal` and `-journal`, into a folder for this user alone, and the
+  copy counts only where none of them changed meanwhile (tried for two seconds or so,
+  then left and said). SQLite brings the copy in order and checks it there, and its
+  rows are put in the history here. The folder (`Taking`) is removed whatever happens,
+  and at the next start where the app was stopped in the middle.
+- **Each is taken once, and only where the person keeps one here**: the clipboard's
+  where `clipboard.history` is on, items marked secret with their mark and only where
+  `clipboard.recordSecrets` is, within the limits that are set; the browser's where
+  `browser.history` is on, for its days. One that is here already stays. Taken again,
+  Overterm's comes beside what is here and nothing is kept aside, as an old copy would
+  outlive Clear History.
+- **What isn't**: the command history, as commands hold passwords; tokens, sockets and
+  the folders of what runs; checkpoints and scrollback. No secret is read from the
   keychain, and the app says so when it needs one.
 - **Overterm's tabs aren't taken**, they are asked for (`Import::tabs`), and each
   begins with a new shell in its folder, in a window for each there: an agent's
