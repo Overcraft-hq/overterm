@@ -311,6 +311,43 @@ fn it_shows_the_folder_as_the_disk_has_it(cx: &mut TestAppContext) {
     assert_eq!(stage.files(|it, _, _| (it.failed.clone(), it.deaf.clone())), (None, None));
 }
 
+/// Focus the File Tree, from wherever the keyboard is.
+#[gpui::test]
+fn the_keyboard_is_sent_to_the_tree(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["src/main", "readme"]);
+    stage.until_rows(&["src", "readme"]);
+    stage.window(|it, window, cx| it.toggle_sidebar(window, cx));
+    let asks = |stage: &mut Stage| {
+        stage.cx.dispatch_action(overterm_window::AskPanel("files.focus"));
+        stage.cx.run_until_parked();
+    };
+    let stands = |stage: &mut Stage| {
+        let has_it = stage.files(|it, window, cx| it.focus.contains_focused(window, cx));
+        let is_shown = stage.window(|it, _, _| it.shown_panel().is_some());
+        let row =
+            stage.files(|it, _, _| it.tree.selected().map(|(_, row)| row.entry().name.to_string()));
+        (is_shown && has_it, row)
+    };
+    assert!(!stands(&mut stage).0);
+    asks(&mut stage);
+    assert_eq!(stands(&mut stage), (true, Some("src".into())));
+    // Once more it stays, on the row that was chosen.
+    stage.cx.simulate_keystrokes("down");
+    asks(&mut stage);
+    assert_eq!(stands(&mut stage), (true, Some("readme".into())));
+
+    // A folder that isn't read yet: on the first row as soon as there is one.
+    let other = tempfile::tempdir().unwrap();
+    put(other.path(), "one");
+    let there = other.path().to_owned();
+    stage.window(|it, window, cx| {
+        it.toggle_sidebar(window, cx);
+        it.open_terminal(Some(there), overterm_layout::Opening::Here, None, window, cx);
+    });
+    asks(&mut stage);
+    stage.until("a row of the other", |it| stands(it) == (true, Some("one".into())));
+}
+
 #[gpui::test]
 fn off_the_screen_it_reads_nothing(cx: &mut TestAppContext) {
     let mut stage = stage(cx, &["one"]);
