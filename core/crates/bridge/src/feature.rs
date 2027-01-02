@@ -33,6 +33,8 @@ pub struct Feature {
     on: On,
     off: String,
     withheld: Withheld,
+    /// What a pane reads that it is withheld from; else what anybody does while it is off.
+    why_withheld: Option<String>,
     marks: Vec<Mark>,
     in_containers: bool,
     instructions: Says,
@@ -55,6 +57,7 @@ impl Feature {
             on: Box::new(on),
             off: off.into(),
             withheld: Box::new(|_| false),
+            why_withheld: None,
             marks: Vec::new(),
             in_containers: false,
             instructions: Box::new(String::new),
@@ -95,6 +98,12 @@ impl Feature {
     #[must_use]
     pub fn withheld_from(self, pane: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         Self { withheld: Box::new(pane), ..self }
+    }
+
+    /// What such a pane's agent reads that calls one all the same.
+    #[must_use]
+    pub fn withheld_because(self, why: impl Into<String>) -> Self {
+        Self { why_withheld: Some(why.into()), ..self }
     }
 
     /// What keeps its tools from doing harm is a mark that the person makes, in
@@ -142,7 +151,12 @@ impl Feature {
     }
 
     /// What an agent reads that calls it in vain.
-    fn why_off(&self) -> String {
+    fn why_off(&self, whom: Whom<'_>) -> String {
+        if let Some(why) = self.why_withheld.as_ref().filter(|_| self.is_on())
+            && (self.withheld)(whom.pane)
+        {
+            return why.clone();
+        }
         match self.unread() {
             Some(setting) if (self.on)() => format!(
                 "{} is off for agents: Overterm doesn't know what the person marked as production ({setting}), so no agent gets near it.",
@@ -245,7 +259,7 @@ impl Registry {
                 return Found::Says(not_in_containers(name));
             }
             if !feature.is_for(whom) {
-                return Found::Says(feature.why_off());
+                return Found::Says(feature.why_off(whom));
             }
             return match &tool.when {
                 Some((when, otherwise)) if !when() => Found::Says(otherwise.clone()),

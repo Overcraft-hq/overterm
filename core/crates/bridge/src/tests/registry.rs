@@ -68,6 +68,21 @@ fn a_feature_that_is_off_or_withheld_is_not_spoken_of() {
     assert_eq!(trial.call("a_guess", json!({})), Err("There is none.".into()));
 }
 
+/// Nobody looks for a switch where there is none to turn.
+#[test]
+fn a_pane_that_something_is_withheld_from_reads_why() {
+    let is_on = Arc::new(AtomicBool::new(true));
+    let on = is_on.clone();
+    let feature = Feature::new("Mine", move || on.load(Ordering::SeqCst), "It is off.")
+        .withheld_from(|pane| pane == "trial")
+        .withheld_because("Not for you.")
+        .tool(Tool::reads("a_tool", "", schema(&[], &[]), answers));
+    let trial = crate::Trial::new(vec![feature], |_| Reply::No).unwrap();
+    assert_eq!(trial.call("a_tool", json!({})), Err("Not for you.".into()));
+    is_on.store(false, Ordering::SeqCst);
+    assert_eq!(trial.call("a_tool", json!({})), Err("It is off.".into()));
+}
+
 /// What is true of one pane's agent only that one is told, for as long as it is so.
 #[test]
 fn an_agent_is_told_what_is_so_of_it() {

@@ -13,6 +13,7 @@
 //!
 //! - [`fields`], [`making`]: what is said of a new one while it is typed, and its worktree
 //!   made, by the person's git.
+//! - [`proposal`]: one that an agent proposes, which only the person starts.
 //! - [`words`]: when what it is to do goes to its agent.
 //!
 //! Nothing here asks a server or an agent: what is known is noted as
@@ -29,6 +30,7 @@ pub mod leftovers;
 pub mod making;
 pub mod ports;
 pub mod presets;
+pub mod proposal;
 pub mod removing;
 pub mod setup;
 pub mod task;

@@ -61,13 +61,13 @@ impl GitHost for Host {
 
 /// `shop` on `main`, and a worktree `shop-fix` on `fix` with a commit and a
 /// change not committed.
-struct Home {
+pub(super) struct Home {
     platform: Platform,
     processes: Processes,
 }
 
 impl Home {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let platform = Platform::isolated(APP).unwrap();
         let processes = Processes::new(warden::Guard::Nobody).unwrap();
         let it = Self { platform, processes };
@@ -86,7 +86,7 @@ impl Home {
         it
     }
 
-    fn path(&self, path: &str) -> PathBuf {
+    pub(super) fn path(&self, path: &str) -> PathBuf {
         self.platform.folders().path(Folder::Home).join(path)
     }
 
@@ -96,7 +96,7 @@ impl Home {
         std::fs::write(path, text).unwrap();
     }
 
-    fn git(&self, folder: &str, arguments: &[&str]) {
+    pub(super) fn git(&self, folder: &str, arguments: &[&str]) {
         let home = self.platform.folders().path(Folder::Home);
         let ended = Command::new("git")
             .args(arguments)
@@ -113,7 +113,7 @@ impl Home {
         );
     }
 
-    fn git_program(&self) -> Option<Git> {
+    pub(super) fn git_program(&self) -> Option<Git> {
         Git::new(&self.processes, &self.platform.environment())
     }
 
