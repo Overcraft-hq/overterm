@@ -226,10 +226,10 @@ fn a_conversation_that_is_gone_is_said(cx: &mut TestAppContext) {
     quits(&rig, cx);
     fs::write(rig.home.join("gone"), "").unwrap();
     let rig = opened(&root, cx);
-    until(cx, "it says so", |cx| {
-        rig.bar(cx).first().is_some_and(|it| it.word == "Claude Code didn’t go on")
-    });
-    let says = rig.bar(cx).remove(0).says;
+    until(cx, "it says so", |cx| rig.bar(cx).first().is_some_and(|it| it.is == WordIs::Pressed));
+    let word = rig.bar(cx).remove(0);
+    assert_eq!(word.word, "Claude Code didn’t go on", "{}", word.says);
+    let says = word.says;
     assert!(says.starts_with("It ended at once with 1: its conversation may be gone."), "{says}");
     assert!(says.ends_with(" Press to start a new one."), "{says}");
     rig.presses_the_word(cx);

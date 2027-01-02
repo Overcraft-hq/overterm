@@ -90,12 +90,15 @@ fn an_application_is_synced_by_argocd() {
     assert_eq!((running.namespace(), running.pinned_to()), ("argocd", "argocd"));
     let question = running.question();
     assert_eq!(question.title, "Sync application argocd/store?");
-    let last = question.lines.last().unwrap();
+    // PowerShell's has every word in quotes.
+    let last = question.lines.last().unwrap().replace('\'', "");
     assert!(last.contains("argocd app sync store --app-namespace argocd --core"), "{last}");
     // Argo CD says something of it all the time, and that is nothing new.
     shop.is_idle(|it| it["metadata"]["resourceVersion"] = json!("99"));
     let line = shop.line(running).unwrap();
-    assert!(line.ends_with("--core --kube-context shop") && last.ends_with(&line), "{line}");
+    assert!(line.ends_with("--core --kube-context shop"), "{line}");
+    let words = &line[line.find("argocd app").unwrap()..];
+    assert!(last.ends_with(words), "{last}");
     assert!(shop.patches().is_empty(), "argocd does it, and nobody else");
 
     // It deploys something else by now.

@@ -96,7 +96,7 @@ fn the_chart_is_compared_masked(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_upgrade_is_asked_with_what_it_changes(cx: &mut TestAppContext) {
-    let Some((mut stage, _checkout)) = bound(ContextSettings::default(), cx) else { return };
+    let Some((mut stage, checkout)) = bound(ContextSettings::default(), cx) else { return };
     stage.press("upgrade release");
     let asks = stage.question_comes();
     assert_eq!(asks.title, "Upgrade Helm release shop/till from the checkout's chart?");
@@ -109,8 +109,10 @@ fn an_upgrade_is_asked_with_what_it_changes(cx: &mut TestAppContext) {
     let (context, line) = stage.enters(1);
     assert_eq!(context, "fake-dev");
     assert!(line.contains(" HELM_DRIVER=secret helm upgrade till "), "{line}");
-    let ends = "till --reset-then-reuse-values --kube-context fake-dev -n shop";
+    let ends = " --reset-then-reuse-values --kube-context fake-dev -n shop";
     assert!(line.ends_with(ends), "{line}");
+    let folder = checkout.top.join("charts").join("till");
+    assert!(line.contains(folder.to_str().unwrap()), "{line}");
 }
 
 #[gpui::test]
