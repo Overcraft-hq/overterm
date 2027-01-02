@@ -11,21 +11,25 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context as Cx, FontWeight, Window, div, prelude::*, px};
+use gpui::{AnyElement, App, Context as Cx, Entity, FontWeight, Window, div, prelude::*, px};
 use overterm_kube::Context;
 use overterm_kube::change::{Act, READ_ONLY};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::yaml::file::objects;
 use overterm_kube_rows::discovery::Served;
-use overterm_platform::{Folder, kept};
+use overterm_platform::{Folder, Folders, kept};
+use overterm_window::{Corner, Row, RowKind};
 
 use crate::changing::NOT_ASKED;
 use crate::editing::Edit;
+use crate::going::{Going, To};
 use crate::page::{Over, Page, Shows};
 use crate::picker::{Choice, Item, Picker, typed_namespace};
+use crate::switcher::on_page;
 
 const NOT_HERE: &str = "A new object begins over a list of objects.";
 const NOT_KNOWN: &str = "What this cluster serves isn't known yet.";
+const WAITS: &str = "The new object begins once it is known what this cluster serves.";
 const SECRET: &str =
     "It has a Secret in it, and none is made from a template: its values would be typed.";
 const NAMESPACE: &str = "${namespace}";
@@ -61,6 +65,42 @@ const OWN: [(&str, &str); 14] = own![
     "service",
     "serviceaccount",
 ];
+
+/// What the object of one of the app's is, by its own line: nothing is filled in for that.
+fn kind_of(text: &str) -> Option<&str> {
+    text.lines().find_map(|it| it.strip_prefix("kind:")).map(str::trim)
+}
+
+/// Where the person has theirs.
+fn folder_of(folders: &Folders) -> PathBuf {
+    folders.path(Folder::Support).join("Kubernetes").join("Templates")
+}
+
+/// For the list of everything: a row for each of the app's, and one for the person's folder.
+/// It opens at each press of its key, so no file is read for it: the person's own are in the
+/// page's choice.
+pub fn rows(page: &Entity<Page>, cx: &App) -> Vec<Row> {
+    if !page.read(cx).clusters.read(cx).options().is_on {
+        return Vec::new();
+    }
+    let new = |(name, text): (&'static str, &'static str)| {
+        let does = move |window: &mut Window, cx: &mut App| {
+            on_page(window, cx, move |page, _, cx| page.new_named(name, cx));
+        };
+        let title = format!("New Kubernetes {}", kind_of(text)?);
+        let row = Row::new(RowKind::Command, format!("kubernetes.template.{name}"), title, does);
+        Some(row.detail("A template on the Kubernetes page: Diff, then Apply…"))
+    };
+    let page = page.clone();
+    let opens = move |window: &mut Window, cx: &mut App| {
+        page.update(cx, |it, cx| it.open_templates_folder(window, cx));
+    };
+    let title = "Open Kubernetes Templates Folder";
+    let folder = Row::new(RowKind::Command, "kubernetes.templates", title, opens);
+    let folder =
+        folder.detail("Your own templates: a YAML file there, by name, replaces Overterm's");
+    OWN.into_iter().filter_map(new).chain([folder]).collect()
+}
 
 /// One that is filled in, and is one object.
 #[derive(Clone, PartialEq, Eq)]
@@ -298,19 +338,8 @@ impl Page {
         if self.shows != Shows::List {
             return self.say(NOT_HERE, cx);
         }
-        let Some(looks) = &self.looks else { return };
-        if !looks.context.is_writable() {
-            return self.say(READ_ONLY, cx);
-        }
-        let (own, scope) = (looks.context.opens_in(), &looks.scope);
-        let namespace = scope.one(own).or(own).unwrap_or("default").to_owned();
-        if typed_namespace(&namespace).as_ref() != Some(&namespace) {
-            let why = format!("“{}” isn't a name that a namespace can have.", shown(&namespace));
-            return self.say(why, cx);
-        }
-        let context = looks.context.name.clone();
-        let folders = self.clusters.read(cx).platform().folders();
-        let folder = folders.path(Folder::Support).join("Kubernetes").join("Templates");
+        let Some((context, namespace)) = self.begins_in(cx) else { return };
+        let folder = folder_of(self.clusters.read(cx).platform().folders());
         let reads = cx.background_executor().spawn(async move {
             let found = all(&folder, &context, &namespace);
             (found, folder, context)
@@ -319,6 +348,117 @@ impl Page {
             let (found, folder, context) = reads.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.offer_templates(found, &folder, &context, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The context and the namespace that a new object would be made in. None: it says why
+    /// there can't be one.
+    fn begins_in(&mut self, cx: &mut Cx<Self>) -> Option<(String, String)> {
+        let looks = self.looks.as_ref()?;
+        if !looks.context.is_writable() {
+            self.say(READ_ONLY, cx);
+            return None;
+        }
+        let (own, scope) = (looks.context.opens_in(), &looks.scope);
+        let namespace = scope.one(own).or(own).unwrap_or("default").to_owned();
+        if typed_namespace(&namespace).as_ref() != Some(&namespace) {
+            let why = format!("“{}” isn't a name that a namespace can have.", shown(&namespace));
+            self.say(why, cx);
+            return None;
+        }
+        Some((looks.context.name.clone(), namespace))
+    }
+
+    /// The one that is called so, from elsewhere in the window: at once, or as soon as it is
+    /// known what the cluster serves. Without a context it says why there is none.
+    fn new_named(&mut self, name: &'static str, cx: &mut Cx<Self>) {
+        if let Some(why) = self.moved(cx).map(Context::moved) {
+            return self.say(why, cx);
+        }
+        let is_read = self.clusters.read(cx).is_read;
+        if let Some(why) = self.says_nothing(cx).filter(|_| is_read) {
+            return self.say(why, cx);
+        }
+        if self.looks.is_some() && self.begins_in(cx).is_none() {
+            return;
+        }
+        let context = self.looks.as_ref().map(|it| it.context.name.clone()).unwrap_or_default();
+        self.going = Some(Going { context, namespace: String::new(), to: To::New(name) });
+        self.say(WAITS, cx);
+        self.arrive(cx);
+    }
+
+    /// What the cluster serves is known. The person's own file of that name takes its place, as
+    /// it does among those that are offered.
+    pub(crate) fn begin_named(&mut self, name: &'static str, cx: &mut Cx<Self>) {
+        self.says = None;
+        let Some((context, namespace)) = self.begins_in(cx) else { return };
+        let folder = folder_of(self.clusters.read(cx).platform().folders());
+        let reads = cx.background_executor().spawn(async move {
+            let Found { all, unusable, .. } = all(&folder, &context, &namespace);
+            let is_it = |it: &str| it.eq_ignore_ascii_case(name);
+            let stem = |file: &str| file.rsplit_once('.').is_some_and(|it| is_it(it.0));
+            let theirs = unusable.into_iter().find(|it| stem(&it.0));
+            (all.into_iter().find(|it| is_it(&it.name)), theirs)
+        });
+        cx.spawn(async move |this, cx| {
+            let (Some(template), theirs) = reads.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                this.begin_with(Arc::new(template), cx);
+                if let Some((file, why)) = theirs.filter(|_| this.says.is_none()) {
+                    this.say(format!("Overterm's: your {file} can't be used. {why}"), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// As [`new_from`](Self::new_from), from whatever the page shows.
+    fn begin_with(&mut self, template: Arc<Template>, cx: &mut Cx<Self>) {
+        // Who left the page meanwhile wants none.
+        let Some(looks) = self.looks.as_ref().filter(|_| self.is_shown) else { return };
+        if looks.context.name != template.context {
+            return self.say(NOT_ASKED, cx);
+        }
+        let Some(discovery) = &looks.discovery else { return self.say(NOT_KNOWN, cx) };
+        if let Some(why) = template.refused(discovery.kinds(), &looks.context) {
+            return self.say(why, cx);
+        }
+        let then = template.clone();
+        if self.holds(None, |it, cx| it.begin_with(then, cx), cx) {
+            return;
+        }
+        self.over = None;
+        if self.shows != Shows::List {
+            let kind = self.kind.clone();
+            self.leave_detail(cx);
+            self.show_kind(&kind, cx);
+        }
+        self.new_from(template, cx);
+    }
+
+    /// Shows the folder of the person's own in the system's file manager, made if it isn't
+    /// there.
+    fn open_templates_folder(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let platform = self.clusters.read(cx).platform().clone();
+        // Both wait for the system.
+        let shows = cx.background_executor().spawn(async move {
+            let folder = folder_of(platform.folders());
+            let made = platform.folders().make(Folder::Support);
+            made.and_then(|_| std::fs::create_dir_all(&folder))
+                .map_err(|error| format!("{} can't be made: {error}.", folder.display()))?;
+            platform.openers().reveal(&folder).map_err(|error| error.to_string())
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Err(why) = shows.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The page may not be on screen.
+                let corner = Corner { title: "Kubernetes".into(), words: why.into(), open: None };
+                let _ = this.window.clone().update(cx, |it, cx| {
+                    it.show_corner(corner, |_, _, _| (), window, cx);
+                });
             });
         })
         .detach();

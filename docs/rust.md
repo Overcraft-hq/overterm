@@ -5188,6 +5188,11 @@ once. Nothing is sent by choosing one. What the cluster doesn't serve isn't offe
 - A person's own are the `.yaml` and `.yml` files in `Kubernetes/Templates` of the app's support
   folder; one that is called as the app's own takes its place. They are plain files (no links) of
   256 KB at most, 100 of them. One that can't be used is in the list, with why.
+- ⌘K has a row for each of the app's ("New Kubernetes Deployment") and Open Kubernetes Templates
+  Folder, which makes the folder and shows it in the system's file manager. A row opens the page
+  and begins the object there, once it is known what the cluster serves: what `T` refuses it
+  refuses, in words. No file is read for the rows. *Not as in Swift*, the person's own are only
+  in `T`'s choice; one that is called as the app's own begins in its place from the row too.
 - `${namespace}` is filled in: in quotes where it is a whole value, as it is within a word.
 - One template is one object. There is none of a Secret, whose values would be typed, and a file
   with one in it is refused. A ConfigMap is made as any other, for all that its text says is the

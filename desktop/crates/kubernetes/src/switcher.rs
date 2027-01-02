@@ -363,7 +363,7 @@ impl Page {
     }
 
     /// Why there is nothing at all to pick, where that is so.
-    fn says_nothing(&self, cx: &gpui::App) -> Option<String> {
+    pub fn says_nothing(&self, cx: &gpui::App) -> Option<String> {
         let clusters = self.clusters.read(cx);
         if !clusters.is_read {
             return Some(clusters.failed.clone().unwrap_or_else(|| "Reading…".to_owned()));

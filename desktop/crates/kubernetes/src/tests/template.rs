@@ -284,3 +284,126 @@ fn a_new_config_map_is_made_without_reading_another(cx: &mut TestAppContext) {
         assert!(!accept.contains("application/json,") && !accept.ends_with("application/json"));
     }
 }
+
+/// The rows of the list of everything that are the templates'.
+fn rows(stage: &mut Stage) -> Vec<Row> {
+    let page = stage.page();
+    stage.cx.update(|_, cx| crate::template::rows(&page, cx))
+}
+
+impl Stage {
+    fn runs_row(&mut self, title: &str) {
+        let all = rows(self);
+        let row = all.iter().find(|it| &*it.title == title).expect("it is a row");
+        self.cx.update(|window, cx| row.run(window, cx));
+        self.cx.run_until_parked();
+    }
+
+    fn new_text(&mut self) -> String {
+        self.until("its text is there", |it| it.is_new());
+        self.text()
+    }
+}
+
+#[gpui::test]
+fn each_template_is_in_the_list_of_everything(cx: &mut TestAppContext) {
+    cx.update(overterm_editor::init);
+    let mut stage = Stage::new(cx);
+    let all = rows(&mut stage);
+    let titles: Vec<_> = all.iter().map(|it| it.title.to_string()).collect();
+    assert_eq!(titles.len(), 15);
+    assert_eq!(titles[..2], ["New Kubernetes ConfigMap", "New Kubernetes CronJob"]);
+    assert_eq!(titles[14], "Open Kubernetes Templates Folder");
+    assert!(!titles.iter().any(|it| it.contains("Secret")));
+    // Nothing was read for them, and nothing looked at.
+    assert!(!stage.clusters.read_with(&stage.cx, |it, _| it.is_read));
+    assert!(stage.all_asked().is_empty());
+
+    // The page isn't open and has read nothing yet: it goes there by itself.
+    stage.runs_row("New Kubernetes Service");
+    let text = stage.new_text();
+    assert!(text.starts_with("# A new Service — fake-dev · namespace shop\n"), "{text}");
+    assert!(stage.sent().is_empty());
+    // What was typed isn't lost by another.
+    stage.replaces("kind: Service", "kind: Service # mine");
+    stage.runs_row("New Kubernetes Deployment");
+    stage.until("it asks", |it| it.asks_it().is_some());
+    assert_eq!(stage.asks_it().unwrap().title, "Discard the text of a new Service?");
+    assert!(stage.text().contains("# mine"));
+    stage.press("say yes");
+    stage.until("the other is there", |it| it.is_new() && it.text().contains("kind: Deployment"));
+
+    let off = Options { is_on: false, ..options() };
+    stage.clusters.update(&mut stage.cx, |it, cx| it.set(off, cx));
+    assert!(rows(&mut stage).is_empty());
+}
+
+#[gpui::test]
+fn a_template_of_the_list_goes_through_the_same_checks(cx: &mut TestAppContext) {
+    let mut set = options();
+    set.contexts.entry("kind-shop".into()).or_default().writable = Some(false);
+    let mut stage = Stage::on_new("fake-prod", set, cx);
+    stage.runs_row("New Kubernetes Ingress");
+    stage.until("it is said", |it| it.says() == "This cluster serves no Ingress.");
+    assert!(!stage.is_new());
+
+    // The person's own takes its place. From the Overview the list shows first.
+    let service = "apiVersion: v1\nkind: Service\nmetadata:\n  name: ours\n";
+    stage.has_template("service.yaml", service);
+    stage.has_template("deployment.yaml", "a: [1");
+    stage.update(|it, _, cx| it.show_section(Section::Overview, cx));
+    stage.runs_row("New Kubernetes Service");
+    let text = stage.new_text();
+    assert!(text.contains("PRODUCTION · ") && text.contains("name: ours"), "{text}");
+    // One that can't is said, and the app's own begins.
+    stage.runs_row("New Kubernetes Deployment");
+    stage.until("the other is there", |it| it.is_new() && it.text().contains("kind: Deployment"));
+    let says = stage.says();
+    assert!(says.starts_with("Overterm's: your deployment.yaml can't be used. Line "), "{says}");
+    stage.press("Stop Editing");
+    stage.until("it is gone", |it| !it.is_new());
+
+    stage.update(|it, _, cx| it.pick_context("kind-shop", cx));
+    stage.runs_row("New Kubernetes Service");
+    let says = stage.says();
+    assert!(says.starts_with("This context is read-only"), "{says}");
+    assert!(!stage.is_new() && stage.sent().is_empty());
+}
+
+#[gpui::test]
+fn a_template_of_the_list_says_why_it_waits_or_cant_begin(cx: &mut TestAppContext) {
+    cx.update(overterm_editor::init);
+    let mut stage = Stage::new(cx);
+    stage.doors.lock().unwrap().fails = Some(Problem::AwsSignIn { profile: Some("acme".into()) });
+    stage.runs_row("New Kubernetes Service");
+    stage.until("the page heard that it failed", |it| {
+        it.update(|it, _, _| it.looks.as_ref().is_some_and(|it| it.problem.is_some()))
+    });
+    assert_eq!(stage.says(), "The new object begins once it is known what this cluster serves.");
+    assert!(!stage.is_new());
+    stage.doors.lock().unwrap().fails = None;
+    stage.update(|it, _, cx| it.try_again(cx));
+    assert!(stage.new_text().contains("kind: Service"));
+}
+
+#[gpui::test]
+fn the_templates_folder_is_made_and_shown(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    let (folder, platform) =
+        (stage.templates(), stage.clusters.read_with(&stage.cx, |it, _| it.platform().clone()));
+    assert!(!folder.exists());
+    stage.runs_row("Open Kubernetes Templates Folder");
+    stage.until("it is shown", |_| !platform.openers().revealed().is_empty());
+    assert!(folder.is_dir());
+    assert_eq!(platform.openers().revealed(), std::slice::from_ref(&folder));
+    assert!(!stage.update(|it, _, _| it.is_shown), "the page stays away");
+    // A file is in its place: nothing is shown, and the window says so.
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::write(&folder, "").unwrap();
+    stage.runs_row("Open Kubernetes Templates Folder");
+    stage.until("it is said", |it| {
+        let window = it.window;
+        window.read_with(&it.cx, |it, _| it.corner_words().is_some()).unwrap()
+    });
+    assert_eq!(platform.openers().revealed().len(), 1);
+}
