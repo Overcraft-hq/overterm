@@ -39,7 +39,7 @@ pub use input::{
     KeyAction, KeyPress, Modifiers, MouseAction, MouseButton, MouseEvent, OptionAsAlt, UnsafePaste,
 };
 pub use key::Key;
-pub use line::Run;
+pub use line::{Letter, Run, Written};
 pub use marks::Mark;
 pub use pointer::PointerShape;
 pub use raw::Error;

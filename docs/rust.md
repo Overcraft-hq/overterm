@@ -797,6 +797,16 @@ crate; its `lib.rs` says which module does what. What holds it together:
   feeds it every 32 KB (`Terminal::keep_up`), and where many of its matches lost
   their lines at once it begins again. `cargo run --release -p ghostty-vt
   --example search` measures all of this.
+- **Copy mode** (`terminal.copyMode`) reads the pane with vim's keys. How they move and
+  select is `copying`, which knows no pane; `pane::copy_mode` gives it the terminal's
+  lines. Its cursor, the selection's beginning and the first line in view are places the
+  terminal keeps (`Mark`), found again under the same lock as each frame is taken: output
+  goes on, and the view stays on its lines, in another width too. What is selected is the
+  terminal's own selection, so a copy, ⌘L and a screen reader have it by the ways they
+  have any other, masked and marked secret as those are. `/` is the pane's search, read to
+  its end; a capital in the text asks for its case. No key, paste or press of the mouse
+  reaches the program. What types by itself waits as it does for a question
+  (`is_free`); what a person has typed into the pane, a drop or a snippet, ends the mode.
 - **At a password prompt a Mac's Secure Event Input is on** (`pane::secure_input`
   over `overterm_platform::secure_input`): a terminal that takes lines and
   echoes nothing, looked for five times a second while the pane has the

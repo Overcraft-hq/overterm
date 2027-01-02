@@ -17,6 +17,7 @@
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
 //! | `addresses` | addresses written as plain text |
 //! | `pane::search` | finding text |
+//! | `copying`, `pane::copy_mode` | copy mode: its keys and how they move, without a pane; the pane in it |
 //! | `pane::secure_input` | the keyboard kept from other programs at a password prompt |
 //! | `session`, `shell`, `asked` | the program's threads; the person's shell, or what they start instead |
 //! | `accessible` | the screen for a screen reader |
@@ -29,6 +30,7 @@ mod addresses;
 mod asked;
 mod behind;
 mod clipboard;
+mod copying;
 mod drops;
 mod element;
 mod icons;

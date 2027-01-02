@@ -14,11 +14,11 @@ use crate::sprites::Shape;
 use ghostty_config::PictureFit;
 use ghostty_vt::{CursorShape, Frame, Layer, Rgb, Underline};
 use gpui::{
-    A11ySubtreeBuilder, App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Element,
-    ElementId, Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
+    A11ySubtreeBuilder, App, BorderStyle, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase,
+    Element, ElementId, Entity, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
     InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder,
     Pixels, Point, RenderImage, ScrollEvent, Size, Style, TransformationMatrix, Window, accesskit,
-    fill, point, px, relative, size,
+    fill, outline, point, px, relative, size,
 };
 use std::ops::Range;
 use std::panic::Location;
@@ -46,6 +46,8 @@ pub struct Drawing {
     pub link: Vec<(u16, Range<u16>)>,
     /// What a search found, the chosen one last.
     pub marks: Vec<Mark>,
+    /// Copy mode's cursor, which is instead of the program's.
+    pub reading: Option<Reading>,
     pub pictures: Vec<Picture>,
     /// The person's, under all of it.
     pub behind: Option<(Arc<RenderImage>, PictureFit)>,
@@ -64,6 +66,15 @@ pub struct Mark {
     pub cols: Range<u16>,
     /// Behind them, and of the text in them.
     pub colors: (Rgb, Rgb),
+}
+
+/// Copy mode's cursor, on one of the frame's rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reading {
+    pub row: u16,
+    pub cols: Range<u16>,
+    /// What is selected ends farther down than it.
+    pub is_first: bool,
 }
 
 /// Text an input method is still making.
@@ -105,7 +116,8 @@ impl Element for TerminalElement {
     ) {
         let drawing = &prepared.drawing;
         let origin = corner(prepared.hitbox.bounds, drawing);
-        accessible::describe(&drawing.frame, &drawing.metrics, origin, builder);
+        let reading = drawing.reading.as_ref();
+        accessible::describe(&drawing.frame, reading, &drawing.metrics, origin, builder);
     }
 
     fn request_layout(
@@ -336,6 +348,7 @@ impl Painter<'_> {
             self.line(cols, Line::Under(Underline::Single), text, y, window);
         }
         self.cursor(window, cx);
+        self.reading(window);
         self.pictures(Layer::AboveText, window);
     }
 
@@ -521,6 +534,14 @@ impl Painter<'_> {
                 self.again(&(col..end), y, behind, window, cx);
             }
         }
+    }
+
+    fn reading(&self, window: &mut Window) {
+        let Some(Reading { row, cols, .. }) = &self.drawing.reading else { return };
+        let y = f32::from(*row) * self.drawing.metrics.height + self.drawing.shift;
+        let ink = color(self.drawing.frame.colors.foreground);
+        let edge = outline(self.cells(cols, y), ink, BorderStyle::Solid);
+        window.paint_quad(edge.background(ink.opacity(0.28)));
     }
 
     /// What stands in some cells of the row `y` down once more, in one colour:

@@ -108,7 +108,6 @@ const SHADOWS: &[(&str, &str, &str)] = &[
     ("ctrl+shift+o", "editor.goToSymbol", "splits.right"),
     ("ctrl+shift+enter", "editor.insertLineAbove", "splits.zoom"),
     ("ctrl+shift+k", "editor.deleteLine", "terminal.clear"),
-    ("ctrl+shift+m", "editor.problems", "terminal.copyMode"),
     ("ctrl+shift+t", "browser.reopenPage", "tabs.new"),
     ("ctrl+shift+r", "browser.reloadFromOrigin", "tabs.reopenClosed"),
 ];

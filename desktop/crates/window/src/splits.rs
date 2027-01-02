@@ -22,8 +22,8 @@ use overterm_terminal::TerminalPane;
 
 use crate::card::{self, tip};
 use crate::commands::{
-    AskSelection, Close, EqualizePanes, MovePaneOut, QueuePrompt, RenamePane, RotateSplit,
-    SplitBestFit, SplitDown, SplitRight, SwapPanes, ZoomPane,
+    AskSelection, Close, CopyMode, EqualizePanes, MovePaneOut, QueuePrompt, RenamePane,
+    RotateSplit, SplitBestFit, SplitDown, SplitRight, SwapPanes, ZoomPane,
 };
 use crate::icons::{Icon, icon};
 use crate::keys;
@@ -303,8 +303,9 @@ impl Workspace {
         if let Some(terminal) = pane.terminal() {
             let has_selection = terminal.read(cx).selected_text().is_some();
             let of = terminal.clone();
-            let copy =
-                Self::line(words::COPY, cx, move |_, _, cx| of.update(cx, |it, cx| it.copy(cx)));
+            let copy = Self::line(words::COPY, cx, move |_, window, cx| {
+                of.update(cx, |it, cx| it.copy(window, cx))
+            });
             let of = terminal.clone();
             let paste = Self::line(words::PASTE, cx, move |_, window, cx| {
                 of.update(cx, |it, cx| it.paste(window, cx));
@@ -380,6 +381,14 @@ impl Workspace {
                 terminal.update(cx, |it, cx| it.clear(window, cx));
             });
             entries.push(clear.key(key(&Action::ClearScreen)).into());
+            let it = pane.terminal().filter(|_| !pane.is_suspended()).map(|it| it.read(cx));
+            let (is_on, can) =
+                it.map_or((false, false), |it| (it.is_in_copy_mode(), it.can_copy_mode()));
+            let copies = self.line_for::<CopyMode>(is_on, cx, move |it, window, cx| {
+                it.go_to_pane(id, window, cx);
+                it.toggle_copy_mode(window, cx);
+            });
+            entries.push(copies.enabled(can).into());
         }
         let close = self.line_for::<Close>(is_split, cx, move |it, window, cx| {
             it.close_pane(id, window, cx);
@@ -518,6 +527,7 @@ impl Workspace {
             this.pane_menu(id, event.position, window, cx);
         });
         let said = pane.terminal().map(|it| self.said_in_bar(it, cx));
+        let in_copy_mode = pane.terminal().filter(|it| it.read(cx).is_in_copy_mode()).cloned();
         let is_guarded = pane.terminal().is_some_and(|it| it.read(cx).is_guarded());
         div()
             .id(("bar", id.number()))
@@ -553,6 +563,33 @@ impl Workspace {
                     .aria_label(says)
                     .child(icon(Icon::LOCK, px(12.0), theme.text2))
                     .tooltip(tip(says, theme))
+            }))
+            .children(in_copy_mode.map(|terminal| {
+                let says = "Copy mode: keys move and select here, none reach the shell \
+                            — click to leave";
+                let ink = theme.orange_text;
+                div()
+                    .id("in copy mode")
+                    .debug_selector(|| "in copy mode".into())
+                    .role(Role::Button)
+                    .aria_label(says)
+                    .flex_none()
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .text_color(ink)
+                    .font_weight(FontWeight::MEDIUM)
+                    .hover(move |style| style.bg(ink.opacity(0.14)))
+                    .child("Copy Mode")
+                    .tooltip(tip(says, theme))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            window.prevent_default();
+                            terminal.update(cx, |it, cx| it.leave_copy_mode(cx));
+                            this.go_to_pane(id, window, cx);
+                        }),
+                    )
             }))
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {

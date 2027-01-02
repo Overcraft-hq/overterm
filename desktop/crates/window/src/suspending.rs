@@ -106,6 +106,10 @@ impl Workspace {
         }
         let (ids, terminals): (Vec<PaneId>, Vec<_>) = panes.into_iter().unzip();
         self.set_suspension(&ids, Suspension::Coming, cx);
+        for terminal in &terminals {
+            // What lies over it then would hide the mode and its way out.
+            terminal.update(cx, |it, cx| it.leave_copy_mode(cx));
+        }
         let stopping = self.host.clone().suspend(terminals, cx);
         let work = cx.spawn_in(window, async move |this, cx| {
             let stopped = stopping.await;

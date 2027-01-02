@@ -38,10 +38,10 @@ pub(super) struct Search {
 }
 
 /// Cells of a match, on one of the frame's rows: -1 is the one above them.
-struct Mark {
-    row: i32,
-    cols: Range<u16>,
-    chosen: bool,
+pub(super) struct Mark {
+    pub row: i32,
+    pub cols: Range<u16>,
+    pub chosen: bool,
 }
 
 /// "3/12", counted from the newest as Ghostty does; "3/10240+" when there are
@@ -58,6 +58,9 @@ fn count(matches: &Matches) -> String {
 impl TerminalPane {
     /// Opens the find bar, or goes back to it with its text selected.
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_in_copy_mode() {
+            return self.find_in_copy_mode(window, cx);
+        }
         if self.search.is_none() {
             let field = cx.new(|cx| Field::new("Find", cx));
             let events = here::subscribe(&field, window, cx, Self::field_said);
@@ -94,6 +97,7 @@ impl TerminalPane {
 
     /// Opens it with a text to look for.
     pub fn find_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_copy_mode(cx);
         self.find(window, cx);
         if let Some(Search { field, .. }) = &self.search {
             field.update(cx, |field, cx| {
@@ -260,7 +264,7 @@ impl TerminalPane {
     /// The newest frame, with the matches in it marked.
     pub(super) fn take_frame(&mut self, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else {
-            self.frame = self.terminal.frame();
+            self.frame = self.newest();
             return;
         };
         let (frame, (chosen, matches)) = self
@@ -285,7 +289,9 @@ impl TerminalPane {
     /// the cells' own.
     pub(super) fn marks(&self, frame: &Frame) -> Vec<element::Mark> {
         let mut marks: Vec<element::Mark> = Vec::new();
-        for Mark { row, cols, chosen } in self.search.iter().flat_map(|search| &search.marks) {
+        let found = self.search.iter().flat_map(|search| &search.marks);
+        let found = found.chain(self.copy_mode.iter().flat_map(|mode| &mode.marks));
+        for Mark { row, cols, chosen } in found {
             let (behind, text) = if *chosen { self.settings.chosen } else { self.settings.found };
             let content = match usize::try_from(*row) {
                 Ok(row) => frame.rows.get(row),
@@ -394,7 +400,10 @@ fn button(
 
 /// The columns of a place on each of a frame's rows, and on the one above the
 /// first, part of which shows when a line is half scrolled in: row -1.
-fn on_rows(place: &Selection, frame: &Frame) -> impl Iterator<Item = (i32, Range<u16>)> + use<> {
+pub(super) fn on_rows(
+    place: &Selection,
+    frame: &Frame,
+) -> impl Iterator<Item = (i32, Range<u16>)> + use<> {
     let first = i64::try_from(frame.scroll.first).unwrap_or(i64::MAX);
     let (start, end, cols) = (place.start.min(place.end), place.start.max(place.end), frame.cols);
     let row = move |row: u32| i64::from(row) - first;

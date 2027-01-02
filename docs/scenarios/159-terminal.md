@@ -2,7 +2,7 @@
 
 Issue-tracker #159 (Ali). 10 scenarios, 291 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 191 · kept (window) 0 · unit 90 · unit, to write 0 · dropped 10
+Sorted: kept 162 · kept (window) 0 · unit 119 · unit, to write 0 · dropped 10
 
 ## `terminal` — 14 checks
 
@@ -50,7 +50,7 @@ Sorted: kept 191 · kept (window) 0 · unit 90 · unit, to write 0 · dropped 10
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `copyModeScenario` (E2ERunner+CopyMode) | 29 | kept | copy mode: nothing of it in Rust yet; `terminal::copy_mode` |
+| `copyModeScenario` (E2ERunner+CopyMode) | 29 | unit | `overterm-terminal src/pane/tests/copying.rs`: the line over the pane and where the cursor begins `::copy_mode_begins_at_the_prompt_and_says_what_its_keys_are`, the search `::copy_mode_finds_a_text_above`, the view held and back at the end `::copy_mode_holds_the_view_while_the_program_goes_on`, the copy, which is the pane's selection and so ⌘L's, `::what_copy_mode_selects_is_copied_and_it_is_left`, a wrapped line `::copy_mode_takes_a_wrapped_line_as_one`, a wide character `::copy_mode_takes_a_wide_character_whole`, ⌘A, a paste and the keys that reach no shell `::no_key_in_copy_mode_reaches_the_program`, a sensitive pane `::a_secret_panes_copy_is_marked_from_copy_mode`; the keys `src/copying/tests.rs`; the header's label `overterm-window src/tests/splits.rs::the_bar_says_that_a_pane_is_in_copy_mode` |
 | `type` (E2ERunner) | 1 | dropped | the Swift harness's own guard that a character can be typed as a key event; a Rust scenario types through its own driver |
 
 <details><summary>The checks</summary>

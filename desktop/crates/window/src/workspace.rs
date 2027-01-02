@@ -371,6 +371,19 @@ impl Workspace {
         self.panes.get(&self.front()?)?.terminal()
     }
 
+    /// Whether the terminal in front shows, and has a screen to go over with the keyboard.
+    pub(crate) fn can_copy_mode(&self, cx: &App) -> bool {
+        let is_seen = !self.has_sheet() && self.page.is_none() && !self.is_front_suspended();
+        is_seen && self.front_terminal().is_some_and(|it| it.read(cx).can_copy_mode())
+    }
+
+    pub(crate) fn toggle_copy_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(terminal) = self.front_terminal().cloned() {
+            terminal.update(cx, |it, cx| it.toggle_copy_mode(window, cx));
+            self.focus_front(window, cx);
+        }
+    }
+
     pub(crate) fn tiles(&self, tab: &Tab) -> Vec<Tile> {
         let others = tab.panes.leaves().into_iter().filter(|it| *it != tab.focused);
         let panes = std::iter::once(tab.focused).chain(others);
@@ -779,7 +792,7 @@ impl Workspace {
             PaneEvent::Picture => self.paste_a_picture(id, cx),
             PaneEvent::Named(named) => self.host.clone().open_named(named, window, cx),
             // The bar says so.
-            PaneEvent::Guarded => cx.notify(),
+            PaneEvent::Guarded | PaneEvent::CopyMode => cx.notify(),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {

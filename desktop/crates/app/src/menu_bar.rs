@@ -212,6 +212,7 @@ pub fn made(is_secure: bool) -> Vec<Menu> {
         line::<CopyLastOutput>(),
         line::<RerunLastCommand>(),
         line::<PaneCommands>(),
+        line::<CopyMode>(),
     ]);
     let groups = Menu::new("Groups").items([
         line::<GoToGroup1>(),

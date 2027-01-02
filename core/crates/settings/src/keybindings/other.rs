@@ -444,8 +444,8 @@ pub static OTHER_KEYS: &[OtherKeys] = keys![
     // the window's own key would never be heard: X leads to Shift+L, the last command.
     "terminal.rerun" => k("ctrl+shift+x shift+l"), k("ctrl+shift+x shift+l");
     "terminal.commands" => k("ctrl+shift+h"), k("ctrl+shift+h");
-    // Windows Terminal's mark mode; Ctrl+Shift+X leads.
-    "terminal.copyMode" => k("ctrl+shift+m"), k("ctrl+shift+m");
+    // Ctrl+Shift+X leads, and Ctrl+Shift+M is the editor's in a file.
+    "terminal.copyMode" => k("ctrl+shift+x shift+x"), k("ctrl+shift+x shift+x");
     "terminal.openOutput" => N, N;
     "terminal.saveOutput" => N, N;
     "terminal.scrollTop" => N, N;

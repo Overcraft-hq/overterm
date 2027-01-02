@@ -4,6 +4,7 @@
 //! Only what is on the screen is told. What is typed where a program shows
 //! nothing, a password, is on no line.
 
+use crate::element::Reading;
 use crate::metrics::Metrics;
 use ghostty_vt::{CellWidth, Frame, RowContent};
 use gpui::accesskit::{Node, Rect, Role, TextDirection, TextPosition, TextSelection};
@@ -62,8 +63,31 @@ fn spoken(row: &RowContent, cursor: Option<u16>, cell: f32) -> Spoken {
     line
 }
 
+/// In copy mode what is selected, and the cursor that reads it: of a selection longer than
+/// the screen, what shows.
+fn ends(frame: &Frame, reading: Option<&Reading>) -> [Option<(u16, u16)>; 2] {
+    let Some(reading) = reading else { return [frame.cursor.at; 2] };
+    let at = (reading.cols.start, reading.row);
+    let selected = |(index, row): (usize, &ghostty_vt::Row)| {
+        row.selected.clone().map(|cols| (cols, u16::try_from(index).unwrap_or(u16::MAX)))
+    };
+    let rows = frame.rows.iter().enumerate();
+    let anchor = if reading.is_first {
+        rows.rev().find_map(selected).map(|(cols, row)| (cols.end, row))
+    } else {
+        rows.into_iter().find_map(selected).map(|(cols, row)| (cols.start, row))
+    };
+    // The cursor's own character is selected, when it is the last.
+    let focus = match anchor {
+        Some(_) if !reading.is_first => (reading.cols.end, reading.row),
+        _ => at,
+    };
+    [Some(anchor.unwrap_or(at)), Some(focus)]
+}
+
 pub fn describe(
     frame: &Frame,
+    reading: Option<&Reading>,
     metrics: &Metrics,
     origin: Point<Pixels>,
     builder: &mut A11ySubtreeBuilder,
@@ -72,10 +96,13 @@ pub fn describe(
     // The tree is in pixels of the screen.
     let left = f64::from(f32::from(origin.x) * metrics.scale);
     let top = f64::from(f32::from(origin.y) * metrics.scale);
+    let ends = ends(frame, reading);
+    let mut places = [None; 2];
     for (index, row) in frame.rows.iter().enumerate() {
-        let cursor = frame.cursor.at.filter(|at| usize::from(at.1) == index).map(|at| at.0);
-        let mut line = spoken(&row.content, cursor, wide);
-        let at = line.cols.iter().take_while(|col| Some(**col) < cursor).count();
+        let here = ends.map(|end| end.filter(|at| usize::from(at.1) == index).map(|at| at.0));
+        let mut line = spoken(&row.content, here[0].max(here[1]), wide);
+        let at =
+            here.map(|end| end.map(|end| line.cols.iter().take_while(|col| **col < end).count()));
         if index + 1 < frame.rows.len() && !row.content.wrapped {
             line.text.push('\n');
             line.lengths.push(1);
@@ -98,10 +125,12 @@ pub fn describe(
         node.set_word_starts(line.words);
         node.set_text_direction(TextDirection::LeftToRight);
         builder.push_child(id, node);
-        if cursor.is_some() {
-            let place = TextPosition { node: id, character_index: at };
-            builder.parent_node().set_text_selection(TextSelection { anchor: place, focus: place });
+        for (place, at) in places.iter_mut().zip(at) {
+            *place = at.map(|at| TextPosition { node: id, character_index: at }).or(*place);
         }
+    }
+    if let [Some(anchor), Some(focus)] = places {
+        builder.parent_node().set_text_selection(TextSelection { anchor, focus });
     }
 }
 
@@ -119,6 +148,19 @@ mod tests {
         assert_eq!(line.positions, [0.0, 8.0, 16.0, 24.0, 40.0, 48.0]);
         assert_eq!(line.widths, [8.0, 8.0, 8.0, 16.0, 8.0, 8.0]);
         assert_eq!(line.words, [0, 3, 5]);
+    }
+
+    #[test]
+    fn copy_modes_cursor_and_what_it_selects_are_the_selection() {
+        let mut frame = frame(20, 3, "one\r\ntwo\r\n日");
+        assert_eq!(ends(&frame, None), [Some((2, 2)); 2]);
+        let first = Reading { row: 0, cols: 1..2, is_first: true };
+        assert_eq!(ends(&frame, Some(&first)), [Some((1, 0)); 2]);
+        let shown = std::sync::Arc::make_mut(&mut frame);
+        (shown.rows[0].selected, shown.rows[1].selected) = (Some(1..20), Some(0..2));
+        assert_eq!(ends(&frame, Some(&first)), [Some((2, 1)), Some((1, 0))]);
+        let last = Reading { row: 1, cols: 1..2, is_first: false };
+        assert_eq!(ends(&frame, Some(&last)), [Some((1, 0)), Some((2, 1))]);
     }
 
     #[test]

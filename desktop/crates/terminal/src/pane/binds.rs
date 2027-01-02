@@ -150,11 +150,15 @@ impl TerminalPane {
 
     /// The screen and what scrolled off it, but for the line being typed.
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_copy_mode(cx);
         self.perform(&Action::ClearScreen, window, cx);
     }
 
     /// Whether there was something to do it to.
     fn perform(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.is_in_copy_mode() && self.performs_in_copy_mode(action, window, cx) {
+            return true;
+        }
         match action {
             Action::Ignore => {}
             Action::Csi(rest) => self.typed(format!("\x1b[{rest}").into_bytes(), cx),
@@ -243,11 +247,54 @@ impl TerminalPane {
         true
     }
 
+    /// What is another thing in copy mode, or nothing: no text goes to the program, and the
+    /// view and the selection are the mode's.
+    fn performs_in_copy_mode(
+        &mut self,
+        action: &Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match action {
+            Action::Copy(CopyFormat::Styled) => {
+                self.copy_and_leave(TextFormat::Styled, window, cx);
+            }
+            Action::Copy(_) => self.copy_and_leave(TextFormat::Plain, window, cx),
+            Action::Paste => self.paste_in_copy_mode(Clipboard::Standard, window, cx),
+            Action::PasteSelection => self.paste_in_copy_mode(Clipboard::Primary, window, cx),
+            Action::StartSearch => self.find_in_copy_mode(window, cx),
+            Action::Csi(_)
+            | Action::Esc(_)
+            | Action::Text(_)
+            | Action::Reset
+            | Action::ClearScreen
+            | Action::SelectAll
+            | Action::ScrollToTop
+            | Action::ScrollToBottom
+            | Action::ScrollToSelection
+            | Action::ScrollToRow(_)
+            | Action::ScrollPageUp
+            | Action::ScrollPageDown
+            | Action::ScrollPages(_)
+            | Action::ScrollLines(_)
+            | Action::AdjustSelection(_)
+            | Action::JumpToPrompt(_)
+            | Action::SearchSelection
+            | Action::Search(_)
+            | Action::NavigateSearch(_)
+            | Action::EndSearch => self.refuse_in_copy_mode(None, window, cx),
+            _ => return false,
+        }
+        true
+    }
+
     fn pages(&self, pages: f32) -> isize {
         (pages * f32::from(self.size.rows)) as isize
     }
 
     pub(super) fn go(&mut self, to: Scroll, cx: &mut Context<Self>) {
+        // Somebody is led elsewhere in it: to a command say.
+        self.end_copy_mode(cx);
         self.rest();
         self.link = None;
         self.terminal.with(|terminal| terminal.scroll(to));
