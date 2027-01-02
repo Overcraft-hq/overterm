@@ -5015,6 +5015,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agent-container"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "http",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-command-line",
+ "overterm-docker",
+ "overterm-git",
+ "overterm-net",
+ "overterm-platform",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-agent-tools"
 version = "0.0.0"
 dependencies = [
@@ -5194,6 +5213,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
  "overterm-activity-page",
+ "overterm-agent-container",
  "overterm-agent-tools",
  "overterm-agents",
  "overterm-agents-view",
@@ -6973,6 +6993,7 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "overterm-activity",
+ "overterm-agent-container",
  "overterm-agents",
  "overterm-disk",
  "overterm-field",

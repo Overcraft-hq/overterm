@@ -22,9 +22,13 @@ use futures::channel::mpsc::{Receiver, channel};
 use futures::channel::oneshot;
 use futures::future::{Either, select};
 use ghostty_vt::{CommandMark, CommandStep, Event, Key, Modifiers};
-use gpui::{App, AsyncApp, Context, Entity, EntityId, Subscription, Task, WeakEntity};
+use gpui::{
+    App, AsyncApp, Context, Entity, EntityId, SharedString, Subscription, Task, WeakEntity, Window,
+};
 use overterm_activity::agent::Agent;
 use overterm_activity::system;
+use overterm_agent_container::Network;
+use overterm_agent_container::network::of_way;
 use overterm_agents::guards::{self, Kind};
 use overterm_agents::hooks;
 use overterm_agents::isolation::{self, Asked, Isolation, Lack, NotIsolated};
@@ -39,6 +43,7 @@ use overterm_terminal::{Launch, PaneEvent, TerminalPane};
 use overterm_terraform_agents::{Guards, Marks};
 use overterm_window::{Question, Word, WordIs, Workspace, windows};
 
+use super::container::{self, Containers, Inside, Its};
 use super::{Agents, Known, walls};
 
 /// From when the pane has its shell: a home whose files take longer is slow every day.
@@ -52,16 +57,19 @@ const UNSEEN: Duration = Duration::from_secs(2);
 /// An agent that doesn't find its conversation has said so by then, and a shell that doesn't
 /// find the agent: Ubuntu's looks for a package that has it, which takes seconds at times.
 const GIVES_UP: Duration = Duration::from_secs(15);
+/// So long may Docker take for a container: an engine that has just begun is slow.
+const MADE: Duration = Duration::from_secs(120);
+const SLOW: &str = "Docker didn’t have its container ready in time";
 /// What a program ends with that failed. From 126 on they are the shell's words, for one
 /// that couldn't be run, was interrupted or killed.
 const FAILED: Range<i32> = 1..126;
 /// A shell's word for a program that isn't there.
 const NOT_FOUND: i32 = 127;
-/// How a session's file calls an agent's own sandbox. Any other way isn't here.
-pub(super) const SANDBOX: &str = "sandbox";
+/// How a session's file calls an agent's own sandbox. The other way is a container.
+pub const SANDBOX: &str = "sandbox";
 const NO_SUCH_WAY: Lack = Lack {
     why: "Overterm has no such way to isolate one here yet",
-    help: "An agent's own sandbox is the one that there is.",
+    help: "An agent's own sandbox and a container are those that there are.",
 };
 
 /// What a pane's agent finds the bridge by.
@@ -106,6 +114,10 @@ pub(super) struct Isolated {
 }
 
 impl Isolated {
+    fn is_contained(&self) -> bool {
+        of_way(&self.how).is_some()
+    }
+
     pub fn by(how: impl Into<String>) -> Self {
         Self { how: how.into(), anyway: None }
     }
@@ -164,6 +176,8 @@ struct Holds {
     /// What it should be refused and isn't.
     unguarded: Option<Unguarded>,
     isolation: Isolation,
+    /// It runs in a container with this network.
+    container: Option<Network>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -246,6 +260,15 @@ impl Why {
     }
 }
 
+/// What a container with this network means to the person.
+fn contained(network: Network) -> String {
+    format!(
+        "It runs in a Docker container, which has this worktree and what git needs of the \
+         repository, and not your home folder, your keys or Docker. {}",
+        network.help()
+    )
+}
+
 /// Why it can't be isolated, and what would help.
 fn reason(NotIsolated { why, help }: &NotIsolated) -> String {
     let help = help.as_ref().map(|it| format!(" {it}")).unwrap_or_default();
@@ -268,6 +291,8 @@ struct Ground {
     marks: Option<Marks>,
     /// An isolated one may have servers of its own, and reaches the person's.
     has_ports: bool,
+    /// Of one that is to be in a container.
+    container: Option<container::Set>,
 }
 
 /// What else there is to a line, and no other from one moment to the next.
@@ -277,6 +302,7 @@ struct Making {
     found: Found,
     shell: String,
     starts: Arc<Starts>,
+    its: Its,
 }
 
 struct Made {
@@ -293,6 +319,7 @@ pub(super) struct Starts {
     pub(super) environment: Environment,
     is_isolated: bool,
     pub(super) guards: Arc<Guards>,
+    pub(super) containers: Arc<Containers>,
 }
 
 impl Starts {
@@ -303,10 +330,16 @@ impl Starts {
         move |top| guards.look(top) != overterm_terraform_agents::Found::None
     }
 
-    pub(super) fn new(folder: Option<PathBuf>, known: &Arc<Known>, launch: &Launch) -> Self {
+    pub(super) fn new(
+        folder: Option<PathBuf>,
+        known: &Arc<Known>,
+        launch: &Launch,
+        containers: Containers,
+    ) -> Self {
         let environment = launch.platform.environment();
         Self {
             folder,
+            containers: Arc::new(containers),
             home: launch.platform.folders().path(Folder::Home).to_owned(),
             is_isolated: launch.platform.is_isolated(),
             guards: Arc::new(Guards::new(
@@ -330,6 +363,41 @@ impl Starts {
             return Err(Why::Folder(folder.clone()));
         }
         let shell = Shell::named(&making.shell).ok_or_else(|| Why::Shell(making.shell.clone()))?;
+        let terraform = ground.marks.is_some().then(|| {
+            let top = checkout_of(&ground.folder, Some(&self.home));
+            // Each time: another branch may have been checked out since.
+            self.guards.look(&top);
+            self.guards.applies(&top)
+        });
+        let terraform = terraform == Some(true);
+        let denials = guards::denials(&ground.refused, ground.reaches_a_cluster)
+            .after(terraform.then(guards::terraform));
+        let agent = making.wanted.agent;
+        // One that the person starts outside after all.
+        let mut outside = None;
+        if let Some(isolated) = making.wanted.isolated.as_ref().filter(|it| it.is_contained())
+            && let Some(set) = &ground.container
+        {
+            let with = Inside {
+                wanted: &making.wanted,
+                mode: ground.mode.as_deref(),
+                arguments: &ground.arguments,
+                denials: denials.clone(),
+            };
+            let place = (isolated.how.as_str(), ground.folder.as_path());
+            match self.containers.starts(place, set, shell, &making.its, with) {
+                Ok((line, network)) => {
+                    let container = Some(network);
+                    let isolation = Isolation::NotAsked;
+                    return Ok(Made {
+                        line,
+                        holds: Holds { unguarded: None, isolation, container },
+                    });
+                }
+                Err(why) if isolated.anyway.as_ref() == Some(&why) => outside = Some(why),
+                Err(why) => return Err(Why::NotIsolated(why)),
+            }
+        }
         let is_windows = cfg!(windows);
         let named = |name: &str| {
             if name == "HOME" {
@@ -341,19 +409,9 @@ impl Starts {
         let read =
             [&ground.arguments, &making.wanted.arguments].map(|it| words(it, is_windows, named));
         let words = read.into_iter().collect::<Result<Vec<_>, _>>().map(|it| it.concat());
-        let terraform = ground.marks.is_some().then(|| {
-            let top = checkout_of(&ground.folder, Some(&self.home));
-            // Each time: another branch may have been checked out since.
-            self.guards.look(&top);
-            self.guards.applies(&top)
-        });
-        let terraform = terraform == Some(true);
-        let denials = guards::denials(&ground.refused, ground.reaches_a_cluster)
-            .after(terraform.then(guards::terraform));
         let folder = self.folder.as_deref().unwrap_or(Path::new("")).to_string_lossy();
         let gemini = Gemini::here(self);
-        let agent = making.wanted.agent;
-        let isolated = making.wanted.isolated.as_ref();
+        let isolated = making.wanted.isolated.as_ref().filter(|_| outside.is_none());
         let read = isolated.map(|it| {
             let top = checkout_of(&ground.folder, Some(&self.home));
             match it.how == SANDBOX {
@@ -411,7 +469,8 @@ impl Starts {
             line: line.ok_or_else(|| Why::Letter(making.shell.clone()))?,
             holds: Holds {
                 unguarded: started.unguarded.map(|says| Unguarded { word, says }),
-                isolation: started.isolation,
+                isolation: outside.map_or(started.isolation, Isolation::Not),
+                container: None,
             },
         })
     }
@@ -446,16 +505,17 @@ impl Gemini {
 
 impl Agents {
     /// Starts an agent in a pane, as soon as its shell waits for a line. One that is to be
-    /// isolated and can't be isn't started, and the person is asked.
+    /// isolated and can't be isn't started, and the person is asked. `how` it is, by the
+    /// file's word ([`way_of`](super::way_of)).
     pub fn start(
         &mut self,
         pane: &Entity<TerminalPane>,
         agent: Agent,
         conversation: Conversation,
-        is_isolated: bool,
+        how: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
+        let isolated = how.map(Isolated::by);
         let wanted = Wanted { conversation, isolated, ..Wanted::new(agent) };
         self.begin(pane, wanted, false, cx);
     }
@@ -483,10 +543,10 @@ impl Agents {
         pane: &Entity<TerminalPane>,
         agent: Agent,
         arguments: String,
-        is_isolated: bool,
+        how: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
+        let isolated = how.map(Isolated::by);
         self.begin(pane, Wanted { arguments, isolated, ..Wanted::new(agent) }, false, cx);
     }
 
@@ -550,7 +610,13 @@ impl Agents {
     fn ask_for(&mut self, pane: &Entity<TerminalPane>, is_new: bool, cx: &mut Context<Self>) {
         let id = pane.entity_id();
         let Some(why) = self.refused(id).cloned() else { return };
-        let product = self.started[&id].wanted.agent.product();
+        let started = &self.started[&id];
+        let product = started.wanted.agent.product();
+        let is_to_build = container::lacks_image(&why);
+        let mut answers: Vec<SharedString> = vec!["Start Anyway".into(), "Cancel".into()];
+        if is_to_build {
+            answers.push("Build Image in a Terminal".into());
+        }
         let question = Question {
             title: format!("{product} can’t be isolated here.").into(),
             words: format!(
@@ -558,7 +624,7 @@ impl Agents {
                 reason(&why)
             )
             .into(),
-            answers: vec!["Start Anyway".into(), "Cancel".into()],
+            answers,
         };
         let (this, pane) = (cx.weak_entity(), pane.clone());
         // Not yet: the window may be at its own work.
@@ -571,9 +637,16 @@ impl Agents {
                 if is_new && !(is_seen && workspace.question().is_none()) {
                     return;
                 }
-                let answered = move |_: &mut Workspace, answer, _: &mut _, cx: &mut Context<_>| {
+                let answered = move |_: &mut Workspace,
+                                     answer,
+                                     window: &mut Window,
+                                     cx: &mut Context<Workspace>| {
                     if answer == Some(0) {
                         let _ = this.update(cx, |this, cx| this.start_anyway(&pane, &why, cx));
+                    } else if answer == Some(2)
+                        && let Some(this) = this.upgrade()
+                    {
+                        this.read(cx).images(cx).builds(window, cx);
                     }
                 };
                 workspace.ask_corner(question, answered, window, cx);
@@ -621,6 +694,9 @@ impl Agents {
         is_again: bool,
         cx: &mut Context<Self>,
     ) {
+        if wanted.isolated.as_ref().is_some_and(Isolated::is_contained) {
+            self.follows_container(pane, cx);
+        }
         let asked = wanted.clone();
         let terminal = pane.downgrade();
         // From now on: the shell isn't there yet, and what the person types waits for it.
@@ -733,8 +809,9 @@ impl Agents {
                 says: "As soon as the shell waits for a line.".into(),
                 is: WordIs::Quiet,
             },
-            Stands::Runs(Holds { unguarded, isolation }) => {
-                let isolation = isolation.label().zip(isolation.help());
+            Stands::Runs(Holds { unguarded, isolation, container }) => {
+                let container = container.map(|it| (it.word(), contained(it)));
+                let isolation = container.or_else(|| isolation.label().zip(isolation.help()));
                 let isolation = isolation.map(|(word, says)| (word, says.into()));
                 let unguarded = unguarded.as_ref().map(|it| (it.word, it.says.clone().into()));
                 let words = isolation.into_iter().chain(unguarded);
@@ -817,6 +894,12 @@ impl Agents {
             has_ports: settings.value("agents.sandboxLoopback").and_then(|it| it.as_bool())
                 == Some(true),
             marks: guards_terraform.then(|| self.known.set().marked.marks),
+            container: {
+                let started = self.started.get(&pane.entity_id());
+                let isolated = started.and_then(|it| it.wanted.isolated.as_ref());
+                let is_contained = isolated.is_some_and(Isolated::is_contained);
+                is_contained.then(|| self.container_set(cx))
+            },
         }
     }
 }
@@ -849,11 +932,12 @@ async fn types(
         found: this.found_of(pane.entity_id()),
         shell,
         starts: this.starts.clone(),
+        its: this.its(pane.entity_id()),
     });
     let making = making.ok()?;
     let patience = this.read_with(cx, |this, _| this.patience).ok()?;
     let begun = Instant::now();
-    let limit = begun + patience;
+    let mut limit = begun + patience;
     // What the person had typed stands in the shell's line, and this would come behind it.
     let mut is_cleared = !is_again;
     let mut made: Option<(Ground, Made)> = None;
@@ -884,9 +968,21 @@ async fn types(
         if made.as_ref().is_none_or(|it| it.0 != ground) {
             let (making, of) = (making.clone(), ground.clone());
             let make = async move { making.starts.make(&making, &of) };
-            match within(cx.background_executor().spawn(make), limit, cx).await {
-                Some(Ok(it)) => made = Some((ground, it)),
+            let is_contained = ground.container.is_some();
+            let by = if is_contained { Instant::now() + MADE } else { limit };
+            match within(cx.background_executor().spawn(make), by, cx).await {
+                Some(Ok(it)) => {
+                    made = Some((ground, it));
+                    if is_contained {
+                        // What Docker took isn't the shell's.
+                        limit = Instant::now() + patience;
+                    }
+                }
                 Some(Err(why)) => return Some(Err(why)),
+                None if is_contained => {
+                    let why = NotIsolated { why: SLOW.to_owned(), help: None };
+                    return Some(Err(Why::NotIsolated(why)));
+                }
                 None => return Some(Err(Why::Waited)),
             }
             continue;
@@ -908,6 +1004,10 @@ async fn types(
             if is_same {
                 // Before it runs: it asks for its tools at once.
                 this.tells(pane.entity_id(), holds.isolation.told());
+                if holds.container.is_some() {
+                    // No look at this computer's processes finds it in there.
+                    this.expects(pane.entity_id(), agent);
+                }
                 pane.update(cx, |pane, cx| {
                     pane.paste_text(line, cx);
                     pane.press(Key::Enter, Modifiers::NONE, cx);

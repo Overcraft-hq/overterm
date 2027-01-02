@@ -11,6 +11,7 @@
 mod aside;
 mod clusters;
 mod computer;
+mod container;
 mod git;
 mod looking;
 mod returning;
@@ -48,9 +49,11 @@ use crate::panes::Panes;
 use crate::prompts::Prompts;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
+use container::Containers;
+pub use container::way_of;
 pub use returning::kept;
 use roots::Marked;
-pub use starts::Before;
+pub use starts::{Before, SANDBOX};
 use starts::{Found, PATIENCE, Started, Starts};
 
 /// The panes' config files, a folder for each run of the app: two may run at once.
@@ -416,6 +419,8 @@ pub struct Agents {
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
     is_due: bool,
+    /// What was set of agents' containers, the last time that anything was.
+    contained: container::Set,
     _setting: Subscription,
     _browsing: Task<()>,
     _reviewing: Task<()>,
@@ -479,7 +484,9 @@ impl Agents {
         let docker = docker(given.docker, home, cx);
         let asks = Asks { browsing, docker, databases, api, drawer, reviews };
         let folder = own_folder(platform).map_err(|error| error.to_string());
-        let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch));
+        let place = given.docker.read(cx).place().cloned();
+        let containers = Containers::new(launch, place, given.reserved);
+        let starts = Arc::new(Starts::new(folder.clone().ok(), &known, launch, containers));
         let production = starts.may_be_production();
         let sampler = given.activity.sampler(cx);
         let disk =
@@ -495,7 +502,8 @@ impl Agents {
         let folder = folder.ok();
         let panes = given.panes.clone();
         let prompts = Prompts::new(cx);
-        cx.new(|cx| Self {
+        let containers = container::Set::of(settings.read(cx));
+        let this = cx.new(|cx| Self {
             bridge: bridge.ok().map(Arc::new),
             folder,
             known,
@@ -518,6 +526,10 @@ impl Agents {
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
                 this.takes(Set::of(settings.read(cx)));
+                let set = container::Set::of(settings.read(cx));
+                if std::mem::replace(&mut this.contained, set.clone()) != set {
+                    this.tells_egresses(cx);
+                }
             }),
             _browsing: cx.spawn(async move |this, cx| {
                 while let Some(asked) = asked.next().await {
@@ -541,7 +553,10 @@ impl Agents {
                     }
                 }
             }),
-        })
+            contained: containers,
+        });
+        this.update(cx, |it, cx| it.sweeps(cx));
+        this
     }
 
     /// An agent's question about its tab's pages, handed to that tab's window.

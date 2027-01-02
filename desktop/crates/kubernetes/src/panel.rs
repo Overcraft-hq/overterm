@@ -48,6 +48,11 @@ pub enum Typed {
     Address(String),
     /// Nothing: the Database page's form is filled in with it.
     Database(Box<Guess>),
+    /// Nothing: the API client's page asks whether this goes into the environment that the
+    /// checkout's collection is sent with.
+    Variable { checkout: PathBuf, name: String, value: String },
+    /// Nothing: this trace is read in the console of the saved Tempo connection of that id.
+    Trace { connection: String, trace: String },
     /// Nothing: Docker's page shows this image.
     Image { name: String, digest: Option<String> },
     /// A plain `kubectl` in it goes where this `KUBECONFIG` says. It is set there in the

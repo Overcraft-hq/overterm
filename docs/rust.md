@@ -26,6 +26,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `core/crates/agent-tools` | tools of the bridge that need no crate of their own: what an agent tells and asks the person of itself, what it may read of the computer and of the disk |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/agent-container` | an agent in a Linux container of its worktree: what it is given and never given, its network and the egress in front of it, its record, the line that enters it, made, woken, stopped, removed and swept on Docker's engine; only on a Mac |
 | `core/crates/browser` | the browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach, what extensions are granted |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
@@ -2429,8 +2430,8 @@ is `sessions` in `desktop/crates/agents`, and the app's part of it is `earlier.r
   runs). Which of both it is is read again at the press. It goes on by `Agents::start`
   and no other way, so with what is refused an agent there, and in the folder in which it
   was started: its agent finds it nowhere else. Where that folder is gone it says so and
-  starts nothing. One of a task that was begun behind its program's sandbox goes on behind
-  it. Pressed twice it is still one: two agents would write to one log.
+  starts nothing. One of a task that was begun behind its program's sandbox, or in a
+  container, goes on there. Pressed twice it is still one: two agents would write to one log.
 - **Which tab has one** is certain where the agent's process or its command line names
   it. Else it is the newest of its folder that was written to since the agent runs, and
   only if it is the only such agent there.
@@ -4596,8 +4597,11 @@ cluster, kind and namespaces it looks at.
   (`Kubernetes/forward-sets.json`), and started together from its panel. One whose near end
   another worktree or program has goes to a free one, which is said. A context that leads
   elsewhere by its name, and production that nobody said yes to on the page yet, are left out
-  and noted. Nothing starts by itself. The panel says its name, and renames it. *Not as
-  in Swift*: a set doesn't offer its address to an API environment.
+  and noted. Nothing starts by itself. The panel says its name, and renames it. What
+  runs of it is offered (`offered`): by a database's port as the form of a connection, which
+  nobody has saved yet, else its address as a variable of the environment that the checkout's
+  API collection is sent with. The API client's page asks and writes that one line
+  (`overterm_api_page::add_variable`), never over a secret's name.
 - **A forward is said where it was begun**: a pill in the bar of the terminal that was in
   front, with a menu, and a line in its tab's info (`forwards_said`). It isn't that terminal's:
   closing it ends no forward. ⌘K has each, to be opened and to be stopped. In the list `e`
@@ -4605,7 +4609,11 @@ cluster, kind and namespaces it looks at.
   forward to it.
 - **What leads out of the cluster** (`leading`, `kube-detail`'s `outside`): `d` forwards to the
   database that a pod runs and fills in the Database page's form, with the user and database
-  that its settings name. Its Secret is named and never read: the password is typed there. `o`
+  that its settings name. Its Secret is named and never read: the password is typed there.
+  Saved, the connection remembers what keeps the pod (`DatabaseOrigin`, as Swift writes it), and
+  each connect of a person's asks where it answers now (`reaching`): the forward that is there,
+  else the one that stopped, on its own port, else a new one, on 127.0.0.1 alone; on production
+  it is asked first. An agent goes by one that runs, or is told that there is none. `o`
   on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
   saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
   mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.
@@ -4753,6 +4761,11 @@ cluster, kind and namespaces it looks at.
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
   read it says, and calls nothing fine before all of it was read.
+- **Older in Loki…** is offered where the context's entry names a saved Loki connection: the lines
+  before the oldest shown, six hours back and 500 at most, put in front and marked `loki`. The
+  query is shown first and nothing is asked before the yes (`overterm_kube_detail::loki`). A line
+  that tells of a trace opens it in Tempo's console. The app joins the two pages (`between`):
+  neither knows the other.
 - **A log is searched as it is read**: text or an expression, kept or marked, what to leave
   out, a list of its errors, and all of a container from a line's time on.
 - **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
@@ -5001,12 +5014,13 @@ unless `kubernetes.followAfterWrite` is off; `kubernetes.backgroundWatches` says
 
 Context Settings, at the foot of the page's list and in a context's menu, changes its entry in
 `kubernetes.contexts`: its class, whether Overterm may change it, where its usage comes from,
-the name it is shown by, where it opens and the namespaces that stand first. The menu pins it to
+the name it is shown by, where it opens, the namespaces that stand first, and the saved Loki and
+Tempo connections that have its logs and traces. The menu pins it to
 the top (`kubernetes.pinnedContexts`) and hides it.
 
 - **Only what was changed is written.** The entry's other fields stay as the file has them, those
-  of a later version too, and so does every other context. What nothing here goes by yet (Loki,
-  Tempo, the node shell, what agents may write) isn't offered.
+  of a later version too, and so does every other context. What nothing here goes by (the
+  node shell, what agents may write) isn't offered.
 - **Production is made another by its name**, typed, whether it was production as this opened or
   has become it since. A class that nobody understands counts as production.
 - The app writes it (`Settings::change`), which first wants settled what waits for the person: a
@@ -7045,6 +7059,31 @@ one way in which an agent is started, so one that comes back is no exception.
   instead of a tick.
 - **A plain new tab in the worktree of a task that was begun isolated is isolated too**
   (`Host::new_agent`), for an agent that has a sandbox. One that has none starts as asked.
+
+### In a container
+
+New Task can put an agent in a Linux container of its worktree instead
+(`core/crates/agent-container`, `app/src/agents/container.rs`): on a Mac, with Docker
+Desktop on this computer. What follows is what its code doesn't say at once.
+
+- **Linux and Windows say why not.** A container's user isn't the person there, so the
+  files would change owner; and a worktree of Windows can't lie at its own path in a Linux.
+- **The image is built by the person's press**, in a terminal: never by itself, never
+  pulled. Until then the sheet makes nothing, and an agent that is to be in one isn't started.
+- **git is shared and mostly read-only**: objects, refs, logs and the worktree's own git
+  folder can be written. So a branch can't be deleted or renamed in there. Git that
+  Overterm runs in such a worktree runs no hook, filter or program that its files name.
+- **The network belongs to the container**, and the file says both (`container:internet`).
+  One that is there with another network isn't entered; a saved layout says none and takes
+  the one that is there.
+- **A pane whose key went into a container stays one of a container's for the bridge**, as
+  long as it is there: whoever is in it may have kept the key.
+- **Every agent of that worktree goes in.** One that isn't in the image is asked about.
+- **The task's words aren't typed into it**: an agent in there may ask for its login first,
+  and nobody here sees that. They are offered to be copied. The setup runs in there.
+- **It rests ten seconds after the last pane that was in it**, and a minute after the app
+  started where no tab went back. With its worktree it is stopped, then removed. What was
+  left, and is this preview's by its owner's label, is swept as the app starts.
 
 ## The agents' bridge
 

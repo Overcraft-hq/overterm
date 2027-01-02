@@ -578,3 +578,126 @@ fn the_tree_on_screen_is_handed_over(cx: &mut TestAppContext) {
     stage.cx.run_until_parked();
     assert!(tree(&mut stage).is_none());
 }
+
+const TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+type Ran = Rc<RefCell<Vec<(String, overterm_kube_detail::loki::Plan)>>>;
+
+impl Stage {
+    /// With saved connections, what was run on them, and what Loki answers once.
+    fn observes(cx: &mut TestAppContext) -> (Self, Ran, Answers) {
+        use overterm_database::connection::{Connection, Kind};
+        let named = ContextSettings { loki: Some("Shop Logs".into()), ..Default::default() };
+        let mut options = options();
+        options.contexts.insert("fake-dev".into(), named);
+        let mut stage = Self::with(options, cx);
+        stage.toggle();
+        stage.until("its pods are there", |it| it.names() == ["cart-7f9", "desk-2b1"]);
+        speaks(&stage.fake);
+        let (ran, answers) = (Ran::default(), Answers::default());
+        let (runs, gives) = (ran.clone(), answers.clone());
+        let databases = crate::Databases {
+            saved: Rc::new(|_| {
+                let loki = Connection::new("l", "Shop Logs", Kind::Loki);
+                vec![loki, Connection::new("t", "Traces", Kind::Tempo)]
+            }),
+            reads: Rc::new(move |id, plan, _| {
+                runs.borrow_mut().push((id, plan));
+                Task::ready(gives.borrow_mut().pop().unwrap_or_else(|| Ok(Vec::new())))
+            }),
+        };
+        stage.clusters.update(&mut stage.cx, |it, _| it.databases = Some(databases));
+        (stage, ran, answers)
+    }
+
+    fn loki_question(&mut self) -> Option<overterm_window::Confirmation> {
+        self.window.read_with(&self.cx, |it, cx| it.confirmation(cx).cloned()).unwrap()
+    }
+}
+
+type Answers = Rc<RefCell<Vec<Result<Vec<overterm_database::observability::LokiLine>, String>>>>;
+
+#[gpui::test]
+fn older_lines_come_from_loki_once_its_query_was_seen(cx: &mut TestAppContext) {
+    use overterm_database::observability::LokiLine;
+    let (mut stage, ran, answers) = Stage::observes(cx);
+    stage.keys("down enter");
+    stage.until("its log", |it| it.log().lines().count() == 4);
+    stage.until("it is offered", |it| it.cx.debug_bounds("older in loki").is_some());
+    let at = |stamp: &str| stamp.parse::<jiff::Timestamp>().unwrap().as_nanosecond() as i64;
+    let line = |stamp: &str, line: &str| LokiLine {
+        nanos: at(stamp),
+        labels: [("pod".to_owned(), "cart-7f9".to_owned())].into(),
+        line: line.into(),
+        index: 0,
+    };
+    answers.borrow_mut().extend([
+        Err("no route to it".into()),
+        Ok(vec![
+            line("2026-11-03T10:00:01.100Z", "starts"),
+            line("2026-11-03T09:59:59Z", &format!("level=error pay traceID={TRACE}")),
+            line("2026-11-03T09:59:00Z", "an older one"),
+        ]),
+    ]);
+    stage.press("older in loki");
+    let asks = stage.loki_question().unwrap();
+    let words = asks.lines.join("\n");
+    let query = r#"{namespace="shop", pod="cart-7f9", container="app"}"#;
+    assert!(words.contains("“Shop Logs”, over the 6 hours before the oldest line"), "{words}");
+    assert!(words.ends_with(query) && ran.borrow().is_empty(), "{words}");
+    // A no runs nothing.
+    stage.keys("escape");
+    assert!(stage.loki_question().is_none() && ran.borrow().is_empty());
+
+    stage.press("older in loki");
+    assert!(stage.loki_question().is_some());
+    stage.keys("enter");
+    stage.until("it is read", |it| it.log().lines().count() == 6);
+    {
+        let ran = ran.borrow();
+        let (id, plan) = &ran[0];
+        assert_eq!((ran.len(), id.as_str(), plan.query.as_str()), (1, "l", query));
+        assert_eq!(plan.end, at("2026-11-03T10:00:01.100Z"));
+    }
+    let log = stage.log();
+    let first: Vec<_> = log.lines().take(3).collect();
+    assert!(first[0].starts_with("2026-11-03T09:59:00Z loki an older one"), "{log}");
+    assert!(first[1].contains(TRACE) && first[2].contains("starts"), "{log}");
+    let said = |it: &mut Stage| it.update(|it, _, _| it.loki_said());
+    assert_eq!(said(&mut stage), Some(("2 from Loki".into(), false)));
+    // What goes wrong is said, and nothing of the log goes.
+    stage.press("older in loki");
+    stage.keys("enter");
+    stage.until("it is said", |it| said(it).is_some_and(|it| it.1));
+    assert_eq!(said(&mut stage).unwrap().0, "Loki: no route to it");
+    assert_eq!(stage.log().lines().count(), 6);
+    // Of another container's log it says nothing.
+    stage.update(|it, _, cx| it.pick_container("proxy", false, cx));
+    assert_eq!(said(&mut stage), None);
+
+    stage.update(|it, _, cx| it.open_trace(TRACE, cx));
+    stage.cx.run_until_parked();
+    let typed = stage.host.typed.borrow_mut().pop();
+    assert_eq!(typed, Some(Typed::Trace { connection: "t".into(), trace: TRACE.into() }));
+}
+
+#[gpui::test]
+fn nothing_is_offered_of_a_loki_that_isnt_there(cx: &mut TestAppContext) {
+    let (mut stage, ran, _) = Stage::observes(cx);
+    let has_it = |it: &mut Stage| it.cx.debug_bounds("older in loki").is_some();
+    stage.keys("down enter");
+    stage.until("it is offered", has_it);
+    // No context names one; then the Database page is off.
+    for (is_named, has_databases) in [(false, true), (true, false)] {
+        let mut now = options();
+        let loki = is_named.then(|| "Shop Logs".to_owned());
+        let named = ContextSettings { loki, ..Default::default() };
+        now.contexts.insert("fake-dev".into(), named);
+        now.has_databases = has_databases;
+        stage.clusters.update(&mut stage.cx, |it, cx| it.set(now, cx));
+        stage.until("it is not", |it| !has_it(it));
+    }
+    stage.update(|it, _, cx| it.open_trace(TRACE, cx));
+    assert!(stage.says().contains("name a Tempo connection for fake-dev"));
+    assert!(ran.borrow().is_empty());
+}

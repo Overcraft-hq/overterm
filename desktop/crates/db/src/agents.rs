@@ -36,7 +36,7 @@ use overterm_database_http::storage::{self, Storage};
 use serde_json::{Value, json};
 
 use crate::hub::Databases;
-use crate::session::State;
+use crate::session::opened;
 
 const OFF: &str = "Databases aren't available to agents — Settings ▸ Database.";
 const DECLINED: &str = "The user declined to run it.";
@@ -99,37 +99,14 @@ impl ForAgents {
                             let hub = hub.upgrade()?;
                             let connection = hub.read(cx).connection(&id)?;
                             let session = hub.update(cx, |it, cx| it.session(&connection, cx));
-                            session.update(cx, |it, cx| it.open(cx));
+                            session.update(cx, |it, cx| it.open_for(false, cx));
                             Some(session)
                         });
                         let Some(session) = opening else {
                             let _ = answer.send(Err("That connection is gone.".into()));
                             continue;
                         };
-                        let started = std::time::Instant::now();
-                        loop {
-                            let now = cx.update(|cx| {
-                                let session = session.read(cx);
-                                (session.state.clone(), session.opened())
-                            });
-                            match now {
-                                (State::Open, Some(opened)) => {
-                                    let _ = answer.send(Ok(opened));
-                                    break;
-                                }
-                                (State::Failed(why), _) => {
-                                    let _ = answer.send(Err(why));
-                                    break;
-                                }
-                                _ if started.elapsed() > PATIENCE => {
-                                    let _ = answer.send(Err("The connection didn't open.".into()));
-                                    break;
-                                }
-                                _ => {
-                                    cx.background_executor().timer(Duration::from_millis(50)).await
-                                }
-                            }
-                        }
+                        let _ = answer.send(opened(&session, PATIENCE, cx).await);
                     }
                     Ask::Record { sql, connection, rows, error, by, refused } => {
                         let _ = cx.update(|cx| {

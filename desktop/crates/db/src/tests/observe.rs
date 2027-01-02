@@ -8,7 +8,7 @@ use overterm_database::connection::{Connection, Kind, SslMode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use super::Stage;
+use super::{Stage, State};
 
 /// What the stand-in heard: each request's path and query.
 type Heard = Arc<Mutex<Vec<String>>>;
@@ -176,4 +176,86 @@ fn a_promql_console_completes_a_metric(cx: &mut TestAppContext) {
     stage.run(&console, "up");
     assert!(!stage.ran(&console).1);
     assert_eq!(stage.offered(&console, "sum(|)", "up"), ["uptime_seconds"]);
+}
+
+/// Another page's: a pod's older lines, and a trace that a line tells of.
+#[gpui::test]
+fn another_page_reads_a_saved_loki_and_opens_a_trace(cx: &mut TestAppContext) {
+    const TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, heard) = standin(&runtime);
+    let made = vec![
+        connection("1", Kind::Loki, port),
+        connection("2", Kind::Tempo, port),
+        connection("3", Kind::Prometheus, port),
+    ];
+    let mut stage = Stage::new(made, cx);
+    let hub = stage.hub.clone();
+    let reads = |stage: &mut Stage, id: &str| {
+        let query = r#"{pod="cart-7f9"}"#.to_owned();
+        let times = (1_699_990_000.0, 1_700_000_003.0, 500);
+        let read = stage.cx.update(|_, cx| crate::Databases::logs(&hub, id, query, times, cx));
+        let answer = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let heard = answer.clone();
+        let heard = stage.cx.spawn(async move |_| {
+            heard.replace(Some(read.await));
+        });
+        stage.until("it answers", |_| answer.borrow().is_some());
+        drop(heard);
+        answer.take().unwrap()
+    };
+    let lines = reads(&mut stage, "1").unwrap();
+    assert_eq!(lines.len(), 2);
+    let asked = heard.lock().unwrap().iter().find(|it| it.contains("query_range")).cloned();
+    let asked = asked.unwrap();
+    assert!(asked.contains("limit=500") && asked.contains("start=1699990000000000000"), "{asked}");
+    assert!(reads(&mut stage, "3").unwrap_err().contains("isn't a Loki connection"));
+    assert!(reads(&mut stage, "gone").unwrap_err().contains("is gone"));
+
+    stage.cx.update(|window, cx| crate::open_trace("2".into(), TRACE.into(), window, cx));
+    stage.until("its console", |it| it.update(|it, _, _| !it.consoles.is_empty()));
+    let console = stage.update(|it, _, _| it.consoles[0].clone());
+    assert_eq!(stage.cx.update(|_, cx| console.read(cx).statement(cx)), TRACE);
+    stage.until("it is asked for", |_| {
+        heard.lock().unwrap().iter().any(|it| it.contains(&format!("traces/{TRACE}")))
+    });
+}
+
+/// One that is reached by a forward: who knows its address is asked at each connect, and told
+/// whether a person connects.
+#[gpui::test]
+fn a_connection_goes_where_it_answers_now(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, _) = standin(&runtime);
+    let made = vec![connection("1", Kind::Loki, 1), connection("2", Kind::Loki, 1)];
+    let mut stage = Stage::new(made, cx);
+    let hub = stage.hub.clone();
+    let by = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = by.clone();
+    hub.update(&mut stage.cx, |it, _| {
+        it.set_reaches(std::rc::Rc::new(move |it, by_a_person, _| {
+            heard.borrow_mut().push((it.id.clone(), by_a_person));
+            let there = Connection { port: Some(port.into()), ..it.clone() };
+            Some(gpui::Task::ready(match by_a_person {
+                true => Ok(there),
+                false => Err("Only you start it.".into()),
+            }))
+        }));
+    });
+    let sessions: Vec<_> = stage.cx.update(|_, cx| {
+        let all = hub.read(cx).connections();
+        hub.update(cx, |it, cx| all.iter().map(|of| it.session(of, cx)).collect())
+    });
+    sessions[0].update(&mut stage.cx, |it, cx| it.open(cx));
+    sessions[1].update(&mut stage.cx, |it, cx| it.open_for(false, cx));
+    let state =
+        |stage: &Stage, at: usize| sessions[at].read_with(&stage.cx, |it, _| it.state.clone());
+    stage.until("it is connected", |it| state(it, 0) == State::Open);
+    stage.until(
+        "it is refused",
+        |it| matches!(state(it, 1), State::Failed(why) if why.contains("Only you")),
+    );
+    assert_eq!(*by.borrow(), [("1".to_owned(), true), ("2".to_owned(), false)]);
+    // What is saved stays as it was.
+    assert_eq!(hub.read_with(&stage.cx, |it, _| it.connection("1").unwrap().port), Some(1));
 }

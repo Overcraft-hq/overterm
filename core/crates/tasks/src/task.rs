@@ -29,6 +29,9 @@ pub struct Task {
     pub is_kept: bool,
     /// Its agent was begun in its own sandbox, and goes on in it.
     pub is_isolated: bool,
+    /// It was begun in a container, with this network, and goes on in it. By the word of
+    /// whoever makes them: one that isn't known there is the narrowest.
+    pub container: Option<String>,
     pub archived: Option<Archived>,
     /// The agent whose idea it was. An agent in such a worktree may have none itself.
     pub proposer: Option<Proposer>,
@@ -90,6 +93,7 @@ impl Task {
             comparison: None,
             is_kept: false,
             is_isolated: false,
+            container: None,
             archived: None,
             proposer: None,
             created: now,
@@ -146,6 +150,7 @@ impl Task {
             comparison: it.text("comparison"),
             is_kept: it.take("kept", Value::as_bool).unwrap_or_default(),
             is_isolated: it.take("isolated", Value::as_bool).unwrap_or_default(),
+            container: it.text("container"),
             archived: it.take_parts(ARCHIVED, &["committed", "date", "head"], Archived::read),
             proposer: it.take_parts(PROPOSER, &["agent", "checkout", "pane"], Proposer::read),
             created,
@@ -175,6 +180,7 @@ impl Task {
         set("kept", Some(json!(self.is_kept)));
         // Swift has no such part, and takes none for no.
         set("isolated", self.is_isolated.then(|| json!(true)));
+        set("container", self.container.as_ref().map(|it| json!(it)));
         set(ARCHIVED, self.archived.as_ref().map(Archived::written));
         set(PROPOSER, self.proposer.as_ref().map(Proposer::written));
         set("created", Some(written_time(self.created)));

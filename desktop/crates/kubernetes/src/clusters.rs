@@ -16,6 +16,7 @@ use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
+use overterm_database::origin::Pod;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::within::{Ended, Exec, Hears};
@@ -33,10 +34,12 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::detail::logs::Databases;
 use crate::docs::Docs;
 use crate::follows::Followed;
 use crate::lists::{List, THE_FILTERS, THE_IGNORED};
 use crate::numbers::Numbers;
+use crate::reaching::Coming;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
@@ -72,8 +75,10 @@ pub struct Options {
     pub follows_writes: bool,
     /// What bound checkouts deploy is watched while nobody looks.
     pub notifies: bool,
-    /// `database.enabled` and `docker.enabled`: their pages are there to be led to.
+    /// `database.enabled`, `api.enabled` and `docker.enabled`: their pages are there to be led
+    /// to.
     pub has_databases: bool,
+    pub has_apis: bool,
     pub has_docker: bool,
 }
 
@@ -103,6 +108,7 @@ impl Options {
             notifies: value("kubernetes.notifyOnFailure").and_then(|it| it.as_bool())
                 != Some(false),
             has_databases: value("database.enabled").and_then(|it| it.as_bool()) == Some(true),
+            has_apis: value("api.enabled").and_then(|it| it.as_bool()) == Some(true),
             has_docker: value("docker.enabled").and_then(|it| it.as_bool()) == Some(true),
             debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }
@@ -202,6 +208,8 @@ pub struct Clusters {
     pub failed: Option<String>,
     /// Who writes the settings.
     pub writes: Option<Writes>,
+    /// The Database page's saved connections, where the app has that page.
+    pub databases: Option<Databases>,
     /// The rollouts that are followed.
     pub follows: Vec<Followed>,
     pub remembered: Remembered,
@@ -221,6 +229,8 @@ pub struct Clusters {
     pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
     pub(crate) sets: forward_sets::All,
+    /// The databases that somebody waits for.
+    pub(crate) coming: Vec<(Pod, Coming)>,
     /// Filters with a name, and the findings that were accepted.
     pub filters: List<Saved>,
     pub ignored: List<Ignored>,
@@ -284,6 +294,7 @@ impl Clusters {
                 is_read: false,
                 failed: None,
                 writes: None,
+                databases: None,
                 follows: Vec::new(),
                 remembered: Remembered::default(),
                 bindings: Bindings::default(),
@@ -297,6 +308,7 @@ impl Clusters {
                 watches: Watches::default(),
                 forwarded: forwards::All::default(),
                 sets: forward_sets::All::default(),
+                coming: Vec::new(),
                 filters: List::default(),
                 ignored: List::default(),
                 docs: cx.new(|_| Docs::default()),
@@ -428,7 +440,7 @@ impl Clusters {
     }
 
     /// The same, also where they were never read.
-    pub(crate) fn read_through(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+    pub fn read_through(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         // One that is under way may have read them before they were changed.
         self.reading = None;
         cx.spawn(async move |this, cx| {

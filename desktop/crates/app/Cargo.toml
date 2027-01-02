@@ -35,6 +35,7 @@ image = { workspace = true, features = ["png"], optional = true }
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
 overterm-activity-page = { path = "../activity" }
+overterm-agent-container = { path = "../../../core/crates/agent-container" }
 overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-agents-view = { path = "../agents" }

@@ -1,5 +1,7 @@
 //! The page as a window has it.
 
+use std::path::PathBuf;
+
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Row, RowKind, Stands, Workspace};
 
@@ -24,6 +26,20 @@ pub fn request_to(url: String, window: &mut Window, cx: &mut App) {
         if let Some(page) = view.and_then(|it| it.downcast::<ApiPage>().ok()) {
             page.update(cx, |page, cx| page.request_to(url, window, cx));
         }
+    });
+}
+
+/// The window's page, which asks whether `name` with `value` goes into the environment of
+/// `checkout`'s collection: the one that is picked, or its first.
+pub fn add_variable(
+    checkout: PathBuf,
+    name: String,
+    value: String,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    on_page(window, cx, move |page, window, cx| {
+        page.add_variable(checkout, name, value, window, cx);
     });
 }
 

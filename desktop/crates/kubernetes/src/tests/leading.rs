@@ -58,6 +58,8 @@ fn a_database_opens_in_its_page_without_its_password(cx: &mut TestAppContext) {
     let it = &found.connection;
     assert_eq!((&*it.host, &*it.user, &*it.database), ("127.0.0.1", "shop", "orders"));
     assert_eq!(found.password, None);
+    let origin = it.origin.as_ref().unwrap().said();
+    assert_eq!(origin, "pod/cart-7f9 in shop · fake-dev", "it is found again by that");
     let note = found.note.clone().unwrap();
     assert!(note.contains("Secret db-auth (password)"), "{note}");
     assert_eq!(stage.asked("/secrets"), 0, "no Secret is read");
@@ -68,6 +70,37 @@ fn a_database_opens_in_its_page_without_its_password(cx: &mut TestAppContext) {
     assert_eq!(again.connection.port, local);
     assert_eq!(stage.doors.lock().unwrap().forwards.len(), 1);
     assert!(made.is_running());
+}
+
+/// Its pods go and come by other names, so what is remembered, and forwarded to, is their
+/// Deployment.
+#[gpui::test]
+fn a_deployments_pod_is_remembered_by_its_deployment(cx: &mut TestAppContext) {
+    let spec = json!({ "containers": [{ "name": "db", "image": "postgres:16" }] });
+    let mut stage = Stage::on_a_pod(spec.clone(), options(), cx);
+    let owner = json!({ "kind": "ReplicaSet", "name": "cart-7f9c", "controller": true });
+    let pod = json!({
+        "apiVersion": "v1", "kind": "Pod",
+        "metadata": { "name": "cart-7f9", "namespace": "shop", "uid": "u-1",
+            "labels": { "app": "cart", "pod-template-hash": "7f9c" }, "ownerReferences": [owner] },
+        "spec": spec, "status": { "phase": "Running" },
+    });
+    stage.fake.says(CART, Some(Reply::json(200, pod.to_string())));
+    let cart = json!({
+        "apiVersion": "apps/v1", "kind": "Deployment",
+        "metadata": { "name": "cart", "namespace": "shop", "uid": "d-1" },
+        "spec": { "selector": { "matchLabels": { "app": "cart" } } },
+    });
+    let path = "/apis/apps/v1/namespaces/shop/deployments/cart";
+    stage.fake.says(path, Some(Reply::json(200, cart.to_string())));
+    stage.types("d");
+    let origin = |stage: &Stage| {
+        stage.clusters.read_with(&stage.cx, |it, _| {
+            it.forwards().iter().map(|it| it.kept.goes.target.to_string()).collect::<Vec<_>>()
+        })
+    };
+    stage.until("it is forwarded", |it| !origin(it).is_empty());
+    assert_eq!(origin(&stage), ["deploy/cart"]);
 }
 
 #[gpui::test]

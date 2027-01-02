@@ -7,24 +7,31 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Task};
-use overterm_database::connection::Connection;
+use overterm_database::connection::{Connection, Kind};
 use overterm_database::found::FoundDatabase;
 use overterm_database::guess::Guess;
 use overterm_database::history::{Kept, Recorded};
+use overterm_database::observability::LokiLine;
+use overterm_database::result::DatabaseError;
 use overterm_database::store::{SecretKind, Store, StoreError};
 use overterm_database::tunnel::{Listed, Ssh, Tunnels};
 use overterm_database_drivers::{BIGQUERY_API, Drivers, Secrets};
 use overterm_database_http::aws::{AwsCli, AwsProfiles};
 use overterm_database_http::bigquery::Gcloud;
+use overterm_database_http::observability::Observability;
 use overterm_net::Net;
 use overterm_platform::process::{Processes, Runner};
 use overterm_platform::secrets::Secret;
 use overterm_platform::{Folder, Platform};
 use zeroize::Zeroizing;
 
-use crate::session::Session;
+use crate::session::{Session, opened};
+
+/// How long a connection is waited for that another page asks something of.
+const PATIENCE: Duration = Duration::from_secs(120);
 
 /// What the app's databases are made from.
 #[derive(Clone)]
@@ -109,6 +116,8 @@ pub struct Databases {
     /// Docker, while a page shows and `database.discover` is on.
     finds: Option<Finds>,
     finding: bool,
+    /// Who knows where a connection answers now that was made by a forward.
+    reaches: Option<Reaches>,
     /// What was found, as its finder listed it last (Found Here).
     pub found: Vec<FoundDatabase>,
     /// What a download is shown in its folder with, and a secret copied by.
@@ -128,6 +137,11 @@ pub struct Finds {
 pub type Shows = Rc<dyn Fn(bool, &mut App)>;
 /// A found one's connection by its id, or why there is none.
 pub type Opens = Rc<dyn Fn(String, &mut App) -> Task<Result<Guess, String>>>;
+
+/// The connection with the address it has now, or why it has none; `None` where its own holds.
+/// Whether a person asks comes along: what has to be started for it, only they start.
+pub type Reaches =
+    Rc<dyn Fn(&Connection, bool, &mut App) -> Option<Task<Result<Connection, String>>>>;
 
 /// A secret typed in the form, for Save; `None` keeps what is saved.
 pub type Typed = Vec<(SecretKind, Option<Zeroizing<String>>)>;
@@ -168,6 +182,7 @@ impl Databases {
             kept_from: None,
             finds: None,
             finding: false,
+            reaches: None,
             found: Vec::new(),
         }
     }
@@ -250,6 +265,15 @@ impl Databases {
         self.discover(cx);
     }
 
+    /// Who knows where a pod's connection answers now, from the app.
+    pub fn set_reaches(&mut self, reaches: Reaches) {
+        self.reaches = Some(reaches);
+    }
+
+    pub(crate) fn reaches(&self) -> Option<Reaches> {
+        self.reaches.clone()
+    }
+
     /// What the finder lists now; nothing while nobody wants it.
     pub fn set_found(&mut self, found: Vec<FoundDatabase>, cx: &mut Context<Self>) {
         if self.finding && self.found != found {
@@ -316,6 +340,38 @@ impl Databases {
         self.sessions.insert(connection.id.clone(), session.clone());
         cx.notify();
         session
+    }
+
+    /// A log query's lines on the saved Loki connection of this id, from `start` until `end`,
+    /// which are seconds since 1970. It is connected first, and no statement of a console is
+    /// held up by it.
+    pub fn logs(
+        hub: &Entity<Self>,
+        id: &str,
+        query: String,
+        (start, end, limit): (f64, f64, usize),
+        cx: &mut App,
+    ) -> Task<Result<Vec<LokiLine>, String>> {
+        let Some(connection) = hub.read(cx).connection(id) else {
+            return Task::ready(Err("That connection is gone.".into()));
+        };
+        if connection.kind != Kind::Loki {
+            let why = format!("“{}” isn't a Loki connection.", connection.name);
+            return Task::ready(Err(why));
+        }
+        let session = hub.update(cx, |it, cx| it.session(&connection, cx));
+        session.update(cx, |it, cx| it.open(cx));
+        cx.spawn(async move |cx| {
+            let opened = opened(&session, PATIENCE, cx).await?;
+            let read = cx.background_spawn(async move {
+                let driver = opened.driver.as_any();
+                match driver.and_then(|it| it.downcast_ref::<Observability>()) {
+                    Some(it) => it.logs(&query, start, end, limit).await,
+                    None => Err(DatabaseError::failed("It isn't a Loki connection.")),
+                }
+            });
+            read.await.map_err(|it| it.to_string())
+        })
     }
 
     /// The session that is there, opened or not.

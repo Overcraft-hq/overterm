@@ -146,7 +146,8 @@ fn tab_of(tab: &SavedTab, root: &str, running: &[Option<String>]) -> Tab {
         let isolation = agent
             .as_ref()
             .and_then(|it| it.isolation.as_deref())
-            .and_then(saved::Isolation::from_name);
+            // Of a container not which network: that is the next one's own.
+            .and_then(|it| saved::Isolation::from_name(it.split(':').next().unwrap_or(it)));
         let agent = agent.and_then(|it| SavedAgentName::from_name(&it.agent));
         let (context, namespace) = pin.map(|it| (it.context, it.namespace)).unzip();
         let command = running.get(at - 1).cloned().flatten().filter(|_| agent.is_none());
@@ -291,13 +292,33 @@ pub fn session_of(
     Session { tabs, selected_index: Some(0), groups: vec![group], ..Session::default() }
 }
 
-fn open(editing: &Editing, layout: &SavedLayout, window: &mut Window, cx: &mut App) {
+/// Opens it in a window of its own. One with pins waits for the kubeconfigs to be read: until
+/// somebody looks at a cluster nobody has, and no context would be known by its name.
+pub fn open(editing: &Editing, layout: &SavedLayout, window: &mut Window, cx: &mut App) {
     let Some(workspace) = window.root::<Workspace>().flatten() else { return };
     let here = workspace.read(cx);
     let root = root_of(here).or_else(|| {
         Some(editing.launch.platform.folders().path(overterm_platform::Folder::Home).to_owned())
     });
     let root = root.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+    let place = here.place().cloned().map(Where::Beside).unwrap_or_default();
+    let (editing, layout) = (editing.clone(), layout.clone());
+    let has_pins = layout.tabs.iter().any(|tab| {
+        let leaves = tab.panes.leaves();
+        leaves.iter().any(|it| it.kube_context.is_some())
+    });
+    let read = has_pins.then(|| editing.clusters.update(cx, |it, cx| it.read_through(cx)));
+    cx.spawn(async move |cx| {
+        if let Some(read) = read {
+            // Unread, each pin says itself why it is lost.
+            read.await;
+        }
+        cx.update(|cx| open_at(&editing, &layout, &root, &place, cx));
+    })
+    .detach();
+}
+
+fn open_at(editing: &Editing, layout: &SavedLayout, root: &str, place: &Where, cx: &mut App) {
     let clusters = editing.clusters.read(cx);
     let pin = |context: &str, namespace: Option<&str>| match clusters.contexts.get(context) {
         Some(found) => overterm_kubernetes::pin_to(found, namespace),
@@ -309,7 +330,7 @@ fn open(editing: &Editing, layout: &SavedLayout, window: &mut Window, cx: &mut A
             ..SavedPin::default()
         },
     };
-    let session = session_of(layout, &root, |it| Path::new(it).is_dir(), pin);
+    let session = session_of(layout, root, |it| Path::new(it).is_dir(), pin);
     let commands = layout
         .tabs
         .iter()
@@ -317,8 +338,7 @@ fn open(editing: &Editing, layout: &SavedLayout, window: &mut Window, cx: &mut A
         .map(|it| it.command.clone().filter(|_| it.agent.is_none()))
         .collect();
     let opened = Opened { session, commands };
-    let place = here.place().cloned().map(Where::Beside).unwrap_or_default();
-    crate::host::open_window(editing.clone(), First::Layout(Box::new(opened)), &place, cx).detach();
+    crate::host::open_window(editing.clone(), First::Layout(Box::new(opened)), place, cx).detach();
 }
 
 /// A layout's window as it is opened: its island, and each pane's startup command in the
@@ -698,9 +718,9 @@ impl overterm_window::Left for Fresh {
         let agent =
             overterm_activity::agent::Agent::ALL.into_iter().find(|it| it.command() == saved.agent);
         let Some(agent) = agent else { return };
-        let isolated = saved.isolation.is_some();
+        let how = saved.isolation.clone().filter(|it| it != "none");
         let conversation = overterm_agents::start::Conversation::New;
-        self.0.update(cx, |it, cx| it.start(pane, agent, conversation, isolated, cx));
+        self.0.update(cx, |it, cx| it.start(pane, agent, conversation, how, cx));
     }
 }
 

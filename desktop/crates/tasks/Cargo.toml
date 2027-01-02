@@ -11,6 +11,8 @@ futures.workspace = true
 gpui.workspace = true
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+# Whether an agent can have a container, and which networks there are.
+overterm-agent-container = { path = "../../../core/crates/agent-container" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-disk = { path = "../../../core/crates/disk" }
 overterm-field = { path = "../field" }

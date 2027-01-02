@@ -23,6 +23,7 @@ use ghostty_vt::{CommandMark, CommandStep, Event};
 use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task as Doing, WeakEntity, Window};
 use jiff::Timestamp;
 use overterm_activity::agent::Agent;
+use overterm_agent_container::offer::is_mac_project;
 use overterm_agents::screen::Screen;
 use overterm_disk::git::Program;
 use overterm_field::here;
@@ -45,7 +46,7 @@ use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_terraform_view::{Preparing, Terraform};
 use overterm_window::{Answered, Corner, Front, Node, Question, Row, RowKind, Workspace, windows};
 
-use crate::agents::Agents;
+use crate::agents::{Agents, way_of};
 use crate::editing::Editing;
 use crate::host::types;
 use crate::pinned::pins;
@@ -78,11 +79,12 @@ impl Began {
         Self { platform: platform.clone(), files: Arc::default(), reserved }
     }
 
-    /// The worktrees of the tasks whose agents run behind their program's sandbox.
-    pub fn isolated(&self) -> Vec<PathBuf> {
+    /// The worktrees of the tasks whose agents are held, and how.
+    pub fn isolated(&self) -> Vec<(PathBuf, String)> {
         self.files(|it| {
-            let all = it.tasks.all().iter().filter(|it| it.is_isolated && !it.is_archived());
-            all.map(|it| it.worktree.clone()).collect()
+            let all = it.tasks.all().iter().filter(|it| !it.is_archived());
+            let how = |it: &Task| way_of(it.is_isolated, it.container.as_deref());
+            all.filter_map(|it| Some((it.worktree.clone(), how(it)?))).collect()
         })
     }
 
@@ -201,6 +203,7 @@ pub fn ask_filled(
     let location = Location::named(&word("agents.worktreeLocation").unwrap_or_default());
     let clones = settings.value("agents.cloneDependencies").and_then(|it| it.as_bool());
     let agents = editing.agents.read(cx).isolations(cx);
+    let containers = editing.agents.read(cx).containers_for_tasks(cx);
     let (launch, began) = (editing.launch.clone(), editing.began.clone());
     let sampler = editing.panes.read(cx).readings().read(cx).sampler().clone();
     let read = cx.background_executor().spawn(async move {
@@ -221,7 +224,9 @@ pub fn ask_filled(
             let (worktree, repository) = (&made.worktree, &request.repository);
             began.reserved.reserve(worktree, repository, &made.branch, ports, &sampler)
         };
+        let containers = containers(is_mac_project(&repository));
         let offer = Offer {
+            containers,
             base: branch.unwrap_or_else(|| "HEAD".into()),
             repository,
             location,
@@ -314,6 +319,7 @@ fn show(
                 });
             }
             TaskEvent::Closed => it.hide_sheet(window, cx),
+            TaskEvent::Builds => editing.agents.read(cx).images(cx).builds(window, cx),
             TaskEvent::Said(field, said) => it.field_said(field, said, cx),
             TaskEvent::Made(made) => {
                 it.hide_sheet(window, cx);
@@ -409,6 +415,7 @@ fn begin(
     (task.base, task.text, task.agent) =
         (request.base.clone(), request.text.clone(), request.agent);
     (task.is_isolated, task.comparison) = (request.is_isolated, request.comparison.clone());
+    task.container.clone_from(&request.container);
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
     let (lacks, unported) = (made.lacks(), request.unported.clone());
@@ -444,14 +451,16 @@ fn begin(
     .detach();
     let Some(terminal) = terminal else { return tab };
     let (agents, clusters) = (editing.agents.clone(), editing.clusters.clone());
+    let (anew, worktree) = (agents.read(cx).is_anew(made.worktree.clone(), cx), made.worktree);
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
     app.spawn(async move |cx| {
         // The setup's command and the agent may go by it.
         let late = cx.background_executor().timer(PATIENCE);
         select(is_over, late).await;
+        anew.await;
         goes_there(&clusters, &terminal, &request, cx).await?;
-        goes_on(&agents, &terminal, &request, cx).await
+        goes_on(&agents, &terminal, &worktree, &request, cx).await
     })
     .detach();
     tab
@@ -507,12 +516,23 @@ pub(crate) fn say_of(
 async fn goes_on(
     agents: &Entity<Agents>,
     terminal: &WeakEntity<TerminalPane>,
+    worktree: &Path,
     request: &Request,
     cx: &mut AsyncApp,
 ) -> Option<()> {
     let command = &request.setup.command;
     if !command.is_empty() {
-        let ended = run(terminal, command, cx).await?;
+        let line = match &request.container {
+            // It is the repository's own program, and what it makes is for a Linux.
+            Some(network) => {
+                in_its_container(agents, terminal, (network, worktree), command, cx).await?
+            }
+            None => Ok(command.clone()),
+        };
+        let ended = match line {
+            Ok(line) => run(terminal, &line, cx).await?,
+            Err(why) => Ended::NotTyped(why),
+        };
         let why = ended.words(command);
         let agent = match (request.agent, why) {
             (_, None) => request.agent?,
@@ -545,7 +565,13 @@ async fn goes_on(
         start(agents, terminal, request.agent?, request, cx)?;
     }
     let (agent, words) = (request.agent?, typed(&request.text)?);
-    let why = send(agents, terminal, words, cx).await?.of_a_task();
+    let why = match request.container {
+        // Nobody here sees when the agent in there waits for words, and not for a login.
+        Some(_) => "It isn’t sent into a container by itself: paste it once the agent has \
+                    started. The task is kept."
+            .to_owned(),
+        None => send(agents, terminal, words, cx).await?.of_a_task(),
+    };
     let question = Question {
         title: format!("The task wasn’t sent to {}.", agent.product()).into(),
         words: why.into(),
@@ -556,6 +582,32 @@ async fn goes_on(
         in_its_window(terminal, cx, move |it, _, cx| it.copy(words, cx));
     }
     None
+}
+
+/// The line that runs the setup in the task's container. None: the pane is gone.
+async fn in_its_container(
+    agents: &Entity<Agents>,
+    terminal: &WeakEntity<TerminalPane>,
+    place: (&str, &Path),
+    command: &str,
+    cx: &mut AsyncApp,
+) -> Option<Result<String, String>> {
+    let shell = loop {
+        let shell = terminal.read_with(cx, |it, _| it.root().and(it.program()).map(str::to_owned));
+        match shell.ok()? {
+            Some(shell) => break shell,
+            None => cx.background_executor().timer(Duration::from_millis(50)).await,
+        }
+    };
+    let pane = terminal.upgrade()?;
+    let line = cx.update(|cx| {
+        let (network, worktree) = (place.0, place.1.to_owned());
+        agents.update(cx, |it, cx| {
+            it.in_its_container(&pane, (network, worktree), &shell, command.to_owned(), cx)
+        })
+    });
+    drop(pane);
+    Some(line.await)
 }
 
 fn start(
@@ -569,7 +621,8 @@ fn start(
     cx.update(|cx| {
         let arguments = request.arguments.clone();
         agents.update(cx, |it, cx| {
-            it.start_task(&pane, agent, arguments, request.is_isolated, cx);
+            let how = way_of(request.is_isolated, request.container.as_deref());
+            it.start_task(&pane, agent, arguments, how, cx);
         });
     });
     Some(())

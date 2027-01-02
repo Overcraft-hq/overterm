@@ -1,0 +1,33 @@
+[package]
+name = "overterm-agent-container"
+description = "An agent in a Linux container of its worktree: what the container is given and never given, its network and the egress in front of it, its record, how it is made, entered, stopped and removed on Docker's engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The engine is asked from a thread that may wait.
+futures = { workspace = true, features = ["executor"] }
+# The engine's calls.
+http.workspace = true
+# Which agents there are.
+overterm-activity = { path = "../activity" }
+# What an agent is started with, which system this is, and where a person's keys are.
+overterm-agents = { path = "../agents" }
+overterm-command-line = { path = "../command-line" }
+overterm-docker = { path = "../docker" }
+# The worktree's own git folder, asked of git.
+overterm-git = { path = "../git" }
+# Its files are this user's alone, and whole.
+overterm-platform = { path = "../platform" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+overterm-net = { path = "../net" }
+tempfile.workspace = true

@@ -16,6 +16,8 @@ use overterm_platform::process::{
     find_program,
 };
 
+use crate::container;
+
 /// What says which repository git works in, rather than the folder it runs in, and what
 /// makes a path of ours something else than we wrote.
 pub const REPOSITORY_VARIABLES: [&str; 20] = [
@@ -118,10 +120,11 @@ impl Git {
     }
 
     /// The command for `arguments` in `directory`; no program of the
-    /// repository's own is started to find what changed.
+    /// repository's own is started to find what changed, and in a container's
+    /// worktree none at all.
     pub fn command(&self, directory: &Path, arguments: &[&str]) -> Command {
         Command::new(&self.path, self.environment.clone())
-            .args(["-c", "core.fsmonitor=false"])
+            .args(container::first(directory).iter().copied())
             .args(arguments.iter().copied())
             .directory(directory)
     }
@@ -180,7 +183,7 @@ impl Git {
             environment.set(*name, *value);
         }
         let command = Command::new(&self.path, environment)
-            .args(["-c", "core.fsmonitor=false"])
+            .args(container::first(directory).iter().copied())
             .args(arguments.iter().copied())
             .directory(directory);
         Run::new(command)

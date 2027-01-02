@@ -252,7 +252,7 @@ pub fn credentials(system: System, home: &str) -> Vec<String> {
 }
 
 /// The word of his that leaves no room for Overterm's sandbox.
-fn own_sandbox(agent: Agent, his: &[String]) -> Option<String> {
+pub fn own_sandbox(agent: Agent, his: &[String]) -> Option<String> {
     let mut before = "";
     for word in his {
         let name = word.split('=').next().unwrap_or_default();

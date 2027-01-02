@@ -31,8 +31,10 @@ pub struct Preset {
     /// A saved layout, opened beside the task's tab.
     pub layout: Option<String>,
     /// Whether the agent runs in its own sandbox. None: it says nothing of that, as one that
-    /// the shipped app wrote, or it is another way, which this version doesn't have.
+    /// the shipped app wrote, or it is another way.
     pub is_isolated: Option<bool>,
+    /// The agent runs in a container, with this network. Empty: the one in the settings.
+    pub container: Option<String>,
     rest: Map<String, Value>,
 }
 
@@ -106,6 +108,7 @@ impl Preset {
         }
         if let Some(way) = self.rest.get(ISOLATION).and_then(Value::as_str)
             && self.is_isolated.is_none()
+            && self.container.is_none()
         {
             notes.push(format!(
                 "It isolates its agent by “{way}”, which isn’t there here: nothing isolates it \
@@ -126,6 +129,9 @@ impl Preset {
     #[must_use]
     pub fn over(self, before: &Self) -> Self {
         let mut rest = before.rest.clone();
+        if self.container.is_some() {
+            rest.remove(ISOLATION);
+        }
         // An agent was chosen in place of one that isn't known.
         if self.agent.is_some() {
             rest.remove("agent");
@@ -166,12 +172,16 @@ impl Preset {
             Some("none") => Some(false),
             _ => None,
         };
+        let container = found[ISOLATION].as_str().and_then(|it| {
+            let (way, network) = it.split_once(':').unwrap_or((it, ""));
+            (way == CONTAINER).then(|| network.to_owned())
+        });
         // An agent that this version doesn't know is a shell here, and stays what it is; so
         // does a way to isolate one.
         let is_known = |name: &str| {
             NAMES.contains(&name)
                 || name == "agent" && agent.is_some()
-                || name == ISOLATION && is_isolated.is_some()
+                || name == ISOLATION && (is_isolated.is_some() || container.is_some())
         };
         rest.retain(|name, value| !is_known(name) && !value.is_null());
         Some(Self {
@@ -186,18 +196,24 @@ impl Preset {
             text: text("task").unwrap_or_default(),
             layout: text("layout"),
             is_isolated,
+            container,
             rest,
         })
     }
 
     fn written(&self) -> Value {
         let mut all = self.rest.clone();
+        let isolation = match &self.container {
+            Some(network) if network.is_empty() => Some(CONTAINER.to_owned()),
+            Some(network) => Some(format!("{CONTAINER}:{network}")),
+            None => self.is_isolated.map(|it| if it { "sandbox" } else { "none" }.to_owned()),
+        };
         let known = json!({
             "agent": self.agent.map(Agent::command),
             "arguments": self.arguments,
             "base": self.base,
             "copy": self.copy,
-            "isolation": self.is_isolated.map(|it| if it { "sandbox" } else { "none" }),
+            "isolation": isolation,
             "kubeContext": self.kube_context,
             "layout": self.layout,
             "name": self.name,
@@ -213,6 +229,8 @@ impl Preset {
 
 /// By the names that saved layouts have for it. The shipped app doesn't read it.
 const ISOLATION: &str = "isolation";
+/// Before its network, as a session's file has it: `container:allowed`.
+const CONTAINER: &str = "container";
 
 const NAMES: [&str; 9] = [
     "arguments",

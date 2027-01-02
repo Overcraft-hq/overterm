@@ -2,6 +2,7 @@
 //! one forgotten. Who keeps them is the app.
 
 use gpui::{AnyElement, App, Context, Entity, IntoElement, Window, div, prelude::*, px};
+use overterm_agent_container::Network;
 use overterm_field::Field;
 use overterm_tasks::presets::{Preset, arguments_line};
 use overterm_window::{push, tip};
@@ -70,6 +71,15 @@ impl NewTask {
                 self.presets.notes.push(note.to_owned());
             }
         }
+        let network = preset.container.as_deref().map(|it| match it {
+            "" => self.offer.containers.network,
+            it => Network::of(it),
+        });
+        self.contained.network = network.unwrap_or(self.contained.network);
+        // One that says nothing of either leaves it as it is.
+        if network.is_some() || preset.is_isolated.is_some() {
+            self.set_contained(network.is_some(), cx);
+        }
         let base = if preset.base.is_empty() { &self.offer.base } else { &preset.base };
         let base = base.clone();
         self.begin_at(&base, cx);
@@ -86,7 +96,9 @@ impl NewTask {
         if self.agent.is_some() {
             preset.arguments = arguments_line(self.arguments.read(cx).text());
             preset.text = self.typed(&self.text, cx);
-            preset.is_isolated = Some(self.is_isolated && self.refusal().is_none());
+            preset.container = self.container();
+            let is_isolated = self.is_isolated && self.refusal().is_none();
+            preset.is_isolated = preset.container.is_none().then_some(is_isolated);
         }
         let picked = self.presets.picked.as_deref();
         let before = [Some(name), picked].into_iter().flatten();

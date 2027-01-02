@@ -193,13 +193,13 @@ impl Host for Editing {
     ) -> Result<Entity<TerminalPane>, String> {
         // In the worktree of a task that was begun isolated, one more is held as its first is.
         // One that has no sandbox at all stays what the person asked for.
-        let is_isolated = is_isolated
-            || overterm_agents::isolation::offered(agent).is_ok()
-                && directory
-                    .as_ref()
-                    .is_some_and(|it| crate::earlier::is_isolated(&self.began, it));
+        // In a container's, all are in it, and one that can't be is asked about.
+        let is_offered = overterm_agents::isolation::offered(agent).is_ok();
+        let own = directory.as_ref().and_then(|it| crate::earlier::way(&self.began, it));
+        let own = own.filter(|it| is_offered || it != crate::agents::SANDBOX);
+        let how = own.or_else(|| crate::agents::way_of(is_isolated, None));
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, is_isolated, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, how, cx));
         crate::learning::note(overterm_onboarding::start_state::Event::AgentTabStarted, cx);
         Ok(pane)
     }
@@ -469,6 +469,12 @@ impl Host for Editing {
                     told_in(workspace, home.clone(), (not, line, false), window, cx);
                 }
                 Typed::Database(found) => overterm_database_page::open_found(*found, window, cx),
+                Typed::Variable { checkout, name, value } => {
+                    overterm_api_page::add_variable(checkout, name, value, window, cx);
+                }
+                Typed::Trace { connection, trace } => {
+                    overterm_database_page::open_trace(connection, trace, window, cx);
+                }
                 Typed::Image { name, digest } => {
                     overterm_docker_page::show_image(name, digest, window, cx);
                 }
@@ -1066,7 +1072,7 @@ fn set_in(
 
 /// A new terminal, told a line in the words of its own shell once that waits for one: what is
 /// said where it can't be, the line, and whether it runs there at once.
-fn told_in(
+pub(crate) fn told_in(
     workspace: &mut Workspace,
     folder: PathBuf,
     (not, line, is_run): (String, impl Fn(&str) -> Option<String> + 'static, bool),
