@@ -370,7 +370,7 @@ pub(crate) fn name(path: &str) -> String {
     if path.is_empty() { ".".into() } else { overterm_terraform::said::escaped(path).into() }
 }
 
-fn slashed(path: &Path) -> String {
+pub(crate) fn slashed(path: &Path) -> String {
     let parts = path.components().map(|it| it.as_os_str().to_string_lossy());
     parts.collect::<Vec<_>>().join("/")
 }

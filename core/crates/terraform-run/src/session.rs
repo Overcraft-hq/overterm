@@ -10,6 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::executor::block_on;
 use overterm_platform::process::Environment;
 use overterm_terraform::backend::{Backend, Identity};
@@ -85,6 +86,8 @@ pub(crate) struct All {
     /// The last of each root.
     inits: Vec<InitRun>,
     tests: Vec<TestRun>,
+    /// Who hears of each test that is over.
+    hear_tests: Vec<UnboundedSender<TestRun>>,
     states: Vec<(Place, Instant, Arc<Contents>)>,
 }
 
@@ -314,13 +317,29 @@ impl Session {
             all.tests.retain(|one| !one.is_of(run.place()));
             all.tests.push(run.clone());
         }
-        let (own, log) = (run.clone(), self.0.log.clone());
+        let (own, session) = (run.clone(), self.clone());
         let thread = thread::Builder::new().name("terraform test".to_owned());
-        if let Err(error) = thread.spawn(move || block_on(own.follow(&log, going))) {
+        let follow = move || {
+            block_on(own.follow(&session.0.log, going));
+            session.tell_of(&own);
+        };
+        if let Err(error) = thread.spawn(follow) {
             let how = How::Failed(format!("no thread for it: {error}"));
             run.ends(&self.0.log, RunEnd { how, left_behind: None });
+            self.tell_of(&run);
         }
         Ok(run)
+    }
+
+    /// Every test that is over from now on, whoever began it: an agent, another window.
+    pub fn ended_tests(&self) -> UnboundedReceiver<TestRun> {
+        let (tells, hears) = unbounded();
+        self.all().hear_tests.push(tells);
+        hears
+    }
+
+    fn tell_of(&self, run: &TestRun) {
+        self.all().hear_tests.retain(|it| it.unbounded_send(run.clone()).is_ok());
     }
 
     /// The last test of the root at `place`.

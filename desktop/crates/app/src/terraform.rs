@@ -8,6 +8,8 @@
 //! - **Validate runs with a save**, where no language server looks at the file, and
 //!   when a person asks. What it found belongs to the texts it read: a pane that was
 //!   edited since shows none of it.
+//! - **A test's failures stand at their lines too**, whoever ran it: as long as the file is
+//!   the one that it read, and until the next test of the same root.
 //! - A folder that isn't initialised is said to be so, once, and isn't asked again
 //!   with each save.
 //! - **Providers that came with the repository aren't started unasked** (`terraform::carried`).
@@ -16,10 +18,12 @@
 //!   open, and those of the whole checkout: it isn't started either until then.
 
 mod around;
+mod bar;
 mod follows;
 pub mod known;
 mod losses;
 mod reviewed;
+mod tested;
 mod writes;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -27,9 +31,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use futures::StreamExt as _;
 use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EntityId, Task, WeakEntity};
 use overterm_editor::{
-    EditorEvent, EditorPane, Found, Helper, Helps, Permission, Servers, Stands, Target, Wants,
+    EditorEvent, EditorPane, Found, Helper, Helps, Permission, Servers, Target, Wants,
 };
 use overterm_git::program::Git;
 use overterm_platform::Folder;
@@ -44,9 +49,11 @@ use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
 pub use around::Beside;
+pub use bar::Bar;
 use follows::Follows;
 pub use losses::register as asks_before_a_close;
 pub use reviewed::InReview;
+use tested::{Laid, Tested};
 use writes::Writes;
 
 /// What the repository brings of the programs there. It waits for git.
@@ -99,36 +106,32 @@ enum Says {
 }
 
 impl Says {
-    /// At the foot.
-    fn stands(&self) -> Stands {
+    /// In the bar, in a few words and in a sentence.
+    fn words(&self) -> (String, String) {
         let several = |count: usize, one: &str| match count {
             0 => None,
             1 => Some(format!("1 {one}")),
             _ => Some(format!("{count} {one}s")),
         };
-        let (short, whole) = match self {
-            Self::Nothing => ("Validate".into(), "Validate this folder with terraform".into()),
+        match self {
+            Self::Nothing => (String::new(), String::new()),
             Self::Running => ("Validating…".into(), "terraform validate is running".into()),
             Self::Valid => ("Valid".into(), "terraform validate finds nothing wrong here".into()),
             Self::Wrong(errors, warnings) => {
                 let both = [several(*errors, "error"), several(*warnings, "warning")];
                 let both = both.into_iter().flatten().collect::<Vec<_>>().join(", ");
                 let whole = format!("{VALIDATE} of this folder: {both}. Goes to the first");
-                (format!("Folder: {both}"), whole)
+                (both, whole)
             }
             Self::NeedsInit(why) => {
-                let whole = format!(
-                    "This folder needs terraform init ({why}). Opens a terminal with that typed"
-                );
-                ("Needs init".into(), whole)
+                ("Needs init".into(), format!("This folder needs terraform init ({why})"))
             }
             Self::Carries => {
                 let words = "Providers come with the repository: Validate asks first";
                 (words.to_owned(), words.to_owned())
             }
             Self::Failed(why) => ("Not validated".into(), format!("{VALIDATE}: {why}")),
-        };
-        Stands { short: short.into(), whole: whole.into() }
+        }
     }
 }
 
@@ -211,6 +214,7 @@ struct Shown {
 }
 
 pub struct Terraforms {
+    _hears_tests: Task<()>,
     runs: Runs,
     /// The app's one, for all that plans or applies.
     session: Session,
@@ -231,10 +235,14 @@ pub struct Terraforms {
     modules: HashMap<PathBuf, Module>,
     scopes: HashMap<PathBuf, Scope>,
     panes: Vec<WeakEntity<EditorPane>>,
+    /// What each of them shows.
+    laid: HashMap<EntityId, Laid>,
+    /// The last test of each root, by its folder.
+    tested: HashMap<PathBuf, Arc<Tested>>,
     writes: Entity<Writes>,
 }
 
-/// What a press at the foot is for.
+/// What a press on how the folder stands is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pressed {
     Validates,
@@ -274,7 +282,17 @@ impl Terraforms {
             }
         })
         .detach();
+        let mut ended = session.ended_tests();
         cx.new(|cx| Self {
+            _hears_tests: cx.spawn(async move |this, cx| {
+                while let Some(run) = ended.next().await {
+                    let Ok(reads) = this.update(cx, |it: &mut Self, cx| it.test_ended(&run, cx))
+                    else {
+                        return;
+                    };
+                    reads.await;
+                }
+            }),
             runs,
             session,
             processes,
@@ -289,6 +307,8 @@ impl Terraforms {
             modules: HashMap::new(),
             scopes: HashMap::new(),
             panes: Vec::new(),
+            laid: HashMap::new(),
+            tested: HashMap::new(),
             writes,
         })
     }
@@ -318,7 +338,12 @@ impl Terraforms {
         this.update(cx, |it, cx| {
             it.panes.retain(|it| it.upgrade().is_some());
             it.panes.push(pane.downgrade());
-            cx.observe_release(pane, |it, _, cx| it.let_go_later(cx)).detach();
+            let id = pane.entity_id();
+            cx.observe_release(pane, move |it, _, cx| {
+                it.laid.remove(&id);
+                it.let_go_later(cx);
+            })
+            .detach();
             cx.subscribe(pane, Self::hears).detach();
         });
     }
@@ -329,14 +354,13 @@ impl Terraforms {
             file.filter(|file| is_validated(file) && it.is_on(cx))
         };
         match event {
-            EditorEvent::Opened | EditorEvent::SavedAs(_) => match is_ours(self, cx) {
-                Some(file) => {
+            EditorEvent::Opened | EditorEvent::SavedAs(_) => {
+                if let Some(file) = is_ours(self, cx) {
                     self.ask_whether_formatted(&folder(&file), false, cx);
-                    self.tell(&folder(&file), &[], cx);
                     self.tell_found(&pane, &file, cx);
+                    self.look_for_tests(&pane, cx);
                 }
-                None => pane.update(cx, |pane, cx| pane.set_stands(None, cx)),
-            },
+            }
             EditorEvent::Saved => {
                 let served = pane.read(cx).is_served();
                 if let Some(file) = is_ours(self, cx).filter(|_| !served) {
@@ -418,7 +442,7 @@ impl Terraforms {
         }
         (module.says, module.reads) = (Says::Running, reads);
         let agreed = [self.agreed.clone(), self.session.agreed().clone()];
-        self.tell(folder, &[], cx);
+        cx.notify();
         let finds = self.finds(folder, cx);
         let of = folder.to_owned();
         let (processes, environment) = (self.processes.clone(), self.environment.clone());
@@ -708,32 +732,27 @@ impl Terraforms {
         let _ = this.update(cx, |it, _| it.served.values_mut().for_each(|it| it.is_now = false));
     }
 
-    /// Tells every open file of the folder how it stands, and those that `shown` has,
-    /// if their text is still the same, what was found in them.
-    fn tell(&self, folder: &Path, shown: &[Shown], cx: &mut Context<Self>) {
-        let module = self.modules.get(folder);
-        let stands = module.map(|it| it.says.stands()).unwrap_or_else(|| Says::Nothing.stands());
+    /// Tells the open files of the folder that `shown` has, if their text is still the same,
+    /// what was found in them.
+    fn tell(&mut self, folder: &Path, shown: &[Shown], cx: &mut Context<Self>) {
         for Shown { pane, file, version } in self.shown(folder, cx) {
             let Some(pane) = pane.upgrade() else { continue };
             let was = shown.iter().find(|it| it.pane.entity_id() == pane.entity_id());
             let is_same = was.is_some_and(|it| it.version == version && it.file == file);
-            let found = module.filter(|_| is_same).map(|it| it.of(&file, pane.read(cx).text()));
-            pane.update(cx, |pane, cx| {
-                pane.set_stands(Some(stands.clone()), cx);
-                if let Some(found) = found {
-                    pane.set_found(found, cx);
-                }
-            });
+            let Some(module) = self.modules.get(folder).filter(|_| is_same) else { continue };
+            let found = module.of(&file, pane.read(cx).text());
+            self.lay(&pane, |it| it.validated = found, cx);
         }
+        cx.notify();
     }
 
     /// A file of a folder that was looked at before it was opened: unless somebody wrote
     /// to it since, which its own save or theirs says.
-    fn tell_found(&self, pane: &Entity<EditorPane>, file: &Path, cx: &mut Context<Self>) {
+    fn tell_found(&mut self, pane: &Entity<EditorPane>, file: &Path, cx: &mut Context<Self>) {
         let module = self.modules.get(&folder(file)).filter(|it| it.running.is_none());
         let Some(module) = module.filter(|it| !it.found.is_empty()) else { return };
         let found = module.of(file, pane.read(cx).text());
-        pane.update(cx, |pane, cx| pane.set_found(found, cx));
+        self.lay(pane, |it| it.validated = found, cx);
     }
 
     // Formatting.
@@ -790,8 +809,9 @@ impl Terraforms {
                 });
                 of.asking = Some(cx.spawn(async move |this, cx| {
                     let passes = runs.await;
-                    let _ = this.update(cx, |it, _| {
+                    let _ = this.update(cx, |it, cx| {
                         it.scopes.insert(scope, Scope { passes, asking: None });
+                        cx.notify();
                     });
                 }));
             });
@@ -833,15 +853,7 @@ impl Module {
     fn of(&self, file: &Path, text: &Rope) -> Vec<Found> {
         let Some(found) = self.found.get(&plain(file)) else { return Vec::new() };
         let text = text.to_string();
-        let one = |it: &Diagnostic| {
-            Some(Found {
-                place: it.range_in(&text)?,
-                is_error: it.severity == Severity::Error,
-                words: it.said(),
-                program: VALIDATE,
-            })
-        };
-        found.iter().filter_map(one).collect()
+        found.iter().filter_map(|it| marked(it, &text, VALIDATE)).collect()
     }
 
     /// Where the first error stands, or else the first warning.
@@ -852,6 +864,16 @@ impl Module {
         let start = first.start?;
         Some((file.clone(), start.line, start.column))
     }
+}
+
+/// Where it stands in `text`. None: nowhere.
+fn marked(it: &Diagnostic, text: &str, program: &'static str) -> Option<Found> {
+    Some(Found {
+        place: it.range_in(text)?,
+        is_error: it.severity == Severity::Error,
+        words: it.said(),
+        program,
+    })
 }
 
 fn folder(file: &Path) -> PathBuf {

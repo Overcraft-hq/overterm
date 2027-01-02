@@ -22,11 +22,12 @@ use overterm_platform::process::Processes;
 use overterm_platform::{Folder, checkout_of};
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
+use overterm_terraform_view::Terraform;
 use overterm_window::{ChromeTheme, Node, Workspace, words_of_both};
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
-use crate::terraform::{Pressed, Terraforms};
+use crate::terraform::{Bar, Pressed, Terraforms};
 
 actions!(overterm, [SwitchView]);
 
@@ -68,6 +69,7 @@ pub struct Document {
     memory: VimMemory,
     preferred: Entity<Settings>,
     terraforms: Entity<Terraforms>,
+    terraform: Entity<Terraform>,
     clusters: Entity<Clusters>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
@@ -95,6 +97,8 @@ pub struct Document {
     conflicts: Option<Entity<ConflictPanes>>,
     /// Of YAML: what its checkout's cluster says of it. It draws the editor.
     manifest: Option<Entity<Manifest>>,
+    /// Under its text, where that is Terraform's.
+    terraform_bar: Option<Entity<Bar>>,
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
@@ -161,6 +165,7 @@ impl Document {
             memory: editing.memory.clone(),
             preferred: editing.settings.clone(),
             terraforms: editing.terraforms.clone(),
+            terraform: editing.terraform.clone(),
             clusters: editing.clusters.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
@@ -177,6 +182,7 @@ impl Document {
             editor: None,
             conflicts: None,
             manifest: None,
+            terraform_bar: None,
             shows_text: false,
             awaited: None,
             was: None,
@@ -510,6 +516,10 @@ impl Document {
         if let Some(manifest) = &self.manifest {
             let theme = ChromeTheme::of_terminal(&self.settings);
             manifest.update(cx, |it, cx| it.set_theme(theme, cx));
+        }
+        if let Some(bar) = &self.terraform_bar {
+            let theme = ChromeTheme::of_terminal(&self.settings);
+            bar.update(cx, |it, cx| it.set_theme(theme, cx));
         }
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
@@ -900,6 +910,8 @@ impl Document {
         Terraforms::follow(&self.terraforms, &editor, cx);
         let theme = ChromeTheme::of_terminal(&self.settings);
         self.manifest = begins.map(|it| it.with(&editor, theme, cx));
+        let (terraforms, terraform) = (&self.terraforms, &self.terraform);
+        self.terraform_bar = Some(cx.new(|cx| Bar::new(&editor, terraforms, terraform, theme, cx)));
         let (processes, environment) = (&self.launch.processes, self.launch.platform.environment());
         self.conflicts =
             Some(cx.new(|cx| ConflictPanes::new(editor.clone(), processes, &environment, cx)));
@@ -1168,6 +1180,7 @@ impl Render for Document {
                 document.child(switch(&look, self.shows_text, &words, press))
             })
             .child(div().flex_1().min_h_0().children(shown))
+            .children(self.terraform_bar.clone().filter(|_| self.shows_text))
     }
 }
 

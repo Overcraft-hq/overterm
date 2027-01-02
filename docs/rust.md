@@ -1907,7 +1907,7 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
-| With a real `terraform`, in a root of a checkout that isn't production's: a file with a line out of shape, saved, in a checkout that is formatted and in one that isn't; an argument that doesn't exist, saved; the words at the foot pressed; the same in a fresh clone | Formatted in the first alone; the line is marked, and a press goes there; in the clone the foot says it needs an init, and a press types that into a new terminal and runs nothing |
+| With a real `terraform`, in a root of a checkout that isn't production's: a file with a line out of shape, saved, in a checkout that is formatted and in one that isn't; an argument that doesn't exist, saved; what the bar under the text says of it pressed; the same in a fresh clone | Formatted in the first alone; the line is marked, and a press goes there; in the clone the bar says it needs an init, and its button types that into a new terminal and runs nothing |
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another tab if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another tab with something unsaved | What will change is listed before anything does; that tab's text changes with one undo, the rest are written |
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
@@ -5626,8 +5626,9 @@ real `gh`, or a real pull request.
 
 `terraform` in the app joins the two that only read, `fmt` and `validate`, to the
 files that are open. The editor knows no Terraform: it has a place for a program
-beside the language server (`Helps`, `EditorPane::set_found`, `set_stands`), which
-formats a text and has something against it.
+beside the language server (`Helps`, `EditorPane::set_found`), which formats a text and has
+something against it. How a folder stands is said in a bar under the text (`terraform/bar.rs`
+in the app), which the document draws and no other file has.
 
 - **Format Document is `terraform fmt`**, one step to take back, with the caret where
   it was. The text goes to it and comes back; no file is written.
@@ -5638,14 +5639,21 @@ formats a text and has something against it.
 - **A save validates**, where no language server runs for the file, and Validate
   Terraform does so by command, having saved what isn't. What it found stands at its
   lines among a server's problems, until the text is another. How the folder stands is
-  at the editor's foot; a press there goes to the first thing that is wrong, in
-  whichever file, or validates again.
+  in the bar; a press on what is wrong goes to the first of it, in whichever file.
+- **The bar** has the folder, Validate, Format, and whether a save formats there. With
+  errors it has Ask Why…, which puts together what the place for plans would
+  (`why_invalid` in `overterm-terraform-view`, secrets masked) and shows it before any
+  agent is asked. A press on one of its buttons gives the keyboard back to the text.
+- **What a test found stands at its lines** (`terraform/tested.rs`), whoever ran it: the
+  session tells of each test that is over (`Session::ended_tests`). It is there until an
+  edit or the next test of that root. A file that was written after the test began shows
+  none of it, nor does a text with something unsaved; a test that was stopped marks nothing.
 - **Providers that came with the repository aren't started unasked** (`carried` in
   `overterm-terraform`).
   Validate starts the programs in `.terraform`; a save is a person's word for those
   that their own init fetched. Where git tracks anything of that folder, by whatever
   name the disk takes for the same, in a submodule too, or doesn't answer, a save only
-  says so at the foot. The same goes for what an init took from the repository's files:
+  says so in the bar. The same goes for what an init took from the repository's files:
   a link in `.terraform` is what it leads to, and a root's own `terraform.d/plugins`
   counts once there was an init, which leaves a copy of one that is packed. Where a run
   gets the person's variables (a plan, a test with real things), what terraform's settings
@@ -5671,13 +5679,14 @@ formats a text and has something against it.
   is looked at once a minute. It runs the terraform of `terraform.path`. For the servers of
   other languages, whether a project is trusted is still to be decided.
 - **A folder that needs an init is said to**, and not looked at again with each save.
-  A press opens a terminal in it with `terraform init` typed and not run: it fetches
+  A button opens a terminal in it with `terraform init` typed and not run: it fetches
   programs, so nothing here ever starts one.
 - `terraform.path` is the program, `terraform.enabled` switches all of it off.
 
 What the Swift editor has besides: the file's root and its plan, tflint and the like,
-the provider's documentation for a block, a definition by the module's own index where
-terraform-ls isn't installed, and the marks of `terraform test`.
+the provider's documentation for a block, and a definition by the module's own index where
+terraform-ls isn't installed. Its bar has buttons for the first three and for Test, which
+here are in the panel.
 
 ### A plan, an init, an apply: what a run is
 
