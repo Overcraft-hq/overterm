@@ -4839,7 +4839,8 @@ cluster, kind and namespaces it looks at.
   the context led. Its shell starts with a `KUBECONFIG` that names no cluster; once the shell
   waits for a line it is told a new file, looked up in the kubeconfigs and marks as they are
   now. Where the context is gone, or is another cluster, user or file, the bar says "pin lost"
-  and why, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
+  and why; so it does for a pin of the Swift app's, which has no digest, while one of its files
+  can't be read, and `kubectl` goes on reaching nothing there. The session keeps such a pin, so that
   the next start tries again.
   - What the person types first is theirs: it waits for the next empty prompt. What they typed
     before there was one comes behind it only once the shell has read it, and an empty prompt
