@@ -6841,6 +6841,7 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   the person. What is started in them is what Open Layout starts. Its agents are held as the
   task's is, never by less: with a task in a container they go into the same one, and the
   layout's commands, which would run outside it, are typed and left for the person's Return.
+  A layout that is opened by hand in such a worktree later is held the same way.
 - The setup is `agents.newTaskAgent`, `agents.worktreeLocation` and
   `agents.cloneDependencies` in the settings.
 - **Try with several agents**: two or three get the same task, each in a worktree and on a

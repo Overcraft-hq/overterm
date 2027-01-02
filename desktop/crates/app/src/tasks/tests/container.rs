@@ -320,3 +320,21 @@ fn a_layout_beside_one_in_a_container_runs_nothing_outside(cx: &mut TestAppConte
     }
     assert!(!text(cx).contains("ran-2"), "left for Return: {}", text(cx));
 }
+
+/// Opened by hand in that worktree, a layout's agents are held as the task's is, and its
+/// commands wait for the person; in another folder all is as it was kept.
+#[gpui::test]
+fn a_layout_opened_in_its_worktree_is_held_too(cx: &mut TestAppContext) {
+    let here = boxed(cx);
+    let worktree = here.begun(Network::Allowed);
+    let opened = |folder: &Path, cx: &mut TestAppContext| {
+        let mut opened = cx.update(|cx| {
+            let layout = layout::morning("echo ran");
+            layouts::opened_at(&here.rig.editing, &layout, &folder.to_string_lossy(), cx)
+        });
+        let hows: Vec<_> = opened.session.agents_mut().map(|it| it.1.isolation.clone()).collect();
+        (hows, opened.is_left)
+    };
+    assert_eq!(opened(&worktree, cx), (vec![Some("container:allowed".into())], true));
+    assert_eq!(opened(&here.rig.shop, cx), (vec![None], false));
+}

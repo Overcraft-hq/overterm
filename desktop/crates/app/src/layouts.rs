@@ -326,7 +326,7 @@ async fn opened(editing: &Editing, layout: &SavedLayout, root: &str, cx: &mut As
     cx.update(|cx| opened_at(editing, layout, root, cx))
 }
 
-fn opened_at(editing: &Editing, layout: &SavedLayout, root: &str, cx: &App) -> Opened {
+pub(crate) fn opened_at(editing: &Editing, layout: &SavedLayout, root: &str, cx: &App) -> Opened {
     let clusters = editing.clusters.read(cx);
     let pin = |context: &str, namespace: Option<&str>| match clusters.contexts.get(context) {
         Some(found) => overterm_kubernetes::pin_to(found, namespace),
@@ -338,14 +338,26 @@ fn opened_at(editing: &Editing, layout: &SavedLayout, root: &str, cx: &App) -> O
             ..SavedPin::default()
         },
     };
-    let session = session_of(layout, root, |it| Path::new(it).is_dir(), pin);
+    let mut session = session_of(layout, root, |it| Path::new(it).is_dir(), pin);
+    // In the worktree of a task that was begun isolated each of them is held too, as one more
+    // agent there is.
+    for (folder, agent) in session.agents_mut() {
+        let task = folder.and_then(|it| crate::earlier::way(&editing.began, &it));
+        let found =
+            overterm_activity::agent::Agent::ALL.into_iter().find(|it| it.command() == agent.agent);
+        let has_sandbox = found.is_some_and(|it| overterm_agents::isolation::offered(it).is_ok());
+        let task = task.filter(|it| has_sandbox || it != crate::agents::SANDBOX);
+        agent.isolation = held(agent.isolation.take(), task.as_deref());
+    }
+    let task = crate::earlier::way(&editing.began, Path::new(root));
+    let is_left = task.is_some_and(|it| it != crate::agents::SANDBOX);
     let commands = layout
         .tabs
         .iter()
         .flat_map(|tab| tab.panes.leaves())
         .map(|it| it.command.clone().filter(|_| it.agent.is_none()))
         .collect();
-    Opened { session, commands }
+    Opened { session, commands, is_left }
 }
 
 /// How an agent of a layout is held in a new task's worktree: as the task's own is, or as it
@@ -371,12 +383,12 @@ pub async fn open_beside(
     how: Option<String>,
     cx: &mut AsyncApp,
 ) -> Option<()> {
-    let Opened { mut session, commands } =
+    let Opened { mut session, commands, is_left } =
         opened(editing, layout, &root.to_string_lossy(), cx).await;
     for (_, agent) in session.agents_mut() {
         agent.isolation = held(agent.isolation.take(), how.as_deref());
     }
-    let is_contained = how.is_some_and(|it| it != crate::agents::SANDBOX);
+    let is_left = is_left || how.is_some_and(|it| it != crate::agents::SANDBOX);
     loop {
         let opens = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
             let pane = terminal.upgrade().and_then(|pane| it.pane_of(&pane));
@@ -392,7 +404,7 @@ pub async fn open_beside(
                 pane.update(cx, |it, cx| it.starts_unseen(like.as_ref().map(|it| it.read(cx))));
             }
             let terminals = panes_of(it, &tabs);
-            start_commands(editing, commands.clone(), terminals, is_contained, cx);
+            start_commands(editing, commands.clone(), terminals, is_left, cx);
         };
         if crate::tasks::in_its_window(terminal, cx, opens).is_some() {
             return Some(());
@@ -415,6 +427,8 @@ pub fn panes_of(workspace: &Workspace, tabs: &[TabId]) -> Vec<Option<WeakEntity<
 pub struct Opened {
     pub session: Session,
     pub commands: Vec<Option<String>>,
+    /// The worktree's own task is in a container: what these run would be outside it.
+    pub is_left: bool,
 }
 
 /// Each pane's startup command, typed once its shell waits — after its pin was made again,
