@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 181 · there otherwise 24 · missing 8 · not yet 8 · left out 3 · dropped 10
+Lines: there 183 · there otherwise 23 · missing 8 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -67,7 +67,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there otherwise | the warnings of where the page points, before it is bound | no cluster is asked anything for a checkout that nobody bound: `rail::a_press_binds_it_and_shows_how_it_is` |
 |  |  | there | which commit runs, by the image's tag, with Diff Deployed…Current | `kube-gitops tests/reach.rs::which_commit_runs_is_told_by_an_images_tag`, `rail::which_commit_runs_is_said_and_can_be_reviewed` |
 |  |  | missing | Look Up: the commit by the image's revision label, or by the bound release's appVersion | the label is asked of a registry, the appVersion is in the release's Secret: the owner's to say |
-|  |  | there otherwise | agents' tools begin at the checkout's binding | the tools take a binding (`kube-agents src/tests.rs::a_checkouts_binding_comes_before_what_is_selected`); the app doesn't give it to them yet |
+|  |  | there | agents' tools begin at the checkout's binding | `kube-agents src/tests.rs::a_checkouts_binding_comes_before_what_is_selected`, `agents::an_agents_folder_finds_what_its_checkout_is_bound_to` |
 | `kubernetesCheckoutGitOps` | 67 | there | who deploys the bound workloads: by their marks, by the repository and path; one GET an owner; production only when pressed; no Secret, no token | `kube-gitops tests/checkout.rs::an_application_is_from_here_by_its_repository_and_path`, `kube-gitops tests/checkout.rs::fluxs_objects_are_from_here_through_their_source`, `kube-gitops tests/checkout.rs::each_owner_is_asked_for_once_the_sure_ones_first`, `kube-gitops tests/apps.rs::a_copied_mark_makes_an_object_nobodys`, `rail::on_production_the_cluster_is_listed_only_when_pressed`, `kube-gitops tests/reading.rs::a_secret_is_never_read` |
 |  |  | there | what is applied against this branch, what was only tried, the changed files as a review | `rail::whether_this_branch_has_got_there_is_asked_of_git_alone`, `kube-gitops tests/reach.rs::what_flux_only_tried_isnt_applied`, `kube-gitops tests/reach.rs::what_argo_cd_synced_is_held_against_both_branches`, `kube-gitops tests/reach.rs::the_paths_are_all_that_the_manifests_are_made_of` |
 |  |  | not yet | Reconcile from the panel | GitOps verbs wait for a decision |
@@ -184,7 +184,8 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | there | one that is there already is left as it is, also where it came between the question and the yes; a text of another kind is refused | `template::a_new_deployment_never_takes_the_place_of_another`, `kube src/ways/written/tests.rs::a_new_one_is_made_where_none_of_its_name_is` |
 |  |  | there | on production its name is typed; on a read-only context none is begun | `template::a_new_deployment_on_production_wants_its_name`, `template::nothing_new_begins_on_a_read_only_context` |
 | `kubernetesSecretTemplate` | 9 | missing | a new Secret from a template | not to be made: its values would be typed (the owner's word) |
-| `savedLayoutChecks` | 31 | missing | a kept layout's pane pinned to its context | no window opens or keeps a saved layout yet: the crate reads and writes the file (`overterm-saved-layouts src/lib.rs`) |
+| `savedLayoutChecks` | 31 | there | a kept layout opens with its tabs, splits, folders and agents; a pane pinned to its context again, its command left for Return on production or where the pin is lost | `app src/layouts.rs::a_layout_opens_as_one_island_under_the_checkout`, `app src/layouts.rs::a_tab_is_saved_relative_to_its_checkout`, `app src/layouts.rs::a_pinned_pane_is_pinned_again_by_its_name`, `app src/pinned/tests.rs::a_kept_layouts_panes_go_there_again`; kept, opened and deleted in the window: `desktop/crates/e2e/src/areas/window_more/layouts.rs` |
+|  |  | missing | a new task that opens a kept layout beside its tab | New Task has none yet: a preset that names one says so and keeps it ([rust.md](../rust.md), New Task) |
 | `follow` | 17 | there otherwise | the agents' worktree | the agents' own, not this page's (see 170's list) |
 | `kubernetesAgentHealth` | 3 | there otherwise | `k8s_health` from what the Overview read | it reads for itself each time: `kube-agents src/tests/facts.rs::the_checks_say_what_they_found_and_what_they_looked_at` |
 | `kubernetesAgentTree` | 5 | there otherwise | `k8s_tree` from the open page's tree | it reads for itself each time: `kube-agents src/tests/facts.rs::a_tree_is_read_once_and_followed_by_nobody` |
