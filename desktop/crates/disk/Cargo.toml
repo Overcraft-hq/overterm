@@ -40,5 +40,9 @@ gpui_platform_apple = { workspace = true, features = ["test-support"] }
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
 
+# An engine behind a pipe of the test's own.
+[target.'cfg(windows)'.dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util"] }
+
 [lints]
 workspace = true

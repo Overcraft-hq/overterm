@@ -116,7 +116,7 @@ impl Panel for Review {
 
     /// `review.layout`, Split or Unified as its state, with `.split` and `.unified`; the
     /// files, `review.file.<path>` (`viewed` when it is), the one shown `selected`; the shown
-    /// file's rows counted, `review.diff`.
+    /// file's rows counted, `review.diff`; why it couldn't be read, `review.failed`.
     fn nodes(&self, cx: &App) -> Vec<Node> {
         let page = self.0.read(cx);
         let layout = page.laying.layout.name();
@@ -141,6 +141,9 @@ impl Panel for Review {
         let diff = Node::new("list").id("review.diff").text(&page.laid.len().to_string());
         let mut nodes =
             vec![switch, files, diff, Node::new("button").id("review.keysButton").text("Keys")];
+        if let page::Phase::Failed(why) = &page.phase {
+            nodes.push(Node::new("status").id("review.failed").text(why));
+        }
         if page.shows_keys {
             let mut sheet = Node::new("dialog").id("review.keys").text("Keys in the review");
             for (key, says) in keys::KEYS {
