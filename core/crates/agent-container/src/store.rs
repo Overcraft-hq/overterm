@@ -89,6 +89,18 @@ impl Store {
         Ok(self.all()?.into_iter().find(|it| it.worktree == worktree))
     }
 
+    /// The one of a worktree however it is written, also once it is gone.
+    pub fn at(&self, worktree: &Path) -> io::Result<Option<Record>> {
+        let all = self.all()?;
+        if all.is_empty() {
+            return Ok(None);
+        }
+        let above = || Some(worktree.parent()?.canonicalize().ok()?.join(worktree.file_name()?));
+        let real = worktree.canonicalize().ok().or_else(above);
+        let real = real.unwrap_or_else(|| worktree.to_owned());
+        Ok(all.into_iter().find(|it| Path::new(&it.worktree) == real))
+    }
+
     pub fn add(&self, record: Record) -> io::Result<()> {
         let mut all = self.all()?;
         all.retain(|it| it.name != record.name);

@@ -62,6 +62,8 @@ pub struct FakeContainer {
     pub has_shell: bool,
     /// Inspect's `HostConfig`: what `/update` changed lands here.
     pub host_config: Value,
+    /// What it was asked to be made of, where it was made here.
+    pub made_of: Value,
 }
 
 /// How a container's stats are answered.
@@ -131,6 +133,7 @@ impl FakeContainer {
             changes: Vec::new(),
             has_shell: true,
             host_config: json!({}),
+            made_of: Value::Null,
         }
     }
 
@@ -239,6 +242,12 @@ struct State {
     volumes: Vec<String>,
     /// Compose's volumes `/system/df` says besides its three: name, project, size.
     compose_volumes: Vec<(String, String, i64)>,
+    /// What `/info` says it runs on.
+    operating_system: String,
+    /// Networks made by `POST /networks/create`, as they were asked for.
+    networks: Vec<Value>,
+    /// The next container made or started of a name that ends so is refused.
+    failing: Option<String>,
     /// Containers made by `POST /containers/create` so far.
     created: usize,
     /// Whose next removal answers 409, as when another is on its way; the
@@ -326,6 +335,9 @@ impl FakeEngine {
             log_feeds: Vec::new(),
             volumes: vec!["data".to_owned(), "cache".to_owned()],
             compose_volumes: Vec::new(),
+            operating_system: "Fake Engine".to_owned(),
+            networks: Vec::new(),
+            failing: None,
             created: 0,
             conflicting: Vec::new(),
             removing: Vec::new(),
@@ -356,6 +368,25 @@ impl FakeEngine {
     /// The version `/_ping` says; 1.44 unless set.
     pub fn set_api_version(&self, version: &str) {
         lock(&self.state).api_version = version.to_owned();
+    }
+
+    /// What `/info` says it runs on: "Fake Engine" unless set.
+    pub fn set_operating_system(&self, name: &str) {
+        lock(&self.state).operating_system = name.to_owned();
+    }
+
+    /// The next container made or started whose name ends so is refused, once.
+    pub fn fail_next(&self, ending: &str) {
+        lock(&self.state).failing = Some(ending.to_owned());
+    }
+
+    pub fn containers(&self) -> Vec<FakeContainer> {
+        lock(&self.state).containers.clone()
+    }
+
+    /// The networks made here, as they were asked for.
+    pub fn networks(&self) -> Vec<Value> {
+        lock(&self.state).networks.clone()
     }
 
     /// Every request so far.
@@ -504,6 +535,10 @@ impl FakeEngine {
 }
 
 impl State {
+    fn fails(&mut self, name: &str) -> bool {
+        self.failing.take_if(|ending| name.ends_with(ending.as_str())).is_some()
+    }
+
     /// As an engine says it: a container's labels, name and image among
     /// the actor's attributes.
     fn emit(&mut self, kind: &str, action: &str, id: &str) {
@@ -818,7 +853,7 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
         },
         ("GET", ["info"]) => Answer::json(
             200,
-            &json!({"Name": "fake", "OperatingSystem": "Fake Engine", "ServerVersion": "27.0.0", "Architecture": "aarch64", "OSType": "linux"}),
+            &json!({"Name": "fake", "OperatingSystem": state.operating_system, "ServerVersion": "27.0.0", "Architecture": "aarch64", "OSType": "linux"}),
         ),
         ("GET", ["containers", "json"]) => Answer::json(
             200,
@@ -910,7 +945,11 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 .ok()
                 .and_then(|it| it["Name"].as_str().map(str::to_owned))
                 .unwrap_or_default();
-            Answer::json(201, &json!({"Id": format!("net-{name}"), "Warning": ""}))
+            let id = format!("net-{name}");
+            let mut network = serde_json::from_slice::<Value>(body).unwrap_or_default();
+            network["Id"] = id.clone().into();
+            state.networks.push(network);
+            Answer::json(201, &json!({"Id": id, "Warning": ""}))
         }
         ("POST", [kind, "prune"]) => {
             let deleted = match *kind {
@@ -935,6 +974,14 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
             let Ok(asked) = serde_json::from_slice::<Value>(body) else {
                 return Answer::error(400, "the body isn't JSON");
             };
+            let wanted = query_value(query, "name").unwrap_or_default().to_owned();
+            if !wanted.is_empty() && state.containers.iter().any(|it| it.name == wanted) {
+                let why = format!("Conflict. The container name \"/{wanted}\" is already in use");
+                return Answer::error(409, &why);
+            }
+            if state.fails(&wanted) {
+                return Answer::error(500, "the engine failed");
+            }
             state.created += 1;
             let id = format!("{:064x}", 0xfeed_0000_usize + state.created);
             let name = query_value(query, "name")
@@ -956,17 +1003,20 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 .flatten()
                 .filter_map(|bind| bind.as_str()?.split(':').next().map(str::to_owned))
                 .collect();
+            container.made_of = asked;
             state.containers.push(container);
             state.emit("container", "create", &id);
             Answer::json(201, &json!({"Id": id, "Warnings": []}))
         }
-        ("GET", ["networks"]) => Answer::json(
-            200,
-            &json!([
-                {"Name": "bridge", "Id": "n1", "Driver": "bridge"},
-                {"Name": "shop_default", "Id": "n2", "Driver": "bridge"}
-            ]),
-        ),
+        ("GET", ["networks"]) => {
+            let mut networks = vec![
+                json!({"Name": "bridge", "Id": "n1", "Driver": "bridge"}),
+                json!({"Name": "shop_default", "Id": "n2", "Driver": "bridge"}),
+            ];
+            networks.extend(state.networks.iter().cloned());
+            Answer::json(200, &Value::Array(networks))
+        }
+        ("POST", ["networks", _, "connect"]) => Answer::empty(200),
         ("GET", ["events"]) if state.holding => {
             let (sender, receiver) = channel();
             state.feeds.push(sender);
@@ -1207,6 +1257,7 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
             Answer::empty(204)
         }
         ("DELETE", ["networks", id]) => {
+            state.networks.retain(|it| it["Id"] != *id && it["Name"] != *id);
             state.emit("network", "destroy", id);
             Answer::empty(204)
         }

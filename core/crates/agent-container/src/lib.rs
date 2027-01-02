@@ -17,9 +17,11 @@
 
 pub mod checkout;
 pub mod egress;
+pub mod image;
 pub mod inside;
 pub mod network;
 pub mod offer;
+pub mod running;
 pub mod spec;
 pub mod store;
 

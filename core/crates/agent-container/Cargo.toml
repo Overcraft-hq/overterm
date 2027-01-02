@@ -10,6 +10,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The engine is asked from a thread that may wait.
+futures = { workspace = true, features = ["executor"] }
+# The engine's calls.
+http.workspace = true
 # Which agents there are.
 overterm-activity = { path = "../activity" }
 # What an agent is started with, which system this is, and where a person's keys are.

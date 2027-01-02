@@ -5018,6 +5018,8 @@ dependencies = [
 name = "overterm-agent-container"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "http",
  "overterm-activity",
  "overterm-agents",
  "overterm-command-line",
