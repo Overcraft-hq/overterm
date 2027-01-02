@@ -93,6 +93,7 @@ impl Shop {
                 network: Network::Open,
                 looks: Arc::new(|| Docker::Silent),
             },
+            layouts: Vec::new(),
             agent: Some(Agent::Claude),
             git: self.git.clone(),
             disk: None,
@@ -213,6 +214,7 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         setup,
         preset: None,
         context: None,
+        layout: None,
         comparison: None,
         unported: None,
     };
@@ -273,6 +275,7 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
         preset: Some("Bug fix".into()),
         context: None,
+        layout: None,
         comparison: None,
         unported: None,
     };
@@ -551,4 +554,50 @@ fn a_task_may_go_to_a_cluster(cx: &mut TestAppContext) {
 
 fn pick_of(stage: &mut Stage) -> Option<String> {
     stage.sheet.update(stage.cx, |it, cx| it.as_kept("Ours", cx).kube_context)
+}
+
+/// Only where there are any, for one agent, and one that is gone stays in its preset.
+#[gpui::test]
+fn a_saved_layout_is_offered_and_kept(cx: &mut TestAppContext) {
+    let wide = |offer: &mut Offer| {
+        offer.layouts = ["Morning", "Wide"].map(|it| (it.into(), "2 tabs".into())).to_vec();
+        let named = |name: &str, layout: &str| {
+            let mut preset = Preset::new(name);
+            (preset.layout, preset.agent) = (Some(layout.into()), Some(Agent::Codex));
+            preset
+        };
+        offer.presets = vec![named("A", "Wide"), named("B", "Old")];
+    };
+    let mut stage = Stage::with(wide, cx);
+    stage.cx.simulate_resize(size(px(700.0), px(1400.0)));
+    let now = |stage: &mut Stage| {
+        stage.sheet.read_with(stage.cx, |it, cx| {
+            (it.layout.clone(), it.as_kept("B", cx).layout, it.presets.notes.clone())
+        })
+    };
+    let some = |it: &str| Some(it.to_owned());
+    stage.clicks("preset 1");
+    let (chosen, _, notes) = now(&mut stage);
+    assert_eq!((chosen, notes), (some("Wide"), vec![]));
+    stage.clicks("preset 2");
+    let (chosen, kept, notes) = now(&mut stage);
+    assert_eq!((chosen, kept), (None, some("Old")));
+    assert_eq!(notes, ["Its layout “Old” is no longer saved."]);
+    stage.clicks("layout 1");
+    assert_eq!(now(&mut stage).1, some("Morning"));
+    stage.clicks("try several");
+    assert!(stage.cx.debug_bounds("layout 1").is_none());
+    stage.clicks("try several");
+    stage.clicks("branch");
+    stage.cx.simulate_input("feat/cart");
+    stage.until("git knows it", |it| it.resolves == Some(true));
+    stage.clicks("create");
+    assert_eq!(stage.made().1.layout, some("Morning"));
+}
+
+#[gpui::test]
+fn without_a_saved_layout_none_is_offered(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    stage.cx.simulate_resize(size(px(700.0), px(1400.0)));
+    assert!(stage.cx.debug_bounds("layout 0").is_none());
 }

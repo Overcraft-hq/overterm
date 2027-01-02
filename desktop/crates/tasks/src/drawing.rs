@@ -308,6 +308,7 @@ impl Render for NewTask {
             .children(self.container_row(cx))
             .children(arguments)
             .children(self.context_row(cx))
+            .children(self.layout_row(cx))
             .children(self.setup_rows(cx))
             .children(self.setup_problem(cx).map(|it| self.line(it, true)))
             .child(self.keeping_row(cx));

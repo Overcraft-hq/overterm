@@ -12,6 +12,7 @@ mod container;
 mod contexts;
 mod drawing;
 mod known;
+mod layouts;
 mod ports;
 mod presets;
 mod rows;
@@ -76,6 +77,8 @@ pub struct Offer {
     /// Those there are, and why one can't be isolated on this computer.
     pub agents: Vec<(Agent, Option<NotIsolated>)>,
     pub containers: Containers,
+    /// The saved layouts: each one's name, and what it has.
+    pub layouts: Vec<(String, String)>,
     /// None: only a shell.
     pub agent: Option<Agent>,
     pub git: Git,
@@ -106,6 +109,8 @@ pub struct Request {
     pub preset: Option<String>,
     /// The Kubernetes context that its terminal goes to. None: the person's current one.
     pub context: Option<String>,
+    /// The saved layout that is opened beside its tab, by name.
+    pub layout: Option<String>,
     /// Those that were asked for together, to be compared, have the same.
     pub comparison: Option<String>,
     /// Why its worktree has no ports of its own, where it was to have some.
@@ -150,6 +155,8 @@ pub struct NewTask {
     ports: ports::Fields,
     presets: presets::Presets,
     pinned: contexts::Pinned,
+    /// One of those that are offered.
+    layout: Option<String>,
     agent: Option<Agent>,
     trying: trying::Trying,
     is_isolated: bool,
@@ -231,6 +238,7 @@ impl NewTask {
             contained: container::Contained::new(&offer.containers),
             clones,
             pinned: contexts::Pinned::default(),
+            layout: None,
             presets: presets::Presets::new(offer.presets.clone(), name),
             offer,
             theme,
@@ -507,6 +515,7 @@ impl NewTask {
             setup: self.setup(cx),
             preset: self.presets.picked.clone(),
             context: self.pinned.context().cloned(),
+            layout: self.layout.clone().filter(|_| is_one),
             comparison: None,
             unported: None,
         };
