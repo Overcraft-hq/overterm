@@ -5,13 +5,16 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context, Pixels, Point, SharedString, Window, prelude::*};
+use gpui::{
+    AnyElement, App, Context, Entity, Pixels, Point, SharedString, Task, Window, prelude::*,
+};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use overterm_agents::brief::{Brief, Part};
 use overterm_field::here;
 use overterm_terraform::agent::{self, Doing, Fate, Titled};
 use overterm_terraform::diagnostic::Diagnostic;
+use overterm_terraform::disk::checkout_at;
 use overterm_terraform::lock::Lock;
 use overterm_terraform::opens::Opens;
 use overterm_terraform::plan::Action;
@@ -21,10 +24,10 @@ use overterm_terraform_run::session::{How, InitRun, Place, PlanNow, PlanRun, Tes
 use overterm_terraform_run::{ApplyHow, ApplyRun, Patience, Scope, State};
 use overterm_window::{Entry, MenuItem, push};
 
-use crate::known::Shared;
+use crate::known::{Shared, Terraform};
 use crate::page::wide;
 use crate::plan::{Of, PLAN, Page, PlanView, Shows, Want};
-use crate::reading::{Overview, name};
+use crate::reading::{Overview, name, slashed};
 use crate::unlocking::Unlocking;
 
 /// What an agent is told, before the root is read for it.
@@ -408,6 +411,39 @@ impl PlanView {
         .detach();
         cx.notify();
     }
+}
+
+/// What an agent is told of a validate of `folder` that found these, for the sheet in which
+/// the person says which agent: the editor's bar asks as the place for plans does. Or why it
+/// can't be put together.
+pub fn why_invalid(
+    terraform: &Entity<Terraform>,
+    folder: PathBuf,
+    diagnostics: Vec<Diagnostic>,
+    cx: &App,
+) -> Task<Result<Brief, String>> {
+    let shared = terraform.read(cx).shared.clone();
+    cx.background_executor().spawn(async move {
+        let gone = || "The folder can’t be read.".to_owned();
+        let (checkout, folder) = checkout_at(&folder, &shared.home).ok_or_else(gone)?;
+        let root = folder.strip_prefix(checkout.top()).map_err(|_| gone())?;
+        let place = Place {
+            checkout: checkout.top().to_owned(),
+            root: slashed(root),
+            // It has asked for none: the folder says it.
+            workspace: String::new(),
+        };
+        let failed = Failed {
+            doing: Doing::Validate,
+            of: Of::at(place),
+            why: None,
+            diagnostics,
+            lock: None,
+            facts: Vec::new(),
+            log: Vec::new(),
+        };
+        failed.brief(&shared).await
+    })
 }
 
 fn named(all: &[String]) -> Vec<&str> {

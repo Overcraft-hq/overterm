@@ -64,6 +64,7 @@ mod tests;
 pub use around::Around;
 pub use every_page::{EVERY, EveryRoot};
 pub use known::{Judge, Known, Looks, Terraform};
+pub use more::why_invalid;
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};
 pub use reviewed::{Reviewed, ReviewedRoots};

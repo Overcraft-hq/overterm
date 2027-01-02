@@ -82,6 +82,7 @@ impl Desk {
     ) -> (WindowHandle<Workspace>, Entity<EditorPane>) {
         let file = self.folder.join(name);
         fs::write(&file, text).unwrap();
+        let is_served = Servers::starts_providers(&file);
         let first = First::File(file);
         let window = cx.add_window(|window, cx| workspace(&self.editing, first, window, cx));
         cx.run_until_parked();
@@ -94,7 +95,8 @@ impl Desk {
         // start.
         let is_looked = |it: &Terraforms| {
             let of = it.served.get(&self.folder);
-            of.is_some_and(|it| it.looked.is_some() && it.looking.is_none() && !it.is_now)
+            !is_served
+                || of.is_some_and(|it| it.looked.is_some() && it.looking.is_none() && !it.is_now)
         };
         until("it is looked at", cx, |cx| {
             self.editing.terraforms.read_with(cx, |it, _| is_looked(it))
@@ -234,8 +236,8 @@ fn what_validate_says() {
     assert!(found.is_empty(), "nothing can be said of its code");
     let (stands, found) = says(&wrong("../net/a.tf", 3));
     assert_eq!((stands, found.len()), (Says::Wrong(1, 0), 1));
-    assert_eq!(&*Says::Wrong(1, 2).stands().short, "Folder: 1 error, 2 warnings");
-    assert_eq!(&*Says::Wrong(0, 1).stands().short, "Folder: 1 warning");
+    assert_eq!(Says::Wrong(1, 2).words().0, "1 error, 2 warnings");
+    assert_eq!(Says::Wrong(0, 1).words().0, "1 warning");
     assert_eq!(plain(Path::new("a/b/../net/./c.tf")), Path::new("a/net/c.tf"));
 }
 
@@ -599,4 +601,217 @@ fn a_quit_says_which_init_ends_with_it(cx: &mut TestAppContext) {
     desk.says("init.go", "");
     until("it is over", cx, |_| init.is_over());
     assert!(!quits(cx).contains("An init"));
+}
+
+// The bar under the text.
+
+/// Whether something of the bar is drawn.
+fn is_drawn(what: &'static str, window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> bool {
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.update(|window, _| window.refresh());
+    inside.run_until_parked();
+    inside.debug_bounds(what).is_some_and(|it| it.size.width > gpui::px(0.0))
+}
+
+#[track_caller]
+fn click(what: &'static str, window: WindowHandle<Workspace>, cx: &mut TestAppContext) {
+    until(what, cx, |cx| is_drawn(what, window, cx));
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    let there = inside.debug_bounds(what).unwrap().center();
+    inside.simulate_click(there, gpui::Modifiers::default());
+    inside.run_until_parked();
+}
+
+fn marks(pane: &Entity<EditorPane>, cx: &TestAppContext) -> Vec<(usize, String)> {
+    pane.read_with(cx, |it, _| it.problems().map(|it| (it.0, it.1.to_owned())).collect())
+}
+
+/// Its buttons do what the commands do, and it is under Terraform's files alone.
+#[gpui::test]
+fn the_bar_validates_formats_and_says_how_it_stands(cx: &mut TestAppContext) {
+    let says = [("validate.stdout", &*wrong("main.tf", 2))];
+    let Some(desk) = Desk::new(&says, cx) else { return };
+    let (window, pane) = desk.open("main.tf", "a=1\nb = 2\n", cx);
+    assert!(desk.is_checked(cx));
+    until("it says that a save formats", cx, |cx| is_drawn("terraform note", window, cx));
+    assert!(!is_drawn("terraform state", window, cx), "nobody has asked yet");
+
+    // What isn't saved is saved for it.
+    VisualTestContext::from_window(window.into(), cx).simulate_input("#");
+    click("terraform validate", window, cx);
+    until("found", cx, |cx| desk.says_now(cx) == Says::Wrong(1, 0));
+    assert_eq!(marks(&pane, cx), [(2, "Unsupported argument: No b here.".to_owned())]);
+    assert!(!pane.read_with(cx, |it, _| it.is_unsaved()));
+    assert!(is_drawn("terraform why", window, cx));
+    // A press goes to what is wrong.
+    let caret = |cx: &TestAppContext| pane.read_with(cx, |it, cx| it.selections(cx)[0].start);
+    assert!(caret(cx) < 4);
+    click("terraform state", window, cx);
+    until("it goes there", cx, |cx| caret(cx) == 5);
+
+    desk.says("fmt.stdout", "a = 1\nb = 2\n");
+    click("terraform format", window, cx);
+    let text = |cx: &TestAppContext| pane.read_with(cx, |it, _| it.text().to_string());
+    until("formatted", cx, |cx| text(cx) == "a = 1\nb = 2\n");
+    assert!(pane.read_with(cx, |it, _| it.is_unsaved()), "no file is written");
+    assert_eq!(marks(&pane, cx), [], "the text is another");
+
+    let notes = desk.folder.join("notes.txt");
+    fs::write(&notes, "a\n").unwrap();
+    let other = First::File(notes);
+    let other = cx.add_window(|window, cx| workspace(&desk.editing, other, window, cx));
+    cx.run_until_parked();
+    assert!(!is_drawn("terraform bar", other, cx));
+}
+
+/// Typed in a terminal and not run.
+#[gpui::test]
+fn the_bar_offers_the_init_that_is_needed(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", NO_INIT)], cx) else { return };
+    let (window, _pane) = desk.open("main.tf", "a = 1\n", cx);
+    assert!(!is_drawn("terraform init", window, cx));
+    click("terraform validate", window, cx);
+    until("said", cx, |cx| matches!(desk.says_now(cx), Says::NeedsInit(_)));
+    assert!(!is_drawn("terraform why", window, cx), "there is nothing to ask");
+    let tabs = |cx: &mut TestAppContext| window.update(cx, |it, _, _| it.tabs().iter().count());
+    let before = tabs(cx).unwrap();
+    click("terraform init", window, cx);
+    until("a terminal opens", cx, |cx| tabs(cx).unwrap() == before + 1);
+    assert_eq!(desk.count("init"), 0, "nobody runs one");
+}
+
+/// What an agent would be told has no secret in it, and it is shown before any is asked.
+#[gpui::test]
+fn the_bar_asks_why(cx: &mut TestAppContext) {
+    let secret = "AKIAIOSFODNN7EXAMPLE";
+    let found = wrong("main.tf", 2).replace("No b here.", &format!("key = {secret}"));
+    let Some(desk) = Desk::new(&[("validate.stdout", &*found)], cx) else { return };
+    let (window, _pane) = desk.open("main.tf", "a = 1\nb = 2\n", cx);
+    click("terraform validate", window, cx);
+    until("found", cx, |cx| desk.says_now(cx) == Says::Wrong(1, 0));
+
+    let found = desk.editing.terraforms.read_with(cx, |it, _| {
+        it.modules[&desk.folder].found.values().flatten().cloned().collect::<Vec<_>>()
+    });
+    let (terraform, folder) = (desk.editing.terraform.clone(), desk.folder.clone());
+    let brief = Rc::new(std::cell::RefCell::new(None));
+    let tells = brief.clone();
+    cx.update(|cx| {
+        let puts = overterm_terraform_view::why_invalid(&terraform, folder, found, cx);
+        cx.spawn(async move |_| *tells.borrow_mut() = Some(puts.await)).detach();
+    });
+    until("it is put together", cx, |_| brief.borrow().is_some());
+    let brief = brief.take().unwrap().unwrap();
+    assert!(brief.subject.contains("terraform validate in live"), "{}", brief.subject);
+    assert!(brief.text.contains("Unsupported argument"), "{}", brief.text);
+    assert!(!format!("{brief:?}").contains(secret), "{brief:?}");
+    let all = format!("{} {}", brief.text, brief.question);
+    assert!(all.contains("Don't run init, plan or apply"), "{all}");
+
+    click("terraform why", window, cx);
+    until("it is shown", cx, |cx| window.update(cx, |it, _, _| it.has_sheet()).unwrap());
+}
+
+const TEST_FILE: &str = "mock_provider \"acme\" {}\nrun \"plans\" {\n  command = plan\n}\n# ş\n";
+const TEST_FAILED: &str = r#"{"type":"test_abstract","test_abstract":{"net.tftest.hcl":["plans"]}}
+{"type":"test_run","test_run":{"path":"net.tftest.hcl","run":"plans","status":"fail"},"@testfile":"net.tftest.hcl","@testrun":"plans"}
+{"type":"diagnostic","diagnostic":{"severity":"error","summary":"Test assertion failed","detail":"too small","range":{"filename":"net.tftest.hcl","start":{"line":3,"column":3},"end":{"line":3,"column":9}}},"@testfile":"net.tftest.hcl","@testrun":"plans"}
+{"type":"test_summary","test_summary":{"status":"fail","passed":0,"failed":1,"errored":0,"skipped":0}}
+"#;
+
+impl Desk {
+    /// As a test that somebody else began: an agent, or the place for plans.
+    fn tests(&self, cx: &TestAppContext) -> overterm_terraform_run::session::TestRun {
+        let terraforms = &self.editing.terraforms;
+        let session = terraforms.read_with(cx, |it, _| it.session().clone());
+        let finds = terraforms.read_with(cx, |it, cx| it.finds(&self.folder, cx));
+        let home = terraforms.read_with(cx, |it, _| it.home.clone());
+        let checkout = Checkout::open(self.folder.parent().unwrap(), &home).unwrap();
+        let root = checkout.root("live").unwrap();
+        let place = Place {
+            checkout: checkout.top().to_owned(),
+            root: "live".to_owned(),
+            workspace: "default".to_owned(),
+        };
+        futures::executor::block_on(async {
+            let terraform = finds.await.unwrap();
+            let nothing = BTreeSet::new();
+            session.test(&terraform, &root, &checkout, place, None, &nothing).await.unwrap()
+        })
+    }
+}
+
+/// Beside what validate has, until the text is another or the root is tested again.
+#[gpui::test]
+fn a_tests_failures_stand_at_their_lines(cx: &mut TestAppContext) {
+    let says = [
+        ("test.stdout", TEST_FAILED),
+        ("test.exit", "1"),
+        ("fmt.exit", "3"),
+        ("fmt.stdout", "live/net.tftest.hcl\n"),
+        ("validate.stdout", &*wrong("net.tftest.hcl", 1)),
+    ];
+    let Some(desk) = Desk::new(&says, cx) else { return };
+    fs::write(desk.folder.join("main.tf"), "resource \"acme_disk\" \"a\" {}\n").unwrap();
+    let (window, pane) = desk.open("net.tftest.hcl", TEST_FILE, cx);
+    let failed = (3, "Test assertion failed: too small".to_owned());
+    let invalid = (1, "Unsupported argument: No b here.".to_owned());
+
+    desk.tests(cx);
+    until("its failure is marked", cx, |cx| marks(&pane, cx) == [failed.clone()]);
+    click("terraform validate", window, cx);
+    until("found", cx, |cx| desk.says_now(cx) == Says::Wrong(1, 0));
+    assert_eq!(marks(&pane, cx), [invalid.clone(), failed.clone()]);
+    // In a pane that is opened after it, too: its text is the one that was read.
+    let other = First::File(desk.folder.join("net.tftest.hcl"));
+    let other = cx.add_window(|window, cx| workspace(&desk.editing, other, window, cx));
+    cx.run_until_parked();
+    let later = other.update(cx, |it, _, cx| {
+        document_of(it.front_item().unwrap()).unwrap().read(cx).editor().cloned().unwrap()
+    });
+    let later = later.unwrap();
+    until("there too", cx, |cx| marks(&later, cx).contains(&failed));
+
+    // An edit takes them, and a test that ends then says nothing of an unsaved text.
+    VisualTestContext::from_window(window.into(), cx).simulate_input(" ");
+    assert_eq!(marks(&pane, cx), []);
+    let run = desk.tests(cx);
+    until("it is over", cx, |_| run.is_over());
+    let terraforms = desk.editing.terraforms.clone();
+    let last = |cx: &mut TestAppContext| {
+        terraforms.read_with(cx, |it, _| it.tested.values().next().map(|it| it.began))
+    };
+    until("it is heard of", cx, |cx| last(cx) == Some(run.began()));
+    cx.run_until_parked();
+    assert_eq!(marks(&pane, cx), []);
+
+    // Passed, they are gone wherever they stood.
+    save("", window, &pane, cx);
+    until("validated", cx, |cx| marks(&pane, cx).contains(&invalid));
+    desk.tests(cx);
+    until("marked again", cx, |cx| marks(&pane, cx).contains(&failed));
+    desk.says(
+        "test.stdout",
+        "{\"type\":\"test_summary\",\"test_summary\":{\"status\":\"pass\"}}\n",
+    );
+    desk.says("test.exit", "0");
+    desk.tests(cx);
+    until("they are gone", cx, |cx| marks(&pane, cx) == [invalid.clone()]);
+}
+
+/// What it read by then is another text than the one on the screen.
+#[gpui::test]
+fn a_validate_that_is_overtaken_marks_nothing(cx: &mut TestAppContext) {
+    let says = [("validate.stdout", &*wrong("main.tf", 1)), ("validate.then", "")];
+    let Some(desk) = Desk::new(&says, cx) else { return };
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    click("terraform validate", window, cx);
+    until("it runs", cx, |_| desk.bin.join("validate.ready").exists());
+    assert_eq!(desk.says_now(cx), Says::Running);
+    // The keyboard is the text's again.
+    VisualTestContext::from_window(window.into(), cx).simulate_input("#");
+    assert!(pane.read_with(cx, |it, _| it.is_unsaved()));
+    desk.says("validate.go", "");
+    until("it ends", cx, |cx| desk.says_now(cx) == Says::Wrong(1, 0));
+    assert_eq!(marks(&pane, cx), []);
 }
