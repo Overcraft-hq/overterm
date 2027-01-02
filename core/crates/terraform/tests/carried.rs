@@ -361,6 +361,28 @@ fn a_packed_provider_of_a_mirror_is_asked_about_again_once_it_is_another() {
     assert!(!same(shop.by(&own).as_ref(), Some(&first)));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_mirror_elsewhere_may_lead_back_into_the_repository() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("packed/thing.zip");
+    shop.does(&shop.top, &["add", "--force", "."]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let of_it = elsewhere.path().join("registry.terraform.io/acme/thing");
+    std::fs::create_dir_all(&of_it).unwrap();
+    let packed = of_it.join("terraform-provider-thing_1.0.0_any_any.zip");
+    std::fs::write(&packed, "x").unwrap();
+    let path = elsewhere.path().to_string_lossy().replace('\\', "\\\\");
+    let own = format!("provider_installation {{ filesystem_mirror {{ path = \"{path}\" }} }}");
+    let own = shop.own(&own);
+    assert_eq!(shop.init(Some(&own)), None, "the person's own");
+    std::fs::remove_file(&packed).unwrap();
+    if links(&shop.top.join("packed/thing.zip"), &packed) {
+        assert_eq!(shop.init(Some(&own)).expect("it leads there").files.len(), 1);
+    }
+}
+
 /// They hold tokens, and nothing of those is in what is found, said or agreed to.
 #[test]
 fn nothing_of_a_credential_is_kept_of_settings() {

@@ -5651,9 +5651,10 @@ formats a text and has something against it.
   gets the person's variables (a plan, a test with real things), what terraform's settings
   name counts as well: `dev_overrides` starts any program without an init, and an init takes
   what a `filesystem_mirror` has. Those are the file that a variable names, or the person's
-  usual ones (`~/.terraformrc`, `~/.terraform.d/*.tfrc` and `*.tfrc.json`, on Windows in
-  `%APPDATA%`), in the home that the run gets. They hold credentials, so nothing is kept of
-  them but these places. Settings that are a file of the repository are said by themselves. Not found over a whole checkout: a submodule with
+  usual ones (`~/.terraformrc`, `~/.terraform.d/*.tfrc` and `*.tfrc.json`, OpenTofu's too, on
+  Windows in `%APPDATA%`), in the home that the run gets. They may hold credentials, so nothing
+  is kept of them but these places, and `credentials.tfrc.json`, which holds nothing else, is
+  never opened. Settings that are a file of the repository are said by themselves. Not found over a whole checkout: a submodule with
   `active = false` whose files are there all the same, and a link in a root that git
   doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked

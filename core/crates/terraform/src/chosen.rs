@@ -168,6 +168,9 @@ fn tokens(text: &str) -> Option<Vec<Token<'_>>> {
         } else if is_in_word(first) {
             let (word, after) =
                 rest.split_at(rest.find(|it| !is_in_word(it)).unwrap_or(rest.len()));
+            if !is_one(word) {
+                return None;
+            }
             tokens.push(Token::Word(word));
             rest = after;
         } else {
@@ -180,6 +183,17 @@ fn tokens(text: &str) -> Option<Vec<Token<'_>>> {
         }
     }
     Some(tokens)
+}
+
+/// Whether terraform takes all of it for one name or one number. It ends a number at the
+/// first letter, and what follows is a name.
+fn is_one(word: &str) -> bool {
+    let is_name = word.starts_with(|it: char| it.is_ascii_alphabetic() || it == '_')
+        && word.chars().all(|it| it.is_ascii_alphanumeric() || matches!(it, '_' | '-' | '.'));
+    let is_digits = |it: &str| !it.is_empty() && it.bytes().all(|it| it.is_ascii_digit());
+    let number = word.strip_prefix('-').unwrap_or(word);
+    is_name
+        || number.split_once('.').map_or(is_digits(number), |(a, b)| is_digits(a) && is_digits(b))
 }
 
 /// A text up to its last quote, and what is behind that. One with a template in it may have
@@ -216,7 +230,7 @@ mod tests {
             "provider_installation { dev_overrides { \"acme/thing\" = \"bin\" } direct {} }",
             "disable_checkpoint = true provider_installation { dev_overrides { a = \"bin\" } }",
             "\"provider_installation\" { \"dev_overrides\" { \"acme/thing\" = \"bin\" } }",
-            "\u{FEFF}# mine\r\nx = [1, \"a\", { b = 2 }] // }\nprovider_installation /* { */ {\r\n dev_overrides { a = \"bin\", } }",
+            "\u{FEFF}# mine\r\nx = [1, -2.5, \"a\", { b = 2 }] // }\nprovider_installation /* { */ {\r\n dev_overrides { a = \"bin\", } }",
         ] {
             assert_eq!(read(text), Some((vec![], vec!["bin".into()])), "{text}");
         }
@@ -252,6 +266,10 @@ mod tests {
             "{\"provider_installation\": {\"dev_overrides\": {\"acme/thing\": \"bin\"}}}",
             // Terraform reads two things in each, and starts the program.
             "x = 1provider_installation { dev_overrides { a = \"bin\" } }",
+            "x = 1provider_installation ignored { dev_overrides { a = \"bin\" } }",
+            "x = -1.5provider_installation ignored { dev_overrides { a = \"bin\" } }",
+            "x = true+provider_installation ignored { dev_overrides { a = \"bin\" } }",
+            "x = a²provider_installation ignored { dev_overrides { a = \"bin\" } }",
             "x = \"a${\"b\" # \"}\"\nprovider_installation { dev_overrides { a = \"bin\" } }",
             "# a\rprovider_installation { dev_overrides { a = \"bin\" } }",
             "provider_installation {",

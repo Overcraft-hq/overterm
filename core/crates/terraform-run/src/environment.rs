@@ -112,7 +112,7 @@ pub fn changes_unseen(name: &str) -> bool {
 /// The files that terraform has its own settings from. One that a variable names is the only
 /// one, as it takes the two names: the second where the first is empty. It is from the folder
 /// that terraform runs in, if it isn't a full path. Otherwise they are those that are there
-/// of the person's usual ones, in the home that the run gets. Only a run with
+/// of the person's usual ones, OpenTofu's too, in the home that the run gets. Only a run with
 /// [`Purpose::Reaching`] gets any of them.
 ///
 /// They hold credentials: they are for `carried` to look for a provider's place in, which
@@ -122,21 +122,40 @@ pub fn settings(of: &Environment) -> Vec<PathBuf> {
     if let Some(named) = get("TF_CLI_CONFIG_FILE").or_else(|| get("TERRAFORM_CONFIG")) {
         return vec![named];
     }
-    let (home, file, folder) = match cfg!(windows) {
-        true => (get("APPDATA"), "terraform.rc", "terraform.d"),
-        false => (get("HOME"), ".terraformrc", ".terraform.d"),
+    let (home, files, folder) = match cfg!(windows) {
+        true => (get("APPDATA"), ["terraform.rc", "tofu.rc"], "terraform.d"),
+        false => (get("HOME"), [".terraformrc", ".tofurc"], ".terraform.d"),
     };
     let Some(home) = home else { return Vec::new() };
-    let inside = home.join(folder).read_dir().into_iter().flatten().flatten();
-    let is_one = |it: &PathBuf| {
-        let name = it.file_name().unwrap_or_default().to_string_lossy();
-        name.ends_with(".tfrc") || name.ends_with(".tfrc.json")
-    };
-    let mut all: Vec<PathBuf> = inside.map(|it| it.path()).filter(is_one).collect();
-    all.sort();
-    all.insert(0, home.join(file));
+    let mut all: Vec<PathBuf> = files.map(|it| home.join(it)).into();
+    let mut folders = vec![home.join(folder)];
+    if let Some(config) = get("XDG_CONFIG_HOME").filter(|_| !cfg!(windows)) {
+        all.push(config.join("opentofu").join("tofurc"));
+        folders.push(config.join("opentofu"));
+    }
+    for folder in folders {
+        let inside = folder.read_dir().and_then(Iterator::collect::<Result<Vec<_>, _>>);
+        match inside {
+            Ok(inside) => {
+                let mut inside: Vec<_> = inside.into_iter().map(|it| it.path()).collect();
+                inside.retain(|it| is_settings(it));
+                inside.sort();
+                all.extend(inside);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            // A folder is no file of settings that anybody can read: it is asked about.
+            Err(_) => all.push(folder),
+        }
+    }
     all.retain(|it| it.symlink_metadata().is_ok());
     all
+}
+
+/// Whether terraform reads it of a folder of settings, but for the one that `terraform login`
+/// writes: that holds tokens alone and is never opened.
+fn is_settings(file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    (name.ends_with(".tfrc") || name.ends_with(".tfrc.json")) && name != "credentials.tfrc.json"
 }
 
 /// `workspace` is one that was found to be there; without one it is that which is selected
@@ -251,22 +270,49 @@ mod tests {
     #[test]
     fn the_usual_ones_where_no_variable_names_any() {
         let home = tempfile::tempdir().unwrap();
-        let (name, file, folder) = match cfg!(windows) {
-            true => ("APPDATA", "terraform.rc", "terraform.d"),
-            false => ("HOME", ".terraformrc", ".terraform.d"),
+        let (name, files, folder) = match cfg!(windows) {
+            true => ("APPDATA", ["terraform.rc", "tofu.rc"], "terraform.d"),
+            false => ("HOME", [".terraformrc", ".tofurc"], ".terraform.d"),
         };
         let of = Environment::empty().with(name, home.path());
         assert!(settings(&of).is_empty(), "none is there");
         let folder = home.path().join(folder);
         std::fs::create_dir(&folder).unwrap();
-        for name in ["b.tfrc", "credentials.tfrc.json", "checkpoint_signature"] {
+        // The tokens' file isn't one to open.
+        for name in ["b.tfrc", "a.tfrc.json", "credentials.tfrc.json", "checkpoint_signature"] {
             std::fs::write(folder.join(name), "").unwrap();
         }
-        let more = [folder.join("b.tfrc"), folder.join("credentials.tfrc.json")];
+        let more = [folder.join("a.tfrc.json"), folder.join("b.tfrc")];
         assert_eq!(settings(&of), more);
-        std::fs::write(home.path().join(file), "").unwrap();
-        assert_eq!(settings(&of), [&[home.path().join(file)], &more[..]].concat());
+        let files = files.map(|it| home.path().join(it));
+        for file in &files {
+            std::fs::write(file, "").unwrap();
+        }
+        assert_eq!(settings(&of), [&files[..], &more].concat());
         assert_eq!(settings(&of.with("TF_CLI_CONFIG_FILE", "a")), [Path::new("a")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn opentofus_own_place_counts_and_a_folder_that_cant_be_read() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config");
+        let own = config.join("opentofu");
+        std::fs::create_dir_all(&own).unwrap();
+        let of = Environment::empty().with("HOME", home.path()).with("XDG_CONFIG_HOME", &config);
+        for name in ["tofurc", "dev.tfrc", "credentials.tfrc.json"] {
+            std::fs::write(own.join(name), "").unwrap();
+        }
+        assert_eq!(settings(&of), [own.join("tofurc"), own.join("dev.tfrc")]);
+
+        let folder = home.path().join(".terraform.d");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads it all the same.
+        let is_shut = folder.read_dir().is_err();
+        assert_eq!(settings(&of).contains(&folder), is_shut);
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     /// What a shell may have, and nothing that reads may.
