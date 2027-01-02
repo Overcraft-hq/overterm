@@ -10,8 +10,8 @@
 //!   kept, a pane at a time, for as long as the pane lives.
 //! - **Nothing is read until it is asked for**: a command's output is found in what the pane
 //!   printed when it is copied or sent, beside the interface.
-//! - Jumping to a command in the scrollback isn't here: the pane has no way yet to be
-//!   scrolled to a row from outside (issue-tracker#159).
+//! - Jumping to a command in the scrollback isn't here yet: the pane says where each of its
+//!   commands is (`TerminalPane::placed_commands`) and scrolls there (`show_row`).
 
 mod record;
 mod view;
