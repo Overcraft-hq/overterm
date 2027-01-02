@@ -295,9 +295,13 @@ impl ReviewPage {
         }
     }
 
-    pub fn look_at(&mut self, directory: Option<PathBuf>, _: &mut Context<Self>) {
+    pub fn look_at(&mut self, directory: Option<PathBuf>, cx: &mut Context<Self>) {
         let home = self.platform.folders().path(Folder::Home).to_owned();
         self.front = directory.map(|it| checkout_of(&it, Some(&home)));
+        // The page came before the tab's shell had said where it is.
+        if self.is_shown && self.review.is_none() {
+            self.review_branch(cx);
+        }
     }
 
     /// ⇧⌘R: the branch of the tab in front, with what isn't committed; on
