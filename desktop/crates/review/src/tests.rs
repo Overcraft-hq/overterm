@@ -176,6 +176,18 @@ struct Stage<'a> {
 }
 
 fn open(cx: &mut TestAppContext) -> Stage<'_> {
+    let mut stage = before_its_folder(cx);
+    let shop = stage.home.shop();
+    stage.page.update_in(stage.cx, |it, _, cx| {
+        it.look_at(Some(shop), cx);
+        it.set_shown(true, cx);
+    });
+    stage.until("its files", |it| it.phase == Phase::Loaded && !it.sides.is_empty());
+    stage
+}
+
+/// Not shown yet, and told of no tab.
+fn before_its_folder(cx: &mut TestAppContext) -> Stage<'_> {
     cx.executor().allow_parking();
     let home = Home::new();
     let (loader, platform) = (Some(home.loader()), home.platform.clone());
@@ -186,15 +198,8 @@ fn open(cx: &mut TestAppContext) -> Stage<'_> {
         page
     });
     cx.simulate_resize(size(px(1_100.0), px(700.0)));
-    let shop = home.shop();
-    page.update_in(cx, |it, window, cx| {
-        window.focus(&it.focus, cx);
-        it.look_at(Some(shop), cx);
-        it.set_shown(true, cx);
-    });
-    let mut stage = Stage { page, home, cx };
-    stage.until("its files", |it| it.phase == Phase::Loaded && !it.sides.is_empty());
-    stage
+    page.update_in(cx, |it, window, cx| window.focus(&it.focus, cx));
+    Stage { page, home, cx }
 }
 
 impl Stage<'_> {
@@ -222,6 +227,22 @@ impl Stage<'_> {
     fn selected(&mut self) -> Option<String> {
         self.read(|it| it.selected.clone())
     }
+}
+
+/// A shell takes a moment to say where it is, and Windows' takes longest.
+#[gpui::test]
+fn opened_before_the_tabs_folder_is_known_it_is_read_once_it_is(cx: &mut TestAppContext) {
+    let mut stage = before_its_folder(cx);
+    stage.page.update(stage.cx, |it, cx| {
+        it.look_at(None, cx);
+        it.set_shown(true, cx);
+    });
+    stage.cx.run_until_parked();
+    assert!(stage.read(|it| it.review.is_none()));
+    let shop = stage.home.shop();
+    stage.page.update(stage.cx, |it, cx| it.look_at(Some(shop), cx));
+    stage.until("its files", |it| it.phase == Phase::Loaded && !it.sides.is_empty());
+    assert_eq!(stage.read(|it| it.title()), "fix");
 }
 
 #[gpui::test]

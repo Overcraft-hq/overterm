@@ -6395,7 +6395,7 @@ cleaned.
 | in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
 | room | with what macOS would clear, said "available" | what this user may have | the same |
 | told when a disk gets full | yes | no | no |
-| cleaning | the tools' caches, a checkout's folders | the same | the same, but no folder while Docker runs |
+| cleaning | the tools' caches, a checkout's folders | the same | the same |
 
 **The tools' caches are cleaned on all three systems** (`caches/tools.rs`), each
 by its own command or into the trash, and always asked about first. The lists are
@@ -6414,9 +6414,10 @@ Who works in a folder is told in another way on each system:
   somebody waits at. A few processes of Windows' own say nothing, and are passed over.
 - A program that was built in the folder counts as running in it, wherever it works.
 - What another user or an administrator runs isn't seen on any of them.
-- Docker's engine behind Windows' pipe isn't asked yet. While it runs, nobody knows what
-  its containers mount, so folders stay there, and the reason says to quit Docker. Without
-  the pipe there is no engine.
+- Docker's engine on Windows is asked through its pipe; without the pipe there is no
+  engine. It may call `C:\code` `/run/desktop/mnt/host/c/code`, as its own Linux does
+  (`place::mounted`). A path of that Linux that is no disk of this computer isn't known, so
+  while a container mounts one, folders stay.
 
 A tool that was told to keep its cache elsewhere is found there (`caches/places.rs`):
 by `XDG_CACHE_HOME`, `XDG_DATA_HOME` and each tool's own variable, `CARGO_HOME` for

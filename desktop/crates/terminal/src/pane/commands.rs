@@ -4,8 +4,10 @@
 use std::collections::VecDeque;
 
 use ghostty_vt::{
-    CommandMark, CommandStep, Mark, Point, PromptKind, Selection, Terminal, TextFormat,
+    CommandMark, CommandStep, Mark, Point, PromptKind, Scroll, ScrollPosition, Selection, Terminal,
+    TextFormat,
 };
+use gpui::Context;
 
 use super::TerminalPane;
 
@@ -20,7 +22,20 @@ pub struct Ran {
     pub exit: Option<i32>,
 }
 
+/// A command that is still among the lines its pane holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The pane's first command is 1, and no other ever has its number. A line of blanks
+    /// has none.
+    pub number: i64,
+    pub ran: Ran,
+    /// The line its prompt begins on, as [`TerminalPane::show_row`] takes it. It changes as
+    /// the oldest lines go and as the pane's width does: ask just before.
+    pub row: u64,
+}
+
 struct Command {
+    number: i64,
     /// Where its prompt begins, or its output, if there was none.
     at: Mark,
     ran: Ran,
@@ -31,6 +46,8 @@ struct Command {
 pub(super) struct Commands {
     /// Where the last prompt begins.
     prompt: Option<Mark>,
+    /// How many there were.
+    count: i64,
     /// The oldest first.
     all: VecDeque<Command>,
     /// Where the output of the one that runs begins.
@@ -66,10 +83,11 @@ impl Commands {
             }
             CommandStep::Output { command } => {
                 self.begun = place(terminal);
+                self.count += i64::from(command.as_ref().is_some_and(|it| !it.trim().is_empty()));
                 let at = self.prompt.take().or_else(|| place(terminal));
                 let (Some(at), Some(line)) = (at, command) else { return };
                 let ran = Ran { line: line.clone(), exit: None };
-                self.all.push_back(Command { at, ran, is_over: false });
+                self.all.push_back(Command { number: self.count, at, ran, is_over: false });
                 self.all.drain(..self.all.len().saturating_sub(MOST));
             }
             CommandStep::End { exit_code, .. } => {
@@ -88,6 +106,15 @@ impl Commands {
     fn at(&self, row: u32, terminal: &mut Terminal) -> Option<&Command> {
         let mut all = self.all.iter().rev();
         all.find(|it| terminal.position(&it.at).is_some_and(|it| it.row <= row))
+    }
+
+    fn placed(&self, terminal: &mut Terminal) -> Vec<Placed> {
+        let all = self.all.iter().filter(|it| !it.ran.line.trim().is_empty());
+        let placed = all.filter_map(|it| {
+            let row = terminal.position(&it.at)?.row.into();
+            Some(Placed { number: it.number, ran: it.ran.clone(), row })
+        });
+        placed.collect()
     }
 
     /// The last that ended, and what it printed, as far as that is still held.
@@ -116,6 +143,28 @@ impl TerminalPane {
             let row = selection.start.row.min(selection.end.row);
             Some(self.commands.at(row, terminal)?.ran.clone())
         })
+    }
+
+    /// The commands whose lines are still held, the oldest first. None of them while a
+    /// program has the other screen, which is scrolled by nobody.
+    pub fn placed_commands(&self) -> Vec<Placed> {
+        self.terminal.with(|terminal| match terminal.modes().alternate_screen {
+            true => Vec::new(),
+            false => self.commands.placed(terminal),
+        })
+    }
+
+    /// How many lines are held, and which of them show.
+    pub fn scroll_position(&self) -> ScrollPosition {
+        self.terminal.with(|terminal| terminal.scroll_position())
+    }
+
+    /// Scrolls until the line `row` is the first that shows, or as near to it as the last
+    /// lines let it be. Nothing happens on the other screen.
+    pub fn show_row(&mut self, row: u64, cx: &mut Context<Self>) {
+        if !self.terminal.with(|terminal| terminal.modes().alternate_screen) {
+            self.go(Scroll::To(row), cx);
+        }
     }
 
     /// The last command that ended, and what it printed. None where the shell says nothing

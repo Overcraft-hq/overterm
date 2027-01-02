@@ -41,8 +41,20 @@ impl Own {
     }
 
     pub fn aim(&self, system: &dyn System) -> Aim {
+        #[cfg(target_os = "linux")]
+        assert!(eventually(|| self.has_begun()), "it began");
         let id = self.process(system).id;
         Aim::new(id, system.identity(id).path)
+    }
+
+    /// Whether it runs its own program, and waits in it. Linux lets the test go on a
+    /// moment before: until then the child is seen with the test's program.
+    #[cfg(target_os = "linux")]
+    fn has_begun(&self) -> bool {
+        let of = |who: &str| std::fs::read_link(format!("/proc/{who}/exe")).unwrap();
+        let id = self.0.id().to_string();
+        let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
+        of(&id) != of("self") && stat.rsplit(')').next().is_some_and(|it| it.starts_with(" S"))
     }
 }
 
