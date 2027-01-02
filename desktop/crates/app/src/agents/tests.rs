@@ -26,14 +26,14 @@ mod together;
 
 /// What the agent of a pane has: its address and its key.
 #[derive(Clone)]
-struct Agent {
+pub(crate) struct Agent {
     address: String,
     key: String,
 }
 
 impl Agent {
     /// As the pane's own shell has them in its environment.
-    fn of(environment: &Path) -> Self {
+    pub(crate) fn of(environment: &Path) -> Self {
         let all = std::fs::read_to_string(environment).unwrap();
         let named = |name: &str| {
             let line = all.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix('='));
@@ -63,16 +63,17 @@ impl Agent {
     }
 
     /// What a tool answers, on a thread of its own: it waits for somebody.
-    fn calls(&self, tool: &str, arguments: Value) -> JoinHandle<String> {
+    pub(crate) fn calls(&self, tool: &str, arguments: Value) -> JoinHandle<String> {
         let (agent, tool) = (self.clone(), tool.to_owned());
         std::thread::spawn(move || {
             let said = agent.asks("tools/call", json!({"name": tool, "arguments": arguments})).1;
-            said["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+            let text = said["result"]["content"][0]["text"].as_str();
+            text.or(said["error"]["message"].as_str()).unwrap_or_default().to_owned()
         })
     }
 
     /// What it is given.
-    fn tools(&self) -> Vec<String> {
+    pub(crate) fn tools(&self) -> Vec<String> {
         let (status, said) = self.asks("tools/list", json!({}));
         assert_eq!(status, 200);
         let tools = said["result"]["tools"].as_array().unwrap().iter();

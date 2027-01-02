@@ -8,6 +8,8 @@ mod container;
 mod earlier;
 mod layout;
 mod ports;
+#[cfg(unix)]
+mod proposed;
 mod saved;
 mod shown;
 mod why;

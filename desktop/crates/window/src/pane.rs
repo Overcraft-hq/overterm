@@ -217,6 +217,14 @@ pub trait Host: 'static {
         None
     }
 
+    /// Whether what runs there was another agent's proposal, for the next time too.
+    fn is_started_by_agent(&self, _: &Entity<TerminalPane>, _: &App) -> bool {
+        false
+    }
+
+    /// One of the last time was: said before anything runs in it.
+    fn set_started_by_agent(&self, _: &Entity<TerminalPane>, _: &mut App) {}
+
     /// One in which an agent is started, as a shell before that and after it. Where it
     /// isn't started after all the pane's bar says so ([`Says`]). `is_isolated`: held by its
     /// program's own sandbox, or not started without the person's word.

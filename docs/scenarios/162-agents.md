@@ -2,7 +2,7 @@
 
 Issue-tracker #162 / #184 (Ali). 10 scenarios, 719 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 591 · kept (window) 0 · unit 118 · unit, to write 0 · dropped 10
+Sorted: kept 550 · kept (window) 0 · unit 154 · unit, to write 0 · dropped 15
 
 ## `task` — 150 checks
 
@@ -84,7 +84,9 @@ Sorted: kept 591 · kept (window) 0 · unit 118 · unit, to write 0 · dropped 1
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `agentTaskScenario` (E2ERunner+AgentTask) | 41 | kept | `agents::agent_task`; the Rust app has no task_start tool yet |
+| `agentTaskScenario` (E2ERunner+AgentTask) | 31 | unit | off by default, the card, a No and its holds, the sheet filled in, what the caller hears, whose words the new agent reads, no chains, the session's mark: `overterm-app src/tasks/tests/proposed.rs::from_the_proposal_to_the_new_agents_words`, `overterm-app src/tasks/tests/proposed.rs::a_card_asks_first_and_a_no_holds`, `overterm-app src/tasks/tests/proposed.rs::after_three_the_person_allows_it_again`, `overterm-app src/tasks/tests/proposed.rs::a_shell_proposes_nothing` |
+| `agentTaskScenario` (E2ERunner+AgentTask) | 5 | unit | a long text is read first, an edit is the person's, a sandbox that is made weaker: `overterm-tasks-view src/tests/proposed.rs::a_long_text_is_read_to_its_end_first`, `overterm-tasks-view src/tests/proposed.rs::it_says_when_its_agent_is_held_less` |
+| `agentTaskScenario` (E2ERunner+AgentTask) | 5 | dropped | the stand-in's own steps (a repository, a tab, the agent is up), and the Inbox's card: here it lies over its pane wherever the person looks |
 | `type` (E2ERunner) | 1 | dropped | the Swift harness's own guard that a character has a US key to press |
 
 <details><summary>The checks</summary>

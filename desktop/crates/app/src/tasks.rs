@@ -24,6 +24,7 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task as Doing, WeakE
 use jiff::Timestamp;
 use overterm_activity::agent::Agent;
 use overterm_agent_container::offer::is_mac_project;
+use overterm_agent_tools::task::{Ended as SheetEnded, Ends, Opening as Proposal};
 use overterm_agents::screen::Screen;
 use overterm_disk::git::Program;
 use overterm_field::here;
@@ -37,9 +38,10 @@ use overterm_tasks::compare::stem;
 use overterm_tasks::fields::Location;
 use overterm_tasks::making::{Made, main_checkout};
 use overterm_tasks::presets::{Preset, Presets};
+use overterm_tasks::proposal::{self, Proposed};
 use overterm_tasks::setup::{Setup, Setups};
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
-use overterm_tasks::{Task, Tasks};
+use overterm_tasks::{Proposer, Task, Tasks};
 use overterm_tasks_view::{
     Contexts, Fill, NewTask, Offer, Request, TaskEvent, changed, show_comparison,
 };
@@ -106,6 +108,11 @@ impl Began {
     /// The task whose worktree a folder is in.
     pub fn around(&self, folder: &Path) -> Option<Task> {
         self.files(|it| it.tasks.around(folder).cloned())
+    }
+
+    /// How many tasks that an agent proposed from this pane or checkout are open.
+    pub fn proposed(&self, pane: &str, checkout: &Path) -> usize {
+        self.files(|it| it.tasks.proposed(pane, checkout, Path::is_dir))
     }
 
     /// Changes a repository's presets. Those there are then, or why it isn't written.
@@ -187,6 +194,77 @@ pub fn ask(
     ask_filled(editing, workspace, preset, None, window, cx);
 }
 
+/// What the sheet begins with.
+#[derive(Default)]
+struct Filled {
+    preset: Option<String>,
+    fill: Option<Fill>,
+    /// What an agent proposed, and who hears how the sheet ended.
+    proposal: Option<(Proposed, Proposer, Ends)>,
+}
+
+/// Agents' proposals open New Task from here on.
+pub fn takes_proposals(editing: &Editing, cx: &mut App) {
+    let own = editing.clone();
+    let opens: crate::agents::Opens = Rc::new(move |opening, workspace, window, cx| {
+        propose(&own, opening, workspace, window, cx)
+    });
+    editing.agents.update(cx, |it, _| it.opens_tasks_with(opens));
+}
+
+const TAKEN: &str =
+    "Another sheet is open in your pane’s window: nothing was opened. Ask again once it is closed.";
+const CHANGED: &str =
+    "Your repository changed while the card waited: nothing was opened. Ask again.";
+
+/// The sheet as an agent proposed it, for the repository that the card named and no other.
+fn propose(
+    editing: &Editing,
+    opening: Proposal,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    if workspace.has_sheet() {
+        return opening.refuse(TAKEN);
+    }
+    let read = offer(editing, opening.place.checkout.clone(), cx);
+    let editing = editing.clone();
+    cx.spawn_in(window, async move |this, cx| {
+        let read = read.await;
+        // With the window gone it is dropped, and the call hears that it is over.
+        here::update(&this, cx, |workspace, window, cx| match read {
+            _ if workspace.has_sheet() => opening.refuse(TAKEN),
+            Err(why) => opening.refuse(why),
+            Ok((offer, _)) if offer.repository != opening.place.repository => {
+                opening.refuse(CHANGED);
+            }
+            Ok((offer, note)) => {
+                if let Some(note) = note {
+                    say(workspace, note, window, cx);
+                }
+                let (pane, proposed, place, ends) = opening.into_parts();
+                let agent = proposed.by.clone();
+                let proposer = Proposer { agent, pane, checkout: place.checkout };
+                let proposal = Some((proposed, proposer, ends));
+                let filled = Filled { proposal, ..Filled::default() };
+                show(workspace, &editing, offer, filled, window, cx);
+            }
+        });
+    })
+    .detach();
+}
+
+/// What the agent that proposed it hears of what the person made of it.
+fn told_of(all: &[(Made, Request)]) -> SheetEnded {
+    let changed = all.iter().find_map(|it| it.1.origin.as_ref());
+    SheetEnded::Created(proposal::Made {
+        tasks: all.iter().map(|it| (it.0.branch.clone(), it.0.worktree.clone())).collect(),
+        changed: changed.map(|it| it.changed.clone()).unwrap_or_default(),
+        has_agent: all.iter().any(|it| it.1.agent.is_some()),
+    })
+}
+
 /// The same, its fields filled: a pull request's branch.
 pub fn ask_filled(
     editing: &Editing,
@@ -199,6 +277,32 @@ pub fn ask_filled(
     let folder = workspace.directory().map(Path::to_owned);
     let folder =
         folder.unwrap_or_else(|| editing.launch.platform.folders().path(Folder::Home).to_owned());
+    let read = offer(editing, folder, cx);
+    let editing = editing.clone();
+    cx.spawn_in(window, async move |this, cx| {
+        let read = read.await;
+        here::update(&this, cx, |workspace, window, cx| match read {
+            _ if workspace.has_sheet() => {}
+            Err(why) => say(workspace, why, window, cx),
+            Ok((offer, note)) => {
+                if let Some(note) = note {
+                    say(workspace, note, window, cx);
+                }
+                let filled = Filled { preset, fill, proposal: None };
+                show(workspace, &editing, offer, filled, window, cx);
+            }
+        });
+    })
+    .detach();
+}
+
+/// What the sheet has to offer for the repository that a folder is in, and what is to be
+/// said of it; or why there is none.
+fn offer(
+    editing: &Editing,
+    folder: PathBuf,
+    cx: &App,
+) -> Doing<Result<(Offer, Option<String>), String>> {
     let settings = editing.settings.read(cx);
     let word = |key: &str| settings.value(key).as_ref().and_then(Value::as_str).map(str::to_owned);
     let agent = word("agents.newTaskAgent").unwrap_or_default();
@@ -209,7 +313,7 @@ pub fn ask_filled(
     let layouts = layouts::file(editing);
     let (launch, began) = (editing.launch.clone(), editing.began.clone());
     let sampler = editing.panes.read(cx).readings().read(cx).sampler().clone();
-    let read = cx.background_executor().spawn(async move {
+    cx.background_executor().spawn(async move {
         let environment = launch.platform.environment();
         let git = Git::new(&launch.processes, &environment);
         let git = git.ok_or_else(|| "There is no git on this app’s PATH.".to_owned())?;
@@ -247,33 +351,18 @@ pub fn ask_filled(
             disk: Program::new(&launch.processes, &environment),
         };
         Ok::<_, String>((offer, note))
-    });
-    let editing = editing.clone();
-    cx.spawn_in(window, async move |this, cx| {
-        let read = read.await;
-        here::update(&this, cx, |workspace, window, cx| match read {
-            _ if workspace.has_sheet() => {}
-            Err(why) => say(workspace, why, window, cx),
-            Ok((offer, note)) => {
-                if let Some(note) = note {
-                    say(workspace, note, window, cx);
-                }
-                show(workspace, &editing, offer, preset, fill, window, cx);
-            }
-        });
     })
-    .detach();
 }
 
 fn show(
     workspace: &mut Workspace,
     editing: &Editing,
     offer: Offer,
-    preset: Option<String>,
-    fill: Option<Fill>,
+    filled: Filled,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
+    let Filled { preset, fill, proposal } = filled;
     let theme = *workspace.theme();
     let repository = offer.repository.file_name().unwrap_or_default().to_string_lossy();
     // As a branch's note is named by it (`Checkouts`).
@@ -289,6 +378,11 @@ fn show(
     if let Some(fill) = &fill {
         sheet.update(cx, |it, cx| it.fill(fill, cx));
     }
+    // Dropped with what listens to the sheet: one that went any other way was given up.
+    let mut ends = proposal.map(|(proposed, proposer, ends)| {
+        sheet.update(cx, |it, cx| it.propose(proposed, proposer, cx));
+        ends
+    });
     for agent in Agent::ALL {
         let Some(missing) = editing.agents.update(cx, |it, cx| it.is_missing(agent, cx)) else {
             continue;
@@ -325,16 +419,25 @@ fn show(
                     all.remove(repository, &name)
                 });
             }
-            TaskEvent::Closed => it.hide_sheet(window, cx),
+            TaskEvent::Closed => {
+                drop(ends.take());
+                it.hide_sheet(window, cx);
+            }
             TaskEvent::Builds => editing.agents.read(cx).images(cx).builds(window, cx),
             TaskEvent::Said(field, said) => it.field_said(field, said, cx),
             TaskEvent::Made(made) => {
                 it.hide_sheet(window, cx);
                 let (made, request) = (**made).clone();
+                if let Some(ends) = ends.take() {
+                    ends.say(told_of(&[(made.clone(), request.clone())]));
+                }
                 begin(it, &editing, made, request, window, cx);
             }
             TaskEvent::Tried(all, why) => {
                 it.hide_sheet(window, cx);
+                if let Some(ends) = ends.take() {
+                    ends.say(told_of(all));
+                }
                 let like = it.front_terminal().cloned();
                 let name = all.first().and_then(|(made, request)| {
                     Some((
@@ -417,12 +520,18 @@ fn begin(
     let tab = workspace.open_terminal(folder, Opening::Here, after, window, cx);
     workspace.name_tab(tab, &made.branch, window, cx);
     cx.defer(|cx| crate::learning::note(overterm_onboarding::start_state::Event::TaskCreated, cx));
-    let terminal = workspace.terminals().find(|it| it.0 == tab).map(|it| it.1.downgrade());
+    let terminal = workspace.terminals().find(|it| it.0 == tab).map(|it| it.1.clone());
+    // Before anything runs there: its agent is never given what would propose another.
+    if let Some(pane) = terminal.as_ref().filter(|_| request.origin.is_some()) {
+        editing.agents.update(cx, |it, cx| it.marks_proposed(pane, cx));
+    }
+    let terminal = terminal.map(|it| it.downgrade());
     let mut task = Task::new(&made.worktree, &request.repository, &made.branch, Timestamp::now());
     (task.base, task.text, task.agent) =
         (request.base.clone(), request.text.clone(), request.agent);
     (task.is_isolated, task.comparison) = (request.is_isolated, request.comparison.clone());
     task.container.clone_from(&request.container);
+    task.proposer = request.origin.as_ref().map(|it| it.proposer.clone());
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
     let layout = request.layout.clone().map(|name| (name, layouts::file(editing)));
@@ -560,6 +669,9 @@ async fn goes_on(
         layouts::open_beside(editing, layout, terminal, place, how, cx).await?;
     }
     let (agent, words) = (request.agent?, typed(&request.text)?);
+    // They come to it as a person's would.
+    let sent = request.origin.as_ref().map(|it| proposal::sent(words, &it.proposer.agent));
+    let words = sent.as_deref().unwrap_or(words);
     let why = match request.container {
         // Nobody here sees when the agent in there waits for words, and not for a login.
         Some(_) => "It isn’t sent into a container by itself: paste it once the agent has \

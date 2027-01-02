@@ -183,6 +183,14 @@ impl Host for Editing {
         self.clusters.read(cx).pin_of(terminal.entity_id())
     }
 
+    fn is_started_by_agent(&self, terminal: &Entity<TerminalPane>, cx: &App) -> bool {
+        self.agents.read(cx).is_proposed(terminal)
+    }
+
+    fn set_started_by_agent(&self, terminal: &Entity<TerminalPane>, cx: &mut App) {
+        self.agents.update(cx, |it, cx| it.marks_proposed(terminal, cx));
+    }
+
     fn new_agent(
         &self,
         agent: Agent,
@@ -692,6 +700,10 @@ impl Host for Editing {
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
         if self.disk.full_word(terminal.entity_id()).as_ref() == Some(word) {
             return self.disk.show_what_could_go(terminal, cx);
+        }
+        let agents = self.agents.clone();
+        if agents.update(cx, |it, cx| it.allows_again(terminal, &word.word, cx)) {
+            return;
         }
         let clusters = self.clusters.read(cx);
         if let Some(id) = clusters.forward_of_word(terminal.entity_id(), word) {

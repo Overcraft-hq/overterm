@@ -87,6 +87,10 @@ pub struct SavedTab {
     pub kube_context: Option<SavedPin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pane_kube_contexts: Option<Vec<Option<SavedPin>>>,
+    /// The panes that began as another agent's proposal, as they are read: their agents
+    /// propose none. Absent where there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pane_started_by_agent: Option<Vec<bool>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<usize>,
     /// Before each pane had its own: the agent of the tab, which its first
@@ -228,6 +232,8 @@ pub struct SavedPane {
     pub agent: Option<SavedAgent>,
     pub prompts: Option<Value>,
     pub pin: Option<SavedPin>,
+    /// An agent proposed what it was opened for.
+    pub is_started_by_agent: bool,
 }
 
 /// JSON has text, and a path that is none can't be written there.
@@ -303,6 +309,7 @@ impl SavedTab {
         let agents: Vec<_> = leaves.iter().map(|it| pane(*it).agent).collect();
         let prompts: Vec<_> = leaves.iter().map(|it| pane(*it).prompts).collect();
         let pins: Vec<_> = leaves.iter().map(|it| pane(*it).pin).collect();
+        let proposed: Vec<_> = leaves.iter().map(|it| pane(*it).is_started_by_agent).collect();
         let split = tab.is_split();
         let only = if split { SavedPane::default() } else { pane(tab.focused) };
         Self {
@@ -322,6 +329,7 @@ impl SavedTab {
             pane_prompts: prompts.iter().any(Option::is_some).then_some(prompts),
             kube_context: only.pin,
             pane_kube_contexts: (split && pins.iter().any(Option::is_some)).then_some(pins),
+            pane_started_by_agent: proposed.contains(&true).then_some(proposed),
             group: None,
             agent: None,
         }
@@ -334,7 +342,9 @@ impl SavedTab {
         let mut agents = self.pane_agents().into_iter();
         let mut prompts = self.pane_prompts.iter().flatten().cloned();
         let mut pins = self.pane_kube_contexts.iter().flatten().cloned();
+        let mut proposed = self.pane_started_by_agent.iter().flatten().copied();
         let mut made = |pane: SavedPane| {
+            let is_started_by_agent = proposed.next().unwrap_or_default();
             let (name, agent) = (names.next().flatten(), agents.next().flatten());
             let prompts = prompts.next().flatten();
             // A file from before panes had their own: the tab's, for every pane.
@@ -342,7 +352,7 @@ impl SavedTab {
                 Some(_) => pins.next().flatten(),
                 None => self.kube_context.clone(),
             };
-            made(SavedPane { name, agent, prompts, pin, ..pane })
+            made(SavedPane { name, agent, prompts, pin, is_started_by_agent, ..pane })
         };
         let panes = match &self.panes {
             Some(panes) => panes.open(&mut made),

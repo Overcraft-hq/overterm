@@ -6866,6 +6866,28 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   - No preset has them: what is set in the sheet is the repository's, with a preset too.
   - Tab Info says which ports are the worktree's, Activity names all blocks under what
     listens, and `port_list` tells an agent of them.
+- **An agent may propose one** (`task_start`, behind `agents.startTasks`, off). The rules
+  and every word are `overterm_tasks::proposal`, the tool is `overterm_agent_tools::task`,
+  what it asks of the app `agents/proposing.rs`. It names a branch, where that begins,
+  which agent and what to do. Anything else it names is refused. A card over its pane
+  shows the text, with every character that hides itself written out; its button opens the
+  sheet filled in, and **only Create makes anything**.
+  - The agent's words stand there as its own, in a block that scrolls. Create waits until
+    their end was in sight for a moment, and so does Edit. Return makes nothing in this
+    sheet: one that was meant for the terminal may land there.
+  - What the agent can't choose begins as it does for the person, and keeps its own rules
+    once he picks it. Isolation begins no weaker than the proposer's; weaker, it is said.
+  - **What the card said is read again at its yes**: whose agent runs there, where the pane
+    works, the repository, its branches. Where one of them is another by then nothing is
+    opened. The call hears how the sheet ended, and a sheet that went away is a No.
+  - One waits a pane. The same one isn't asked twice, the next one not within a minute of a
+    No, and after three none until the person presses "Allow Again" in the pane's bar.
+    Three such tasks may be open.
+  - **No chains.** The pane is marked before anything runs in it, the session keeps that
+    (Swift's `paneStartedByAgent`), and the task's record says whose idea it was
+    (`startedByAgent`), which holds for a tab opened in that worktree later. Their agents
+    are given no `task_start`, and a call is refused. An agent in a container has none.
+  - The new agent reads the text under "Proposed by … and approved by the person".
 - **Not there yet**: a Compose stack or a cluster of its own.
 
 ### The board

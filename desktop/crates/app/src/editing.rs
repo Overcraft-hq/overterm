@@ -203,7 +203,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
-            reserved: &began.reserved,
+            began: &began,
             databases: &databases,
             apis: &apis,
         };
@@ -273,6 +273,7 @@ impl Editing {
             glance,
         };
         crate::learning::install(&editing, cx);
+        crate::tasks::takes_proposals(&editing, cx);
         editing
     }
 
@@ -340,7 +341,7 @@ impl Editing {
             activity: &reads,
             clusters: Asker::new(&clusters, cx),
             docker: &docker,
-            reserved: &began.reserved,
+            began: &began,
             databases: &databases,
             apis: &apis,
         };
@@ -407,6 +408,7 @@ impl Editing {
             glance,
         };
         crate::learning::install(&editing, cx);
+        crate::tasks::takes_proposals(&editing, cx);
         editing
     }
 }

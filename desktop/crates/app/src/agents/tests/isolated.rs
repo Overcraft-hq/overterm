@@ -152,6 +152,12 @@ fn a_tab_from_the_menu_is_held_or_asked_about(cx: &mut TestAppContext) {
         .agents
         .read_with(cx, |it, _| it.started[&pane.entity_id()].isolated().map(str::to_owned));
     assert_eq!(is_to_be.as_deref(), Some("sandbox"));
+    // What a task that it proposes begins with is no weaker.
+    let is_known = rig.editing.agents.read_with(cx, |it, _| {
+        let tag = &it.names[&pane.entity_id()];
+        it.known.panes()[tag].is_isolated
+    });
+    assert!(is_known);
 }
 
 /// One that nobody asked it for says nothing of it.

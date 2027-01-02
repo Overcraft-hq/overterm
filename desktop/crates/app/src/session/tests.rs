@@ -223,7 +223,7 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
             ..
         } = &editing;
         let clusters = overterm_kubernetes::Asker::new(clusters, cx);
-        let reserved = &crate::tasks::Reserved::open(&launch.platform);
+        let began = &crate::tasks::Began::new(&launch.platform);
         let given = Given {
             terraforms,
             judge,
@@ -233,7 +233,7 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
             docker,
             databases,
             apis,
-            reserved,
+            began,
         };
         Agents::new(launch, settings, given, cx)
     });

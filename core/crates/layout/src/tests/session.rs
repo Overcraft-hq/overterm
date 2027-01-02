@@ -280,3 +280,23 @@ fn each_pane_keeps_the_cluster_it_went_to() {
         assert!(written.get(key).is_some(), "{key}");
     }
 }
+
+/// As the Swift app writes it.
+#[test]
+fn a_pane_stays_another_agents_idea() {
+    let split = r#""panes":{"split":{"axis":"horizontal","ratio":0.5,
+        "first":{"pane":{}},"second":{"pane":{}}}}"#;
+    let session = read(
+        &r#"{"tabs":[
+        {"isPinned":false,"paneStartedByAgent":[true]},
+        {"isPinned":false,SPLIT,"focusedPane":0,"paneStartedByAgent":[false,true]},
+        {"isPinned":false}]}"#
+            .replace("SPLIT", split),
+    );
+    let marks: Vec<bool> = opened(&session).1.iter().map(|it| it.1.is_started_by_agent).collect();
+    assert_eq!(marks, [true, false, true, false]);
+    let mut kept = again(&session);
+    kept.selected_index = None;
+    assert_eq!(kept, session);
+    assert!(!serde_json::to_string(&kept.tabs[2]).unwrap().contains("paneStartedByAgent"));
+}

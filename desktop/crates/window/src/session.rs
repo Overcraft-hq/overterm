@@ -90,6 +90,9 @@ impl Workspace {
             // Of that one too: a shell that went to a test cluster never comes back as one
             // that goes to the person's current context.
             pin: pane.terminal().and_then(|it| self.host.pin_of(it, cx)),
+            is_started_by_agent: pane
+                .terminal()
+                .is_some_and(|it| self.host.is_started_by_agent(it, cx)),
         }
     }
 
@@ -223,6 +226,9 @@ impl Workspace {
         let terminal = self.panes.get(&id).and_then(Pane::terminal).cloned();
         if let (Some(Recalled { text, note }), Some(terminal)) = (recalled, &terminal) {
             terminal.update(cx, |it, cx| it.recall(text, &note, window, cx));
+        }
+        if let Some(terminal) = terminal.as_ref().filter(|_| saved.is_started_by_agent) {
+            self.host.set_started_by_agent(terminal, cx);
         }
         if let (Some(agent), Some(terminal)) = (&saved.agent, &terminal) {
             left.goes_on(terminal, agent, cx);
