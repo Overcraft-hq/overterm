@@ -103,7 +103,17 @@ fn a_gone_checkouts_override_is_pruned_and_a_stale_one_seen() {
     let mut store = PortStore::open(&place.path().join("Ports"));
     store.save(here.clone(), "a").unwrap();
     store.save(kept("/nowhere/at/all", "gone"), "b").unwrap();
-    store.prune();
+    let gone = store.gone();
+    assert_eq!(gone.iter().map(|it| it.project.as_str()).collect::<Vec<_>>(), ["gone"]);
+    let file = store.file_of(&gone[0]);
+    // Made anew since it was looked at: it stays.
+    store.save(kept("/nowhere/at/all", "anew"), "c").unwrap();
+    store.prune(&gone);
+    assert_eq!(store.overrides.len(), 2);
+    store.save(kept("/nowhere/at/all", "gone"), "b").unwrap();
+    assert!(file.is_file());
+    store.prune(&gone);
+    assert!(!file.exists());
     assert_eq!(store.overrides.keys().collect::<Vec<_>>(), [&folder]);
     assert_eq!(PortStore::open(&place.path().join("Ports")).overrides.len(), 1);
 
@@ -141,4 +151,28 @@ fn a_checkouts_files_are_found_as_compose_finds_them() {
         port_store::compose_path(&top.join("docker-compose.yml")),
         top.join("docker-compose.yml").to_string_lossy()
     );
+}
+
+/// One that is there and can't be opened isn't written over.
+#[cfg(unix)]
+#[test]
+fn an_index_that_cant_be_opened_is_laid_aside() {
+    use std::os::unix::fs::PermissionsExt;
+    let place = tempfile::tempdir().unwrap();
+    let folder = place.path().join("Ports");
+    PortStore::open(&folder).save(kept("/a", "first"), "a").unwrap();
+    let index = folder.join("index.json");
+    let first = std::fs::read(&index).unwrap();
+    std::fs::set_permissions(&index, PermissionsExt::from_mode(0o000)).unwrap();
+    if std::fs::read(&index).is_ok() {
+        return; // root reads everything
+    }
+    let mut store = PortStore::open(&folder);
+    assert!(store.overrides.is_empty());
+    store.save(kept("/b", "second"), "b").unwrap();
+    assert_eq!(PortStore::open(&folder).overrides.keys().collect::<Vec<_>>(), ["/b"]);
+    let mut files = std::fs::read_dir(&folder).unwrap().map(|it| it.unwrap().path());
+    let aside = files.find(|it| it.to_string_lossy().contains("unreadable")).expect("kept");
+    std::fs::set_permissions(&aside, PermissionsExt::from_mode(0o600)).unwrap();
+    assert_eq!(std::fs::read(&aside).unwrap(), first);
 }

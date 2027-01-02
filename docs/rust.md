@@ -4304,7 +4304,8 @@ which section it shows and what the person made of each.
   (`U`) writes an override into Overterm's support folder (`overterm_docker::port_store`,
   `Compose/Ports`: `index.json` and one `<project>-<hash>.yaml` a checkout) and runs the stack
   under its own name on free ports; every later Up, Watch and command that reads the files
-  passes it after the checkout's files, a forgotten one's path left out. The repository's
+  passes it after the checkout's files, a forgotten one's path left out. A deleted checkout's
+  is forgotten once a start, never one's on a disk that isn't connected. The repository's
   compose files are never written. Back to the File's Ports… forgets it, asked first; Up as
   Written skips the look. It needs Compose 2.24.4 (`!override`).
 - **What only the files say** (`overterm_docker::facts`): which services `compose watch`

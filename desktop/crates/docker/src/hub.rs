@@ -331,6 +331,7 @@ impl Docker {
                     *self.for_agents.lock().unwrap_or_else(PoisonError::into_inner) =
                         Some(model.clone());
                     self.live = Some(Self::follow(model, usage, cx));
+                    self.forgets_gone_ports(cx);
                 }
                 Err(error) => self.cannot = Some(format!("Docker can't be reached: {error}")),
             }
