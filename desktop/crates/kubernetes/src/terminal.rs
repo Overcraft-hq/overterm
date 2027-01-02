@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, Context as Cx, Entity, EntityId, Task, Window};
 use overterm_command_line::quote::quoted;
-use overterm_kube::change::{NO_NAMESPACE, Wish, is_namespace, spoken};
+use overterm_kube::change::{NO_NAMESPACE, READ_ONLY, Wish, is_namespace, spoken};
 use overterm_kube::inside::{Entry, Inside, is_image};
 use overterm_kube::pin::{self, Pin};
 use overterm_kube::{Context, Unread};
@@ -322,7 +322,7 @@ impl Page {
 
     /// `e`, `A`, `t` and `E`: into the open pod, or the one that is selected; `D`: of a node.
     pub fn enter_chosen(&mut self, inside: Inside, window: &mut Window, cx: &mut Cx<Self>) {
-        match self.target() {
+        match self.target(cx) {
             Ok(places) => self.enter_these(inside, places, window, cx),
             Err(why) => self.say(why, cx),
         }
@@ -539,6 +539,10 @@ impl Page {
             // The setting may have come meanwhile.
             if let Some(why) = goes.as_ref().and_then(|it| it.0?.refused(&context)) {
                 return Err(why.into());
+            }
+            let is_change = matches!(goes, Some((_, Does::Program(_))));
+            if is_change && !context.is_writable() {
+                return Err(READ_ONLY.into());
             }
             let to = Box::new(pin_to(&context, namespace.as_deref()));
             let bound: Vec<PathBuf> = clusters

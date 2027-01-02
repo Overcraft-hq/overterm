@@ -5143,7 +5143,7 @@ the object's `uid` and `resourceVersion`, so one that changed after the trial re
 **Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
 context that was reviewed. It is made in one place, by the answer to the question, and can't
 be copied: a yes is one request for each object that the question named. Nothing that serves agents has a way to make one, and a
-test looks for that.
+test looks for that. What a yes types into a tab is held to the same.
 
 | | Request, as `kubectl` makes it | Name typed on production |
 |---|---|---|
@@ -5154,6 +5154,10 @@ test looks for that.
 | Cordon, Uncordon (`u`) | a node's `spec.unschedulable`, by a strategic merge patch | no |
 | New namespace (`N`) | a Namespace is POSTed with nothing but its name | no |
 | Trigger (`s`) | a Job is POSTed: the CronJob's `jobTemplate`, marked `cronjob.kubernetes.io/instantiate=manual`, the CronJob its owner | no |
+| Reconcile, Force, Refresh, Hard Refresh (`r`) | merge patch of the annotation that Flux or Argo CD looks for | yes |
+| Suspend, Resume (`p`) of Flux's | merge patch of `spec.suspend` | yes |
+| Auto-sync on, off | merge patch of the Application's `spec.syncPolicy` | yes |
+| Terminate | JSON patch of the Application's running operation, after a test of it | yes |
 | Apply | server-side apply of the whole text, `force` only after a question that names whose fields; a file's objects one after another | yes; of several, their number |
 | Delete | DELETE, in the background, the object's own grace period | yes; of several, their number |
 
@@ -5191,8 +5195,37 @@ kind is made so, and no Secret: its values would be typed.
 - Once it is made the text goes, and the Deployment shows itself.
 
 One key does both of a pair: how the object is now is read before the question, which says what
-would become of it. Each has the object's `uid` in its patch, as a Restart has. Flux's
-`spec.suspend` isn't among them: what a resume would apply isn't worked out yet.
+would become of it. Each has the object's `uid` in its patch, as a Restart has.
+
+**Argo CD and Flux are told by their objects** (`change/steer`): Reconcile, Force, Suspend and
+Resume of what Flux deploys by, Refresh, Hard Refresh, auto-sync and Terminate of an
+Application. All of them go the way above, and on production the name is typed for each.
+
+- The object is read whole for the question, which says what follows from it: what a Resume
+  applies and whether it deletes, what self-heal will undo, that a refresh may sync.
+- A Resume is of the revision that the question named. If the source has another by then, or
+  the object another generation, nothing is sent. Suspend, Resume and auto-sync carry the
+  `resourceVersion`; Terminate has the server test that the operation is still running.
+
+**What `argocd`, `flux` and `helm` do themselves is typed in a tab** (`overterm_kube::tab`,
+`ways/tab`; on the page `running`): a sync, a rollback, a reconcile with its source, a release
+rolled back, uninstalled or upgraded. A program that isn't there is said, and nobody is asked.
+
+- The line says context and namespace by itself, and its tab has no variable that would lead
+  the program elsewhere.
+- What it is done to is read for the question and once more after the yes. Where anything that
+  was said is another now, no line is typed. Between the line and the program's own request
+  somebody may still change it; there the program decides.
+- The yes is an `Agreed`, made in one place and used up by one line, as `Confirmed` is.
+
+**The checkout's chart is compared by the person's own `helm`** (`tab/chart`; on the page
+`charting`): `helm template`, with the values of the release's newest revision on its stdin. Its
+record is read by that press, once, and on production after a question. `helm` gets an empty
+kubeconfig and nothing that leads to a cluster or signs in to one, so a chart that looks
+something up finds nothing. Hooks are left out, as a stored manifest has none. Both sides are
+masked together, and values that look secret are taken out of what `helm` says went wrong. An
+upgrade always begins with such a diff, and is refused if the release has another revision or a
+file of the chart is another by the time of the yes.
 
 Trigger reads the CronJob whole and keeps what the Job is made of between the question and the
 yes, in memory and never shown or logged. Just before it is sent the CronJob is looked at once

@@ -48,6 +48,7 @@ use overterm_window::{ChromeTheme, Entry, Workspace, keep_look, look};
 
 use self::making::{Held, Made, Making};
 use crate::clusters::wall;
+use crate::page::Page;
 
 /// It is made of thousands of rows at most this often.
 const APART: Duration = Duration::from_millis(250);
@@ -122,6 +123,7 @@ struct Asks {
 }
 
 pub struct GitOps {
+    page: Option<WeakEntity<Page>>,
     window: WeakEntity<Workspace>,
     theme: ChromeTheme,
     /// The page's: it has the keys.
@@ -156,6 +158,8 @@ impl EventEmitter<Event> for GitOps {}
 
 /// Where it is, for whom and by what: the page's.
 pub struct Place {
+    /// What does something to an object of the section; none beside a checkout's panel.
+    pub page: Option<WeakEntity<Page>>,
     pub window: WeakEntity<Workspace>,
     pub focus: FocusHandle,
     pub client: Rc<Client>,
@@ -182,8 +186,9 @@ impl GitOps {
         if let Some(arranged) = look::<Arranged<view::Column>>(PAGE, ARRANGED, cx) {
             listing.arrange(arranged);
         }
-        let Place { window, focus, client, context, agents_place, may, scope } = place;
+        let Place { page, window, focus, client, context, agents_place, may, scope } = place;
         Self {
+            page,
             window,
             theme,
             focus,

@@ -217,7 +217,7 @@ impl Kubectls {
         mut hears: Hears<'static>,
         cancel: &Cancel,
     ) -> Result<Ended, String> {
-        let Self { platform, processes, environment, set } = self;
+        let Self { platform, processes, environment, set, .. } = self;
         let kubectl = Kubectl::find(platform, environment, set.as_deref());
         let words = exec.words.into_iter().map(Into::into).collect();
         let command = kubectl.and_then(|it| it.command(context, words));

@@ -14,9 +14,11 @@ use futures::lock::OwnedMutexGuard;
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::yaml::edit as yaml;
 use overterm_kube_detail::yaml::file::MOST;
+use overterm_kube_gitops::object::{Key, Role};
 use overterm_kube_gitops::tracking::Identity;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::discovery::Served;
+use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::problem::{Answer as Whole, Problem, SignIn};
 use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
@@ -26,9 +28,9 @@ use serde_json::Value;
 
 use super::{GivesUp, Stand, Way, Ways};
 use crate::change::{
-    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Edited, GONE_CONTEXT, METADATA,
-    Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Text, Tried, Untried,
-    Wish, apply, cant_be_tried, conflicts, job, managers, said, spoken,
+    Access, Act, Asked, CHANGED_CONTEXT, Change, Confirmed, Deploys, Edited, GONE_CONTEXT,
+    METADATA, Manifest, May, ONLY_METADATA, Object, Outcome, Request, SCALE, Several, Text, Tried,
+    Untried, Wish, apply, cant_be_tried, conflicts, job, managers, said, spoken,
 };
 use crate::{Context, Only, told};
 
@@ -87,6 +89,10 @@ pub struct Changing {
     all: Vec<(Asked, Request)>,
     way: Box<dyn Way>,
     turn: OwnedMutexGuard<()>,
+}
+
+fn is_source(kind: &Kind) -> bool {
+    Role::of_kind(kind).is_some_and(Role::is_source)
 }
 
 /// What a request came to.
@@ -163,6 +169,21 @@ impl Ways {
         served: &Served,
         place: &Place,
     ) -> impl Future<Output = Result<Asked, String>> + Send + 'static {
+        self.asks_among(context, wish, served, place, &[])
+    }
+
+    /// The same, where what the cluster serves besides is known: what one of Flux's objects
+    /// would go on with is in another one.
+    pub fn asks_among(
+        &self,
+        context: &Context,
+        wish: Wish,
+        served: &Served,
+        place: &Place,
+        all: &[Served],
+    ) -> impl Future<Output = Result<Asked, String>> + Send + 'static {
+        let sources = all.iter().map(|it| &it.kind).filter(|it| is_source(it));
+        let sources: Vec<Kind> = sources.cloned().collect();
         let (ways, context, place) = (self.clone(), context.clone(), place.clone());
         let act = wish.act();
         let refused = act.refused(served, &context);
@@ -179,7 +200,7 @@ impl Ways {
                 may => may.and_then(|it| it.note(&access)),
             };
             let looked = match act {
-                Act::Pause | Act::Cordon => ways.held(&context, &place).await,
+                Act::Pause | Act::Cordon | Act::Steer(_) => ways.held(&context, &place).await,
                 _ => ways.look(&context, &place).await,
             };
             // Who may make one needn't be able to look for it.
@@ -233,7 +254,7 @@ impl Ways {
                 _ => (Manifest::default(), None),
             };
             let (tells, resized, text) = (Vec::new(), Vec::new(), Text::default());
-            Ok(Asked {
+            let mut asked = Asked {
                 context,
                 since,
                 place,
@@ -245,7 +266,41 @@ impl Ways {
                 tells,
                 text,
                 resized,
-            })
+                sources: Vec::new(),
+            };
+            if asked.resumes()
+                && let Some(deploys) = &mut asked.object.deploys
+            {
+                deploys.next = Some(ways.next(&asked.context, deploys.source(), &sources).await);
+                asked.tells.extend(deploys.resumes());
+                asked.sources = sources;
+            }
+            Ok(asked)
+        }
+    }
+
+    /// What Flux would apply next: the revision that `source` has now, or why nobody knows.
+    async fn next(
+        &self,
+        context: &Context,
+        source: Option<Key>,
+        served: &[Kind],
+    ) -> Result<String, String> {
+        let source = source.ok_or("it names no source that can be read")?;
+        let kind = served.iter().find(|it| Role::of_kind(it) == Some(source.role));
+        let what = source.role.kind();
+        let kind = kind.ok_or_else(|| format!("{} serves no {what}", context.name))?;
+        let place = Place::new(kind.clone(), what, source.namespace.as_deref(), &source.name);
+        let ask = Ask { path: place.path(), accept: "application/json" };
+        let answer = self.get_at_most(LONGEST_OBJECT, context, For::Asked, ask).await;
+        let answer = answer.map_err(|why| why.said(&context.name))?;
+        match answer.code {
+            200..300 => Deploys::found(&answer.body),
+            404 => Err("it isn't there".into()),
+            code => {
+                let retry = answer.retry_after.as_deref();
+                Err(said(&Status::of_answer(code, retry, &answer.body)))
+            }
         }
     }
 
@@ -298,6 +353,7 @@ impl Ways {
                             tells: Vec::new(),
                             text: Text::default(),
                             resized: Vec::new(),
+                            sources: Vec::new(),
                         }),
                         Ok(None) => gone.push((*place).clone()),
                         Err(why) => return Err(format!("Couldn't read {}: {why}", spoken(place))),
@@ -358,6 +414,7 @@ impl Ways {
                 tells: Vec::new(),
                 text: Text::Edited,
                 resized: Vec::new(),
+                sources: Vec::new(),
             };
             let first = apply(asked.place.path(), &asked.manifest, false, true);
             let way = ways.alone(&asked.context, Only::of(&first, &[])).await;
@@ -528,6 +585,23 @@ impl Ways {
                         return Err(format!("Nothing was changed. It couldn't be read: {why}"));
                     }
                 }
+                *request = asked.request(now);
+            }
+            for (asked, request) in all.iter_mut().filter(|it| it.0.steers()) {
+                let read = ways.held(&context, &asked.place).await;
+                let read =
+                    read.map_err(|why| format!("Nothing was changed. It couldn't be read: {why}"))?;
+                let Some(mut read) = read else {
+                    return Err(format!(
+                        "{} isn't there any more: nothing was done.",
+                        spoken(&asked.place)
+                    ));
+                };
+                if let Some(deploys) = read.deploys.as_mut().filter(|_| asked.resumes()) {
+                    let source = deploys.source();
+                    deploys.next = Some(ways.next(&context, source, &asked.sources).await);
+                }
+                asked.still_steers(read)?;
                 *request = asked.request(now);
             }
             for (asked, _) in all.iter().filter(|it| it.0.is_a_copy()) {

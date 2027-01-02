@@ -14,6 +14,7 @@ use overterm_kube::change::{
     Act, Asked, Change, Confirmed, Hold, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas,
     Several, Wish, named, spoken, summed,
 };
+use overterm_kube::tab::{Agreed, Running};
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
 use overterm_kube_rows::kind::Kind;
@@ -21,8 +22,9 @@ use overterm_kube_rows::row::Id;
 use overterm_resource_list::chosen_names;
 use overterm_window::{Confirmation, Corner, Workspace};
 
-use crate::kubectl;
-use crate::page::{Over, Page, Prompt, Shows};
+use crate::keys;
+use crate::page::{NO_OBJECT, Over, Page, Prompt, Shows};
+use crate::{kubectl, steering};
 
 pub const BUSY: &str = "One change at a time: the one before isn't over.";
 pub const ONE: &str = "Several are selected: this is done to one object at a time.";
@@ -45,8 +47,10 @@ fn spoken_all(places: &[Place]) -> String {
 }
 
 /// What is asked before one is held, or goes on, what that does, and the button.
-fn held(hold: Hold, on: bool, object: &str) -> (String, Vec<String>, &'static str) {
+fn held(hold: Hold, on: bool, place: &Place) -> (String, Vec<String>, &'static str) {
+    let object = spoken(place);
     let (title, does, button) = match (hold, on) {
+        (Hold::Flux, _) => return steering::held(place, on),
         (Hold::Rollout, true) => (
             format!("Pause {object}'s rollout?"),
             "A change to its pod template no longer rolls out until it is resumed (spec.paused); \
@@ -126,6 +130,21 @@ pub fn asks_a_person(
     window.confirm(question, heard, own, cx);
 }
 
+/// The same of what another program does in a terminal.
+pub fn asks_a_person_to_run(
+    window: &mut Workspace,
+    question: Confirmation,
+    running: Running,
+    answered: impl FnOnce(Option<Agreed>, &mut Window, &mut gpui::App) + 'static,
+    own: &mut Window,
+    cx: &mut Cx<Workspace>,
+) {
+    let heard = move |yes: bool, own: &mut Window, cx: &mut gpui::App| {
+        answered(yes.then(|| running.person_agreed()), own, cx);
+    };
+    window.confirm(question, heard, own, cx);
+}
+
 impl Page {
     pub fn served(&self, place: &Place) -> Option<&Served> {
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
@@ -133,9 +152,12 @@ impl Page {
     }
 
     /// What a key is meant for: the open object, else what is selected.
-    pub fn target(&self) -> Result<Vec<Place>, &'static str> {
+    pub fn target(&self, cx: &gpui::App) -> Result<Vec<Place>, &'static str> {
         if let Some(opened) = self.opened_detail() {
             return Ok(vec![opened.place.clone()]);
+        }
+        if self.shows == Shows::GitOps {
+            return self.target_deploys(cx);
         }
         if self.shows != Shows::List {
             return Err("Open the object first.");
@@ -148,9 +170,31 @@ impl Page {
         places.ok_or("It isn't served any more.")
     }
 
+    /// The object that the chosen row of the GitOps section is. What only marks tell of is
+    /// none: it is in another cluster.
+    fn target_deploys(&self, cx: &gpui::App) -> Result<Vec<Place>, &'static str> {
+        let chosen = self.gitops().and_then(|it| it.read(cx).chosen());
+        let chosen = chosen.ok_or("Choose one of them first.")?;
+        let place = chosen.object().ok_or(NO_OBJECT).map(|_| self.place_of_gitops(&chosen))?;
+        place.map(|it| vec![it]).ok_or("It isn't served any more.")
+    }
+
+    /// `r`: it restarts a workload, and has Flux or Argo CD look at what they deploy by.
+    pub fn press_r(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
+        let kind = self.target(cx).ok().and_then(|it| Some(it.first()?.kind.clone()));
+        let wish = match keys::act("r", kind.as_ref()) {
+            Some(Act::Steer(steer)) => Wish::Steer(steer),
+            _ => Wish::Restart,
+        };
+        self.wants(wish, window, cx);
+    }
+
     /// Why `act` isn't done to those objects of one kind, as far as it is known without asking.
     pub fn why_not(&self, act: Act, places: &[Place], cx: &gpui::App) -> Option<String> {
         let looks = self.looks.as_ref()?;
+        if act == Act::Delete && self.shows == Shows::GitOps && self.opened_detail().is_none() {
+            return Some(NOT_COUNTED.into());
+        }
         let Some(served) = places.first().and_then(|it| self.served(it)) else {
             return Some("The cluster doesn't serve this kind any more.".into());
         };
@@ -178,10 +222,11 @@ impl Page {
 
     /// The same as [`Self::target`]; it is said why there is none.
     pub fn meant(&mut self, act: Act, cx: &mut Cx<Self>) -> Option<Vec<Place>> {
-        let why = match self.target() {
+        let is_a_row = self.shows == Shows::GitOps && self.opened_detail().is_none();
+        let why = match self.target(cx) {
+            // What goes with any of them isn't counted there.
+            _ if act == Act::Delete && is_a_row => NOT_COUNTED,
             Ok(places) => return Some(places),
-            // Nothing else is listed there.
-            Err(_) if act == Act::Delete && self.shows == Shows::GitOps => NOT_COUNTED,
             Err(why) => why,
         };
         self.say(why, cx);
@@ -285,7 +330,8 @@ impl Page {
         let Some(served) = self.served(first) else { return };
         let checks = format!("Checking… {}", spoken_all(&places));
         let asks = if places.len() == 1 {
-            let asks = ways.asks(&looks.context, wish, served, first);
+            let all = looks.discovery.as_ref().map_or(&[][..], |it| it.kinds());
+            let asks = ways.asks_among(&looks.context, wish, served, first, all);
             asks.map(|it| it.map(|it| Several { asked: vec![it], gone: Vec::new() })).boxed()
         } else {
             ways.asks_of_several(&looks.context, wish, served, places).boxed()
@@ -361,7 +407,8 @@ impl Page {
                 ],
                 "Restart",
             ),
-            Change::Hold { hold, on } => held(hold, on, &object),
+            Change::Hold { hold, on } => held(hold, on, place),
+            Change::Steer { steer, on } => steering::question(asked, steer, on),
             Change::Trigger => (
                 format!("Trigger {object} now?"),
                 vec![format!(
@@ -426,7 +473,10 @@ impl Page {
         lines.extend(asked.tells().iter().cloned());
         // A Job that is made is nothing that Argo CD has an opinion of, and the others say
         // more of it themselves.
-        let is_said = |it| matches!(it, Change::Apply { .. } | Change::Resize | Change::Trigger);
+        let is_said = |it| {
+            use Change::{Apply, Resize, Steer, Trigger};
+            matches!(it, Apply { .. } | Resize | Trigger | Steer { .. })
+        };
         let is_undone = !is_said(asked.change());
         if asked.marked().is_argos() && is_undone {
             lines.push(format!("Argo CD deploys it and may undo this: {APP}."));
@@ -522,6 +572,9 @@ impl Page {
         let discovery = self.looks.as_ref()?.discovery.as_ref()?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
         let (served, change) = (self.served(place)?, asked.change());
+        if let Some(steered) = steering::equals(asked) {
+            return steered;
+        }
         let patch = (change == Change::Resize).then(|| asked.as_patch());
         let with = patch.as_deref().or(asked.makes());
         Some(kubectl::change(context, served, discovery, id, change, with))

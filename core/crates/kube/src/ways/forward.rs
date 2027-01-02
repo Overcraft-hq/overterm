@@ -298,7 +298,7 @@ impl Kubectls {
         line: &Line,
         cancel: &Cancel,
     ) -> Result<Box<dyn Forwards>, Failed> {
-        let Self { platform, processes, environment, set } = self;
+        let Self { platform, processes, environment, set, .. } = self;
         let kubectl = Kubectl::find(platform, environment, set.as_deref());
         let command = kubectl.and_then(|it| it.command(context, told::forward(line)));
         let start = ServiceStart {

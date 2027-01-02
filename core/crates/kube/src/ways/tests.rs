@@ -112,6 +112,8 @@ pub(crate) struct Doors {
     /// Whether they go on though they were given up.
     pub are_deaf: bool,
     pub cancelled: usize,
+    /// The programs there are besides, as they are called.
+    pub tools: HashMap<&'static str, String>,
     /// What each prints when it is asked.
     pub prints: String,
 }
@@ -129,6 +131,10 @@ pub(crate) struct Opener(pub Arc<Mutex<Doors>>);
 struct Open(std::net::SocketAddr, Arc<Door>);
 
 impl Opens for Opener {
+    fn finds(&self, tool: crate::tab::Tool) -> Option<String> {
+        self.0.lock().unwrap().tools.get(tool.name()).cloned()
+    }
+
     fn open(
         &self,
         context: &Context,

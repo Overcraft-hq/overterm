@@ -104,6 +104,7 @@ impl Ways {
                 tells,
                 text: Text::default(),
                 resized,
+                sources: Vec::new(),
             })
         }
     }

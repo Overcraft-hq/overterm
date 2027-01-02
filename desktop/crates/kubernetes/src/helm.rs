@@ -17,6 +17,8 @@ use gpui::{
 };
 use overterm_command_line::quote::quoted;
 use overterm_kube::Kept;
+use overterm_kube::change::READ_ONLY;
+use overterm_kube::tab::OfRelease;
 use overterm_kube_detail::helm::Storage;
 use overterm_kube_detail::helm::opened::Chart;
 use overterm_kube_detail::helm::reads::{Found, Reads};
@@ -29,9 +31,8 @@ use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip}
 use crate::clusters::wall;
 use crate::detail::events::{ago, counted};
 use crate::detail::view::{alone, caption, tab};
-use crate::keys::NO_WRITES;
 use crate::page::{Page, Shows};
-use crate::view::greyed;
+use crate::view::{chip, greyed};
 
 pub use record::Part;
 use record::Reading;
@@ -73,6 +74,11 @@ impl Key {
 }
 
 impl Helm {
+    /// The kinds of its objects, where a person had a record of it read.
+    pub fn kinds(&self) -> &[(String, String)] {
+        self.reading.as_ref().map_or(&[], Reading::kinds)
+    }
+
     fn releases(&self) -> &[Release] {
         self.found.as_ref().map_or(&[], |it| &it.releases)
     }
@@ -422,8 +428,7 @@ impl Page {
         let top = div().flex().items_center().gap(px(4.0)).child(kind).child(copy).child(close);
         let name = div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).line_clamp(2);
         let place = [&*last.namespace, &*looks.context.name].join(" · ");
-        let off = [("roll back", "Roll Back…"), ("uninstall", "Uninstall…")]
-            .map(|(id, words)| greyed(id, words, NO_WRITES, theme).h(px(22.0)).text_size(px(11.0)));
+        let verbs = self.release_verbs(looks.context.is_writable(), cx);
         let kept = last.storage.said();
         let parts = Part::ALL.map(|part| {
             let help = match part {
@@ -445,9 +450,29 @@ impl Page {
             .child(top)
             .child(name.child(last.release.clone()))
             .child(quiet(place))
-            .child(div().pt(px(4.0)).flex().flex_wrap().gap(px(4.0)).children(off))
+            .child(div().pt(px(4.0)).flex().flex_wrap().gap(px(4.0)).children(verbs))
             .child(parts);
         Some(head)
+    }
+
+    /// Each is asked first, and is helm's own to do, in a tab.
+    fn release_verbs(&self, is_writable: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = &self.theme;
+        let verb = |label: &'static str, does: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let it = match is_writable {
+                false => greyed(label, label, READ_ONLY, theme),
+                true => chip(label, label, theme)
+                    .debug_selector(move || format!("release {label}"))
+                    .on_click(cx.listener(move |this, _, window, cx| does(this, window, cx))),
+            };
+            it.h(px(22.0)).text_size(px(11.0)).into_any_element()
+        };
+        vec![
+            verb("Roll Back in a Tab…", Self::roll_back_release),
+            verb("Uninstall in a Tab…", |this, window, cx| {
+                this.does_to_release(OfRelease::Uninstall, window, cx);
+            }),
+        ]
     }
 
     fn release_history(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

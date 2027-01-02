@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use overterm_kube::inside::Entry;
 use overterm_kube::settings::Class;
+use overterm_kube::tab::Runs;
 use overterm_kube::{Context, Contexts};
 use overterm_kube_detail::outside::Container;
 use overterm_kube_rows::scope::Scope;
@@ -26,6 +27,8 @@ pub enum Of {
     },
     /// A pod's, to go into one.
     Containers,
+    /// What something was before, to go back to.
+    Revisions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +41,7 @@ pub enum Choice {
         namespace: Option<String>,
     },
     Container(Box<Entry>, String),
+    Runs(Box<Runs>),
     /// One whose image is wanted here.
     Here(Here, Box<Container>),
     /// One that a saved command wants.
@@ -260,6 +264,27 @@ impl Picker {
         }
     }
 
+    /// What something was before, each with what is run to go back to it.
+    pub fn revisions(all: Vec<(Runs, String, String)>) -> Self {
+        let item = |(runs, title, detail)| Item {
+            choice: Choice::Runs(Box::new(runs)),
+            title,
+            detail,
+            is_typed: false,
+            is_production: false,
+        };
+        let (checked, known) = Default::default();
+        Self {
+            of: Of::Revisions,
+            items: all.into_iter().map(item).collect(),
+            note: None,
+            checked,
+            all: known,
+            query: String::new(),
+            index: 0,
+        }
+    }
+
     /// Which of them is wanted on this computer.
     pub fn images(what: Here, all: Vec<Container>) -> Self {
         let item = |it: Container| Item {
@@ -323,7 +348,7 @@ impl Picker {
                 );
                 return found;
             }
-            Of::Contexts | Of::Elsewhere { .. } | Of::Containers => return found,
+            Of::Contexts | Of::Elsewhere { .. } | Of::Containers | Of::Revisions => return found,
         }
         if query.contains(',') {
             if let Some(names) = typed_namespaces(query) {

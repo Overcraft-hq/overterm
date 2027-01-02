@@ -293,7 +293,7 @@ impl Rail {
             let first = reached.first().map(|it| format!(", {}", it.0)).unwrap_or_default();
             let spoken = format!("{}, {}, {}{first}", it.name, it.word, it.whys);
             let line = self.line(Name::Deploys(it.name.clone()), spoken, body, cx);
-            [Some(line), self.buttons_of(it, cx)]
+            [Some(line), self.buttons_of(it, cx), self.tells(it, cx)]
         };
         let mut drawn: Vec<_> = lines.iter().flat_map(|it| line(it, cx)).flatten().collect();
         drawn.extend(
@@ -579,6 +579,7 @@ impl Rail {
         drawn.extend(watched.map(|it| self.quiet(it)));
         drawn.extend(self.running(cx));
         drawn.extend(self.forwards(&looks.binding, cx));
+        drawn.extend(self.of_release(cx));
         drawn.push(self.heading("What deploys this"));
         let its = self.deploying(cx);
         let is_empty = its.is_empty();

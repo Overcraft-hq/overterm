@@ -17,20 +17,12 @@ pub fn of(row: &Of, context: &str) -> Option<String> {
 }
 
 fn of_object(key: &Key, context: &str) -> Option<String> {
-    let what = match key.role {
-        Role::Application => None,
-        Role::ApplicationSet => return None,
-        Role::Kustomization => Some("kustomization"),
-        Role::HelmRelease => Some("helmrelease"),
-        Role::GitRepository => Some("source git"),
-        Role::OciRepository => Some("source oci"),
-        Role::HelmRepository => Some("source helm"),
-        Role::HelmChart => Some("source chart"),
-        Role::Bucket => Some("source bucket"),
-    };
+    if key.role == Role::ApplicationSet {
+        return None;
+    }
     let (name, namespace) = (word(&key.name)?, word(key.namespace.as_ref()?)?);
     let context = quoted(context);
-    Some(match what {
+    Some(match key.role.flux() {
         Some(what) => format!("flux get {what} {name} -n {namespace} --context {context}"),
         None => format!(
             "argocd app get {name} --app-namespace {namespace} --core --kube-context {context}"

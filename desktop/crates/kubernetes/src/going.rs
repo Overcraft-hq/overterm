@@ -27,6 +27,8 @@ pub struct Going {
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
     Overview,
+    /// Helm's releases.
+    Helm,
     /// A kind's list, by its full name.
     List(&'static str),
     /// An object, beside its kind's list.
@@ -71,6 +73,10 @@ impl Page {
             To::Overview => {
                 self.leave_detail(cx);
                 self.show_section(Section::Overview, cx);
+            }
+            To::Helm => {
+                self.leave_detail(cx);
+                self.show_section(Section::Helm, cx);
             }
             To::List(kind) => {
                 self.leave_detail(cx);

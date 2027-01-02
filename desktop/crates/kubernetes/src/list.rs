@@ -8,6 +8,7 @@ use overterm_kube::change::{Act, Wish};
 use overterm_kube_detail::follow::has_rollout;
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
+use overterm_kube_gitops::section::Of;
 use overterm_kube_rows::export::Format;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
@@ -324,23 +325,7 @@ impl Lists for Page {
         if places.first().is_some_and(has_containers) {
             entries.push(Entry::Line);
         }
-        entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
-            let why = self.why_not_by(sign, &places, cx);
-            let label = match keys::act(sign) {
-                Some(Act::Delete) if chosen.len() > 1 => format!("Delete {}…", chosen.len()),
-                Some(Act::Restart) if chosen.len() > 1 => format!("Restart {}…", chosen.len()),
-                _ => label.to_owned(),
-            };
-            let (page, targets) = (page.clone(), places.clone());
-            // To these rows, whatever is open beside them.
-            let item = MenuItem::new(label, move |window, cx| {
-                let _ = page.update(cx, |it, cx| it.does_to(sign, targets.clone(), window, cx));
-            });
-            // The key is the open object's, if there is one.
-            let is_it = keys::is_the_pages(sign) || self.target().is_ok_and(|it| it == places);
-            let item = item.enabled(why.is_none()).key(Some(sign.into())).key_if(is_it);
-            <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
-        }));
+        entries.extend(self.verbs_of(&self.kind, &places, cx));
         entries
     }
 
@@ -356,9 +341,42 @@ impl Lists for Page {
 }
 
 impl Page {
+    /// What may be done to these of one kind, each greyed with why where it isn't.
+    pub fn verbs_of(&self, kind: &str, places: &[Place], cx: &Context<Self>) -> Vec<Entry> {
+        let page = cx.weak_entity();
+        let verb = |(label, sign): (&'static str, &'static str)| {
+            let why = self.why_not_by(sign, places, cx);
+            let label = match keys::act(sign, places.first().map(|it| &it.kind)) {
+                Some(Act::Delete) if places.len() > 1 => format!("Delete {}…", places.len()),
+                Some(Act::Restart) if places.len() > 1 => format!("Restart {}…", places.len()),
+                _ => label.to_owned(),
+            };
+            let (page, targets) = (page.clone(), places.to_vec());
+            // To these rows, whatever is open beside them.
+            let item = MenuItem::new(label, move |window, cx| {
+                let _ = page.update(cx, |it, cx| it.does_to(sign, targets.clone(), window, cx));
+            });
+            // The key is the open object's, if there is one.
+            let is_it = keys::is_the_pages(sign) || self.target(cx).is_ok_and(|it| it == places);
+            let item = item
+                .enabled(why.is_none())
+                .key(keys::is_a_key(sign).then(|| sign.into()))
+                .key_if(is_it);
+            <Entry as std::convert::From<_>>::from(item.detail(why.map(Into::into)))
+        };
+        keys::verbs(kind).map(verb).collect()
+    }
+
+    /// The same of a row of the GitOps section.
+    pub fn verbs_of_gitops(&self, of: &Of, cx: &Context<Self>) -> Vec<Entry> {
+        let Some(place) = self.place_of_gitops(of) else { return Vec::new() };
+        let verbs = self.verbs_of(&place.kind.to_string(), &[place], cx);
+        [Entry::Line].into_iter().chain(verbs).collect()
+    }
+
     /// What may be done to what is open or selected, for the list of everything.
     pub fn verbs_at_hand(&self, cx: &App) -> Vec<Row> {
-        let places = if self.is_shown { self.target().unwrap_or_default() } else { Vec::new() };
+        let places = if self.is_shown { self.target(cx).unwrap_or_default() } else { Vec::new() };
         let Some(first) = places.first() else { return Vec::new() };
         let detail = match &places[..] {
             [one] => format!("{} {}", one.title, one.name),
@@ -381,7 +399,10 @@ impl Page {
 
     /// Why a key isn't for those objects, as far as it is known without asking.
     pub fn why_not_by(&self, sign: &str, places: &[Place], cx: &App) -> Option<String> {
-        if let Some(act) = keys::act(sign) {
+        if keys::tabbed(sign, places.first().map(|it| &it.kind)).is_some() {
+            return self.why_not_run(places);
+        }
+        if let Some(act) = keys::act(sign, places.first().map(|it| &it.kind)) {
             return self.why_not(act, places, cx);
         }
         if let Some(inside) = keys::inside(sign) {
@@ -404,8 +425,12 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(act) = keys::act(sign) {
+        if let Some(what) = keys::tabbed(sign, places.first().map(|it| &it.kind)) {
+            return self.runs_of(what, places, window, cx);
+        }
+        if let Some(act) = keys::act(sign, places.first().map(|it| &it.kind)) {
             return match act {
+                Act::Steer(steer) => self.wants_of(Wish::Steer(steer), places, window, cx),
                 Act::Restart => self.wants_of(Wish::Restart, places, window, cx),
                 Act::Scale => self.open_scale_of(places, window, cx),
                 Act::Resize => self.open_resize_of(places, Vec::new(), window, cx),

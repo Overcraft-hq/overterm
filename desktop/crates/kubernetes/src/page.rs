@@ -21,7 +21,8 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, prelude::*,
 };
 use overterm_field::{Field, FieldEvent, here};
-use overterm_kube::change::{Replicas, Wish};
+use overterm_kube::change::{Act, Replicas, Wish};
+use overterm_kube::tab::Runs;
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -55,7 +56,7 @@ use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
 use crate::helm::Helm;
-use crate::keys;
+use crate::keys::{self, AUTO_SYNC, FORCE, HARD_REFRESH, TERMINATE, TO_ENTRY, Tabbed};
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
@@ -261,6 +262,8 @@ pub struct Page {
     /// What is checked for a question, or done after a yes. Whoever closes the page before
     /// that is sent has stopped it.
     pub changing: Option<Task<()>>,
+    /// Something is done once the page is where it goes.
+    pub arriving: Option<Task<()>>,
     /// The object whose text somebody edits. It outlives what the page looks at.
     pub edit: Option<Edit>,
     /// The one whose text is to be edited once it is read.
@@ -361,6 +364,7 @@ impl Page {
             _hears,
             ages: None,
             changing: None,
+            arriving: None,
             edit: None,
             begins: None,
             forward: None,
@@ -739,6 +743,7 @@ impl Page {
         let Some(discovery) = &looks.discovery else { return };
         let (gitops, _) = looks.gitops.get_or_insert_with(|| {
             let place = gitops::Place {
+                page: Some(cx.weak_entity()),
                 window,
                 focus,
                 client: looks.client.clone(),
@@ -1214,14 +1219,14 @@ impl Page {
             }
             Of::Elsewhere { .. } => self.picks_elsewhere(cx),
             // Of a pod that was looked at: `Page::enter_these`.
-            Of::Containers => None,
+            Of::Containers | Of::Revisions => None,
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
             Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
-            Of::Containers => return,
+            Of::Containers | Of::Revisions => return,
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -1421,6 +1426,13 @@ impl Page {
             }
             Choice::Fills(fills, name) => self.fills_container(*fills, name, window, cx),
             Choice::Here(what, it) => self.container_here(what, *it, window, cx),
+            Choice::Runs(runs) => {
+                let besides = match &*runs {
+                    Runs::Release(..) => self.kinds_of_release(),
+                    _ => Vec::new(),
+                };
+                self.wants_to_run(*runs, besides, window, cx);
+            }
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);
             }
@@ -1658,13 +1670,13 @@ impl Page {
             "]" => self.go_forward(cx),
             "{" => self.step_tab(-1, cx),
             "}" => self.step_tab(1, cx),
-            "r" => self.wants(Wish::Restart, window, cx),
+            "r" => self.press_r(window, cx),
             "+" => self.wants(Wish::Scale(Replicas::By(1)), window, cx),
             "-" => self.wants(Wish::Scale(Replicas::By(-1)), window, cx),
             "=" => self.open_scale(window, cx),
             "R" => self.open_resize(window, cx),
             "p" => self.wants(Wish::Pause, window, cx),
-            "s" => self.wants(Wish::Trigger, window, cx),
+            "s" => self.press_s(window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
             "N" => self.open_new(window, cx),
@@ -1677,11 +1689,22 @@ impl Page {
             "f" => self.forward_chosen(false, window, cx),
             "F" => self.forward_chosen(true, window, cx),
             "o" => self.open_forward(window, cx),
-            "d" => match self.target() {
+            "d" => match self.target(cx) {
                 Ok(places) => self.connects(places, window, cx),
                 Err(why) => self.say(why, cx),
             },
             "⌫" => self.wants(Wish::Delete, window, cx),
+            // What has no key, by a button of the open object.
+            TO_ENTRY => {
+                let places = self.target(cx).unwrap_or_default();
+                self.runs_of(Tabbed::ToEntry, places, window, cx);
+            }
+            FORCE | HARD_REFRESH | AUTO_SYNC | TERMINATE => {
+                let act = keys::act(sign, None);
+                if let Some(Act::Steer(steer)) = act {
+                    self.wants(Wish::Steer(steer), window, cx);
+                }
+            }
             _ => return false,
         }
         true

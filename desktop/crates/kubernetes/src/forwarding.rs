@@ -107,7 +107,7 @@ impl Page {
 
     /// `f`, and `F` with `is_quick`: the first port, at once, and opened when it is there.
     pub fn forward_chosen(&mut self, is_quick: bool, window: &mut Window, cx: &mut Cx<Self>) {
-        match self.target() {
+        match self.target(cx) {
             Ok(places) => self.forward_these(places, is_quick, window, cx),
             Err(why) => self.say(why, cx),
         }
@@ -420,7 +420,7 @@ impl Page {
     /// `o`: the one that is selected, else the one that leads to the chosen object.
     pub fn open_forward(&mut self, window: &mut Window, cx: &mut Cx<Self>) {
         if self.shows != Shows::Forwards
-            && let Ok([one]) = self.target().as_deref()
+            && let Ok([one]) = self.target(cx).as_deref()
             && is_ingress(one)
         {
             return self.open_ingress(one.clone(), window, cx);
@@ -429,7 +429,7 @@ impl Page {
         let found = if self.shows == Shows::Forwards {
             self.forward.and_then(|id| clusters.forward(id))
         } else {
-            let target = match self.target() {
+            let target = match self.target(cx) {
                 Ok(places) => places.first().filter(|_| places.len() == 1).and_then(Target::of),
                 Err(why) => return self.say(why, cx),
             };

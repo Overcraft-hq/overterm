@@ -202,6 +202,7 @@ impl Page {
             Of::Contexts => "↩ look at it · Esc close",
             Of::Elsewhere { .. } => "↩ compare with it · Esc close",
             Of::Containers => "↩ into it · Esc close",
+            Of::Revisions => "↩ asks first · Esc close",
         };
         let note = picker.note.clone().map(|it| said(it.into()).into_any_element());
         let none = (is_empty).then(|| said("Nothing is called so.".into()).into_any_element());

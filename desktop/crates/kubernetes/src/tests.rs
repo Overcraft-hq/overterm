@@ -46,6 +46,7 @@ mod access;
 mod agents;
 mod changes;
 mod changing;
+mod charting;
 mod compare;
 mod detail;
 mod docs;
@@ -69,10 +70,12 @@ mod rail;
 mod reach;
 mod reaching;
 mod resizing;
+mod running;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
 mod setting;
+mod steering;
 mod switcher;
 mod template;
 mod terminal;
@@ -151,6 +154,11 @@ pub struct Doors {
     /// What was run in containers, and what each says.
     pub runs: Vec<(String, Exec)>,
     pub answers: Option<Answers>,
+    /// The programs there are besides, as they are called.
+    pub tools: Vec<&'static str>,
+    /// What a chart renders to, and what each was asked with.
+    pub renders: Option<Result<String, String>>,
+    pub rendered: Vec<(Vec<String>, Vec<u8>)>,
 }
 
 type Answers = Arc<dyn Fn(&Exec) -> (i32, Vec<u8>) + Send + Sync>;
@@ -196,6 +204,17 @@ impl Opens for Opener {
         let made = forwards::Made::new(&context.name, line, pid);
         doors.forwards.push(made.clone());
         Ok(Box::new(forwards::Held(made)))
+    }
+
+    fn finds(&self, tool: overterm_kube::tab::Tool) -> Option<String> {
+        let doors = self.1.lock().unwrap();
+        doors.tools.contains(&tool.name()).then(|| tool.name().to_owned())
+    }
+
+    fn renders(&self, it: overterm_kube::tab::chart::Renders) -> Result<Vec<u8>, String> {
+        let mut doors = self.1.lock().unwrap();
+        doors.rendered.push((it.words, it.input));
+        doors.renders.clone().ok_or("Nobody renders.")?.map(String::into_bytes)
     }
 
     fn exec(
@@ -377,6 +396,7 @@ pub fn options() -> Options {
         pinned: Vec::new(),
         favourites: Vec::new(),
         kubectl: None,
+        helm: None,
         most: 4,
         idle: Duration::from_secs(600),
         streams: 10,

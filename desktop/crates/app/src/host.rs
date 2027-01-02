@@ -1123,6 +1123,7 @@ fn set_and_run(shell: &str, name: &str, value: &str, then: Option<&Does>) -> Opt
     let line = match then {
         None => return Some(set),
         Some(Does::Kubectl(words)) => shell.line(&[], "kubectl", words)?,
+        Some(Does::Program(command)) => command.line(shell)?,
         Some(Does::Line(filled)) => filled.line(|it| shell.word(it))?,
     };
     Some(format!("{set}; {line}"))

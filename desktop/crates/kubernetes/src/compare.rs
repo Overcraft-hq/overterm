@@ -6,8 +6,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Task, UniformListScrollHandle, Window, div, prelude::*,
-    px, uniform_list,
+    AnyElement, Context, Div, FontWeight, SharedString, Task, UniformListScrollHandle, Window, div,
+    prelude::*, px, uniform_list,
 };
 use overterm_kube::{Answer, Unanswered};
 use overterm_kube_detail::JSON;
@@ -18,6 +18,7 @@ use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
 use overterm_window::push;
 
+use crate::charting::Charting;
 use crate::detail::history::line;
 use crate::detail::view::alone;
 use crate::page::{Over, Page};
@@ -33,7 +34,11 @@ pub struct Compared {
     /// `None` while they are read.
     pub came: Option<Result<Rc<Vec<Line>>, String>>,
     /// What isn't compared, and what isn't shown.
-    note: &'static str,
+    pub note: SharedString,
+    /// What is said while they are read.
+    reads: &'static str,
+    /// The checkout's chart that it is of: an upgrade may follow.
+    pub chart: Option<Charting>,
     /// What lies there again once this is closed.
     pub under: Option<Box<Over>>,
     scroll: UniformListScrollHandle,
@@ -57,13 +62,24 @@ impl Compared {
                 }
             });
         });
+        Self { _reads, ..Self::empty(title, note.into(), "Reading both…") }
+    }
+
+    /// Who reads it puts in what came.
+    pub fn of_chart(title: String, reads: &'static str, chart: Charting) -> Self {
+        Self { chart: Some(chart), ..Self::empty(title, SharedString::default(), reads) }
+    }
+
+    fn empty(title: String, note: SharedString, reads: &'static str) -> Self {
         Self {
             title,
             came: None,
             note,
+            reads,
+            chart: None,
             under: None,
             scroll: UniformListScrollHandle::new(),
-            _reads,
+            _reads: Task::ready(()),
         }
     }
 }
@@ -214,9 +230,13 @@ impl Page {
         let small = || div().text_size(px(11.0)).text_color(theme.text3);
         let lines = it.came.as_ref().and_then(|it| it.as_ref().ok()).filter(|it| !it.is_empty());
         let body: AnyElement = match (&it.came, lines) {
-            (None, _) => alone("Reading both…", &theme).into_any_element(),
+            (None, _) => alone(it.reads, &theme).into_any_element(),
             (Some(Err(why)), _) => alone(why.clone(), &theme).into_any_element(),
-            (Some(Ok(_)), None) => alone("Both are the same.", &theme).into_any_element(),
+            (Some(Ok(_)), None) => alone(
+                if it.chart.is_some() { "Nothing would change." } else { "Both are the same." },
+                &theme,
+            )
+            .into_any_element(),
             (Some(Ok(_)), Some(lines)) => {
                 let (lines, count) = (lines.clone(), lines.len());
                 let draw = move |range: std::ops::Range<usize>,
@@ -239,9 +259,23 @@ impl Page {
                 this.copy(lines.iter().map(written).collect::<Vec<_>>().join("\n"), cx);
             }))
         });
+        // By a chart that is rendered anew: somebody may be at work in the checkout.
+        let chart = it.chart.clone().filter(|_| matches!(it.came, Some(Ok(_))));
+        let upgrade = chart.map(|chart| {
+            let chart = Charting { upgrades: true, ..chart };
+            push("Upgrade in a Tab…", false, &theme).debug_selector(|| "upgrade".into()).on_click(
+                cx.listener(move |this, _, window, cx| {
+                    this.compares_chart(chart.clone(), window, cx);
+                }),
+            )
+        });
         let title = div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD);
         let head = div().flex().items_center().gap(px(8.0)).px(px(12.0)).pt(px(10.0));
-        let head = head.child(title.child(it.title.clone())).children(counts).children(copy);
+        let head = head
+            .child(title.child(it.title.clone()))
+            .children(counts)
+            .children(copy)
+            .children(upgrade);
         div()
             .debug_selector(|| "compared".into())
             .flex()
@@ -250,7 +284,7 @@ impl Page {
             .gap(px(6.0))
             .pb(px(10.0))
             .child(head)
-            .child(small().px(px(12.0)).child(it.note))
+            .child(small().px(px(12.0)).child(it.note.clone()))
             .child(body)
             .child(small().px(px(12.0)).child("Any key closes this"))
     }

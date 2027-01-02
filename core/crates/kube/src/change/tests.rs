@@ -33,6 +33,7 @@ fn asked(change: Change) -> Asked {
         tells: Vec::new(),
         text: Text::default(),
         resized: Vec::new(),
+        sources: Vec::new(),
     }
 }
 

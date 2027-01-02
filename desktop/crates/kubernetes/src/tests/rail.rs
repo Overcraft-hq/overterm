@@ -583,3 +583,21 @@ fn which_commit_runs_is_said_and_can_be_reviewed(cx: &mut TestAppContext) {
         words(it).ends_with("this branch is 2 commits ahead")
     });
 }
+
+#[gpui::test]
+fn what_deploys_it_is_reconciled_from_the_panel(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[("k8s/cart.yaml", CART)], cx) else { return };
+    flux(&stage.fake);
+    cart(&stage.fake);
+    super::steering::told(&stage.fake, false);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.until("its button", |it| it.cx.debug_bounds("tells").is_some());
+    stage.press("tells");
+    stage.until("it asks", |it| it.question_of().is_some());
+    let asks = stage.question_of().unwrap();
+    assert_eq!(asks.title, "Reconcile kustomization flux-system/shop now?");
+    let patches = |it: &Stage| it.fake.requests().iter().filter(|it| it.method == "PATCH").count();
+    assert_eq!(patches(&stage), 0);
+    stage.keys("enter");
+    stage.until("it is told", |it| patches(it) == 1);
+}

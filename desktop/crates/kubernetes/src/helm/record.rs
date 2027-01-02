@@ -72,6 +72,15 @@ pub enum Came {
     Hidden,
 }
 
+impl Reading {
+    pub fn kinds(&self) -> &[(String, String)] {
+        match &self.came {
+            Came::Here(it) => &it.kinds,
+            _ => &[],
+        }
+    }
+}
+
 impl Helm {
     /// The revision that its parts are of: the one that was picked, else the newest.
     pub fn picked(&self) -> Option<&Record> {
@@ -151,18 +160,12 @@ impl Page {
         cx: &mut Context<Self>,
         does: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        let Some(looks) = &self.looks else { return };
-        let (name, title) = (looks.context.name.clone(), looks.context.title().to_owned());
-        let is_agreed = self.clusters.read(cx).reads_releases.contains(&name);
-        if !looks.context.is_production() || is_agreed {
-            return does(self, cx);
-        }
         let says = "A release is a Secret of Helm's: reading it reads its values and manifest. \
                     Overterm masks what looks secret, keeps it only while it shows, and never \
                     writes or logs it.";
-        let asks = Confirmation {
+        let asks = |title: &str| Confirmation {
             title: format!("Read a release on {title}?").into(),
-            scope: Some(title.into()),
+            scope: Some(title.to_owned().into()),
             is_grave: true,
             lines: vec![
                 says.into(),
@@ -171,8 +174,26 @@ impl Page {
             button: "Read Release".into(),
             ..Confirmation::default()
         };
+        self.once_asked_by(asks, window, cx, |this, _, cx| does(this, cx));
+    }
+
+    /// The same, in other words.
+    pub fn once_asked_by(
+        &mut self,
+        asks: impl FnOnce(&str) -> Confirmation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        does: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let Some(looks) = &self.looks else { return };
+        let (name, title) = (looks.context.name.clone(), looks.context.title().to_owned());
+        let is_agreed = self.clusters.read(cx).reads_releases.contains(&name);
+        if !looks.context.is_production() || is_agreed {
+            return does(self, window, cx);
+        }
+        let asks = asks(&title);
         let page = cx.weak_entity();
-        let answered = move |yes: bool, _: &mut Window, cx: &mut gpui::App| {
+        let answered = move |yes: bool, window: &mut Window, cx: &mut gpui::App| {
             let _ = page.update(cx, |this, cx| {
                 if !yes {
                     if let Some(looks) = &mut this.looks {
@@ -183,7 +204,7 @@ impl Page {
                 this.clusters.update(cx, |it, _| it.reads_releases.insert(name.clone()));
                 // It took its time: what was meant may be gone.
                 if this.looks.as_ref().is_some_and(|it| it.context.name == name) {
-                    does(this, cx);
+                    does(this, window, cx);
                 }
             });
         };

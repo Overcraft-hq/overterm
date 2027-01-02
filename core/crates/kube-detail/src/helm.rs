@@ -5,6 +5,7 @@
 
 pub mod opened;
 pub mod reads;
+pub mod rendered;
 
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::kind::escaped;
@@ -96,6 +97,13 @@ impl Storage {
         let path =
             format!("/api/v1/{place}{all}?labelSelector=owner%3Dhelm{only}&limit={PAGE}{next}");
         Ask { path, accept: METADATA }
+    }
+
+    /// The records of one release.
+    pub fn ask_of(self, namespace: &str, release: &str) -> Ask {
+        let Ask { path, accept } = self.ask(Some(namespace), None);
+        let only = format!("owner%3Dhelm%2Cname%3D{}", escaped(release));
+        Ask { path: path.replacen("owner%3Dhelm", &only, 1), accept }
     }
 
     pub fn said(self) -> &'static str {

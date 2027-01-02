@@ -42,6 +42,7 @@ impl Stage {
             platform: world.platform.clone(),
             processes: world.processes.clone(),
             environment: world.environment.clone().with("PATH", "/usr/bin:/bin"),
+            helm: None,
             set: Some(program.to_str().unwrap().into()),
         };
         Self { kubectls, context, root, told, _world: world }

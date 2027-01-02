@@ -71,7 +71,7 @@ impl Stage {
     }
 
     /// The question that a key leads to.
-    fn question(&mut self, sign: &str) -> Confirmation {
+    pub fn question(&mut self, sign: &str) -> Confirmation {
         self.types(sign);
         self.until("it asks", |it| it.asks().is_some());
         self.asks().unwrap()

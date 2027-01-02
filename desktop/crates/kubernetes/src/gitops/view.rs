@@ -8,7 +8,6 @@ use gpui::{
     AnyElement, Context, Div, FocusHandle, FontWeight, Hsla, Pixels, Point, Render, SharedString,
     Stateful, Window, div, prelude::*, px,
 };
-use overterm_kube::change::NOT_COUNTED;
 use overterm_kube_gitops::above::no_revision;
 use overterm_kube_gitops::filter::Part;
 use overterm_kube_gitops::groups::By;
@@ -22,7 +21,6 @@ use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, p
 use serde::{Deserialize, Serialize};
 
 use super::{Event, GitOps, Line, Name};
-use crate::keys::NO_WRITES;
 
 /// The columns, by names that somebody's file has: none is renamed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -561,30 +559,24 @@ impl Lists for GitOps {
         entries.push(copies(title, Some(names)).into());
         let command = copies("Copy as argocd or flux", self.as_commands());
         entries.push(command.key(Some("k".into())).into());
-        // What isn't there yet is there to be read, and why.
-        if rows.iter().any(|it| it.object().is_some()) {
-            entries.push(Entry::Line);
-            let not = [
-                ("Sync or Reconcile…", "s", NO_WRITES),
-                ("Pause or Resume…", "p", NO_WRITES),
-                ("Delete…", "⌫", NOT_COUNTED),
-            ];
-            entries.extend(not.map(|(label, sign, why)| {
-                let item = MenuItem::new(label, |_, _| {}).key(Some(sign.into()));
-                Entry::from(item.enabled(false).detail(Some(why.into())))
-            }));
-        }
         entries
     }
 
     fn open_menu(
         &mut self,
-        entries: Vec<Entry>,
+        mut entries: Vec<Entry>,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.menu_at(entries, at, window, cx);
+        let (page, workspace, of) = (self.page.clone(), self.window.clone(), self.chosen());
+        window.defer(cx, move |window, cx| {
+            // What may be done to it is the page's to say.
+            if let Some((page, of)) = page.and_then(|it| it.upgrade()).zip(of) {
+                entries.extend(page.update(cx, |it, cx| it.verbs_of_gitops(&of, cx)));
+            }
+            let _ = workspace.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+        });
     }
 }
 
