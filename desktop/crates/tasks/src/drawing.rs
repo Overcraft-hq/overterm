@@ -278,9 +278,9 @@ impl Render for NewTask {
                 let line = div().flex().items_center().gap(px(8.0));
                 line.child(self.line("This branch has a note.", false)).child(take)
             });
-            let text = self.boxed("text", &self.text).into_any_element();
+            let text = self.text_rows(whom, cx).into_iter();
             let brief = brief.map(IntoElement::into_any_element);
-            self.row(label, std::iter::once(text).chain(brief).collect())
+            self.row(label, text.chain(brief).collect())
         });
         let arguments = self.agent.filter(|_| !self.trying.is_on).map(|agent| {
             let words =
@@ -306,6 +306,7 @@ impl Render for NewTask {
             .children(text)
             .children(self.isolation(cx))
             .children(self.container_row(cx))
+            .children(self.weaker_note(cx))
             .children(arguments)
             .children(self.context_row(cx))
             .children(self.layout_row(cx))
@@ -343,7 +344,7 @@ impl Render for NewTask {
             .border_color(theme.menu_edge)
             .text_size(px(12.5))
             .text_color(theme.text)
-            .child(div().flex_none().child(title).child(about))
+            .child(div().flex_none().child(title).child(about).children(self.proposal_note()))
             .child(content)
             .children(self.what_runs(cx))
             .children(self.outcome(cx).map(|it| div().flex_none().child(it)))

@@ -67,6 +67,11 @@ fn typed(name: &str, sheet: &mut NewTask, cx: &mut Context<NewTask>) {
             (sheet.trying.is_on, sheet.is_isolated) = (true, true);
             sheet.trying.agents = vec![Agent::Claude, Agent::Codex];
         }
+        "proposed" => {
+            let long = proposed::long();
+            sheet.propose(proposed::proposed(&long, true), proposed::proposer(), cx);
+            sheet.is_isolated = false;
+        }
         _ => sheet.set_missing(Agent::Codex, cx),
     }
 }
@@ -74,7 +79,7 @@ fn typed(name: &str, sheet: &mut NewTask, cx: &mut Context<NewTask>) {
 #[test]
 fn a_new_task_over_a_window() {
     for is_dark in [true, false] {
-        for name in ["empty", "filled", "wrong", "several"] {
+        for name in ["empty", "filled", "wrong", "several", "proposed"] {
             let Some(mut cx) = headless() else {
                 eprintln!("no pictures: nothing here can draw");
                 return;
