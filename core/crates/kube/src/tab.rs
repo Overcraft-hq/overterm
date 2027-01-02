@@ -11,6 +11,8 @@
 //! [`Ways::asks_to_run`]: crate::Ways::asks_to_run
 //! [`Ways::runs`]: crate::Ways::runs
 
+pub mod chart;
+
 use overterm_command_line::typed::Shell;
 use overterm_kube_detail::helm::{Record, Storage};
 use overterm_kube_detail::object::Place;
@@ -20,6 +22,8 @@ use overterm_masking as masking;
 
 use crate::Context;
 use crate::change::{Access, spoken};
+
+use self::chart::{Print, Rendered};
 
 /// A program that is looked for, and never brought along.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +44,8 @@ pub enum Runs {
     WithSource(Place),
     /// A release, by any record of it.
     Release(Record, OfRelease),
+    /// A release gets the checkout's chart, as it was compared.
+    Upgrade(Box<Rendered>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +78,8 @@ pub(crate) enum Found {
     },
     /// The newest first.
     Release(Vec<Revision>),
+    /// The same, and the chart's folder.
+    Chart(Vec<Revision>, Print),
 }
 
 /// What is asked of the person, and what was read for it.
@@ -84,7 +92,7 @@ pub struct Running {
     pub(crate) kinds: Vec<Kind>,
     pub(crate) found: Found,
     pub(crate) command: Command,
-    pub(crate) note: Option<String>,
+    pub(crate) notes: Vec<String>,
 }
 
 /// What a person said yes to.
@@ -162,12 +170,23 @@ pub fn is_release(name: &str) -> bool {
     name.len() <= LONGEST_NAME && name.split('.').all(is_part)
 }
 
+pub(crate) fn no_release(name: &str) -> String {
+    format!(
+        "\"{}\" isn't a name helm gives a release (lowercase letters, digits, - and ., at most \
+         {LONGEST_NAME}): Overterm types nothing for it.",
+        masking::excerpt(name, LONG)
+    )
+}
+
+pub(crate) const NO_PATH: &str =
+    "The chart's folder isn't a path helm can be given: Overterm types nothing for it.";
+
 impl Runs {
     pub fn tool(&self) -> Tool {
         match self {
             Self::Sync(_) | Self::RollBack(..) => Tool::Argocd,
             Self::WithSource(_) => Tool::Flux,
-            Self::Release(..) => Tool::Helm,
+            Self::Release(..) | Self::Upgrade(_) => Tool::Helm,
         }
     }
 
@@ -176,6 +195,7 @@ impl Runs {
         match self {
             Self::Sync(place) | Self::RollBack(place, _) | Self::WithSource(place) => spoken(place),
             Self::Release(it, _) => format!("Helm release {}/{}", it.namespace, it.release),
+            Self::Upgrade(it) => it.chart.spoken(),
         }
     }
 
@@ -183,6 +203,7 @@ impl Runs {
         match self {
             Self::Sync(place) | Self::RollBack(place, _) | Self::WithSource(place) => &place.name,
             Self::Release(it, _) => &it.release,
+            Self::Upgrade(it) => &it.chart.release,
         }
     }
 
@@ -192,6 +213,7 @@ impl Runs {
                 place.namespace.as_deref().unwrap_or_default()
             }
             Self::Release(it, _) => &it.namespace,
+            Self::Upgrade(it) => &it.chart.namespace,
         }
     }
 
@@ -199,11 +221,8 @@ impl Runs {
     pub(crate) fn refused(&self) -> Option<String> {
         let name = self.name();
         match self {
-            Self::Release(..) if !is_release(name) => Some(format!(
-                "\"{}\" isn't a name helm gives a release (lowercase letters, digits, - and ., at \
-                 most {LONGEST_NAME}): Overterm types nothing for it.",
-                masking::excerpt(name, LONG)
-            )),
+            Self::Release(..) | Self::Upgrade(_) if !is_release(name) => Some(no_release(name)),
+            Self::Upgrade(it) if it.chart.path().is_none() => Some(NO_PATH.into()),
             _ if name.is_empty() || name.starts_with('-') || self.namespace().is_empty() => {
                 Some("It has no name that a command can be told: nothing was run.".into())
             }
@@ -211,9 +230,13 @@ impl Runs {
         }
     }
 
-    /// All that the cluster has to allow for it, each with what it is asked of. `besides`: the
-    /// kinds of a release's own objects, where its manifest was read already.
-    pub(crate) fn accesses(&self, found: &Found, besides: &[Place]) -> Vec<(Access, Place)> {
+    /// All that the cluster has to allow for it, each with what it is asked of. `besides`: what
+    /// becomes of a release's own objects, as far as that is known.
+    pub(crate) fn accesses(
+        &self,
+        found: &Found,
+        besides: &[(&'static str, Place)],
+    ) -> Vec<(Access, Place)> {
         let on = |verb, place: &Place| {
             let Kind { group, resource, .. } = &place.kind;
             let (group, resource) = (group.clone(), resource.clone());
@@ -231,18 +254,20 @@ impl Runs {
             (Self::WithSource(it), Found::Flux { sources, .. }) => {
                 [it].into_iter().chain(sources).map(|it| on("patch", it)).collect()
             }
-            (Self::Release(record, what), _) => {
+            (Self::Release(..) | Self::Upgrade(_), _) => {
+                let (record, verbs) = match self {
+                    Self::Release(it, OfRelease::Uninstall) => (it, ["update", "delete"]),
+                    Self::Upgrade(it) => (&it.record, ["create", "update"]),
+                    Self::Release(it, _) => (it, ["create", "update"]),
+                    _ => return Vec::new(),
+                };
                 let (resource, title) = match record.storage {
                     Storage::Secrets => ("secrets", "Secret"),
                     Storage::ConfigMaps => ("configmaps", "ConfigMap"),
                 };
                 let records = all(resource, title, &record.namespace);
-                let (verbs, its) = match what {
-                    OfRelease::RollBack(_) => (["create", "update"], "patch"),
-                    OfRelease::Uninstall => (["update", "delete"], "delete"),
-                };
                 let records = verbs.map(|verb| on(verb, &records));
-                records.into_iter().chain(besides.iter().map(|it| on(its, it))).collect()
+                records.into_iter().chain(besides.iter().map(|(verb, it)| on(verb, it))).collect()
             }
             _ => Vec::new(),
         }
@@ -268,16 +293,18 @@ impl Runs {
                 (&[][..], None, [words(&line), words(&[namespace])].concat())
             }
             Self::Release(record, what) => {
-                // Which store was looked at, whatever the shell says.
-                let driver = match record.storage {
-                    Storage::Secrets => "secret",
-                    Storage::ConfigMaps => "configmap",
-                };
                 let does = match what {
                     OfRelease::RollBack(to) => words(&["rollback", &name, &to.to_string()]),
                     OfRelease::Uninstall => words(&["uninstall", &name]),
                 };
-                (NOT_HELMS, Some(("HELM_DRIVER", driver)), [does, words(&helm)].concat())
+                (NOT_HELMS, driver(record), [does, words(&helm)].concat())
+            }
+            Self::Upgrade(it) => {
+                // The chart's own values with the person's over them, as it was rendered:
+                // `--reuse-values` would keep those of the chart before.
+                let path = it.chart.path().unwrap_or_default();
+                let does = words(&["upgrade", &name, path, "--reset-then-reuse-values"]);
+                (NOT_HELMS, driver(&it.record), [does, words(&helm)].concat())
             }
         };
         Command { program, unset, set, words }
@@ -319,6 +346,18 @@ impl Command {
     }
 }
 
+/// Which store was looked at, whatever the shell says.
+fn driver(record: &Record) -> Option<(&'static str, &'static str)> {
+    let driver = match record.storage {
+        Storage::Secrets => "secret",
+        Storage::ConfigMaps => "configmap",
+    };
+    Some(("HELM_DRIVER", driver))
+}
+
+const IN_CONFIG_MAPS: &str =
+    "Its records are ConfigMaps, so helm is told so (HELM_DRIVER=configmap).";
+
 fn said(text: &str) -> String {
     masking::excerpt(text, LONG)
 }
@@ -327,6 +366,13 @@ fn said(text: &str) -> String {
 pub fn shown(revisions: &[String]) -> String {
     let all: Vec<_> = revisions.iter().map(|it| said(&revision::shown(it))).collect();
     all.join(" · ")
+}
+
+/// What is under way, as far as its newest record says.
+fn pending(history: &[Revision]) -> Option<String> {
+    let (_, _, status) = history.first().filter(|it| it.2.starts_with("pending-"))?;
+    let status = said(status);
+    Some(format!("Its newest revision is {status}: another helm may be at it just now."))
 }
 
 impl Running {
@@ -434,25 +480,36 @@ impl Running {
                     ),
                 };
                 let mut lines = vec![does];
-                if let Some((_, _, status)) = newest.filter(|it| it.2.starts_with("pending-")) {
-                    lines.push(format!(
-                        "Its newest revision is {}: another helm may be at it just now.",
-                        said(status)
-                    ));
-                }
+                lines.extend(pending(history));
                 if record.storage == Storage::ConfigMaps {
-                    lines.push(
-                        "Its records are ConfigMaps, so helm is told so (HELM_DRIVER=configmap)."
-                            .into(),
-                    );
+                    lines.push(IN_CONFIG_MAPS.into());
                 }
                 (title, lines, button)
+            }
+            (Runs::Upgrade(it), Found::Chart(history, _)) => {
+                let (from, called) = (it.revision(), said(&it.called));
+                let mut lines = vec![
+                    format!(
+                        "helm makes revision {} from the checkout's chart ({called}) with \
+                         revision {from}'s values over its defaults, and rolls the resources out \
+                         to it; its hooks run, and helm history keeps both, so it can be rolled \
+                         back.",
+                        from + 1
+                    ),
+                    it.differs.said(),
+                ];
+                lines.extend(pending(history));
+                if it.record.storage == Storage::ConfigMaps {
+                    lines.push(IN_CONFIG_MAPS.into());
+                }
+                let title = format!("Upgrade {object} from the checkout's chart?");
+                (title, lines, "Upgrade in a Tab")
             }
             // Nothing reads one as another.
             _ => (format!("Run it for {object}?"), Vec::new(), "Run in a Tab"),
         };
         lines.push(format!("Runs in a new tab pinned to {title}: {}", self.command.shown()));
-        lines.extend(self.note.clone());
+        lines.extend(self.notes.iter().cloned());
         Question { title: title_is, lines, button }
     }
 

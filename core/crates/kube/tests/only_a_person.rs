@@ -57,6 +57,8 @@ fn a_yes_is_made_in_one_place() {
     assert_eq!(uses("person_agreed("), ["core/crates/kube/src/tab.rs: 1", page]);
     assert_eq!(uses("asks_to_run("), asks("tab.rs: 1", "running.rs: 1"));
     assert_eq!(uses("ways.runs("), ["desktop/crates/kubernetes/src/running.rs: 1"]);
+    // It reads a release's values, for a press.
+    assert_eq!(uses("ways.renders("), ["desktop/crates/kubernetes/src/charting.rs: 1"]);
     assert_eq!(uses("Agreed(self)"), ["core/crates/kube/src/tab.rs: 1"]);
     assert_eq!(uses("Command { program,"), ["core/crates/kube/src/tab.rs: 1"]);
     // Made nowhere but there.

@@ -175,3 +175,52 @@ fn a_record_that_unzips_to_more_than_it_should_is_not_read() {
     assert!(body.len() < 100_000);
     assert_eq!(read(body.as_bytes(), Storage::Secrets), Err(Unread::TooLarge));
 }
+
+#[test]
+fn a_chart_is_compared_with_what_the_release_has() {
+    use crate::helm::rendered::{Becomes, Inputs, chart_of};
+
+    let kept = answer(&release(7, &given(), MANIFEST));
+    let inputs = Inputs::read(&kept, Storage::Secrets).unwrap();
+    assert_eq!((inputs.revision(), format!("{inputs:?}")), (7, "Inputs(v7)".into()));
+    assert_eq!(serde_json::from_slice::<Value>(&inputs.values()).unwrap(), given());
+
+    let whole = MANIFEST.split("---\nkind: Broken").next().unwrap();
+    let same = inputs.against(whole);
+    assert!(same.lines.is_empty() && same.changes == 0 && same.left_out == 1, "{same:?}");
+    assert!(same.said().starts_with("Nothing in its objects would change"), "{}", same.said());
+
+    let other = whole
+        .replace("anything: hunter22", "anything: hunter23")
+        .replace("web:1.4", "web:1.5")
+        .replace("value: hunter22", "value: hunter24")
+        + "---\napiVersion: v1\nkind: Service\nmetadata: {name: web}\n";
+    let differs = inputs.against(&other);
+    assert_eq!((differs.changes, differs.objects, differs.secrets), (3, 3, 1));
+    let of = |becomes, group: &str, kind: &str| (becomes, group.to_owned(), kind.to_owned());
+    let kinds = [
+        of(Becomes::Made, "", "Service"),
+        of(Becomes::Changed, "", "Secret"),
+        of(Becomes::Changed, "apps", "Deployment"),
+    ];
+    assert_eq!(differs.kinds, kinds);
+    let text: Vec<_> = differs.lines.iter().map(|it| &*it.text).collect();
+    let text = text.join("\n");
+    assert!(!text.contains("hunter"), "{text}");
+    assert!(text.contains(&format!("anything: {MASK} (after)")), "{text}");
+    assert!(text.contains("# Deployment web") && text.contains("web:1.5"), "{text}");
+    assert!(differs.said().starts_with("3 of 3 objects would change (+"), "{}", differs.said());
+    // All of it goes.
+    let gone = inputs.against("");
+    assert_eq!(gone.kinds[0].0, Becomes::Deleted);
+    assert!(gone.lines.iter().all(|it| it.change != Change::Added));
+    assert!(!gone.lines.iter().any(|it| it.text.contains("hunter")), "{gone:?}");
+
+    // An error quotes what it couldn't take.
+    let said = inputs.hides("error converting: \"hunter22\" near https://a:secret1@b/c");
+    assert!(!said.contains("hunter22") && !said.contains("secret1"), "{said}");
+
+    let chart = chart_of("apiVersion: v2\nname: web\nversion: 1.5.0\n");
+    assert_eq!(chart.to_string(), "web-1.5.0");
+    assert_eq!(chart_of("{{ broken").to_string(), "");
+}

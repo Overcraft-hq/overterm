@@ -3,13 +3,15 @@
 
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::time::Duration;
 
-use overterm_kube_detail::helm::{self, Record};
+use overterm_kube_detail::helm::rendered::{Inputs, chart_of};
+use overterm_kube_detail::helm::{self, Record, Storage};
 use overterm_kube_detail::object::Place;
 use overterm_kube_gitops::detail::{Deployed, Detail};
 use overterm_kube_gitops::object::{self as gitops, Key, Role};
 use overterm_kube_rows::ask::Ask;
-use overterm_kube_rows::discovery::Served;
+use overterm_kube_rows::discovery::{Served, Version};
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
@@ -18,7 +20,11 @@ use serde_json::Value;
 use super::Ways;
 use crate::Context;
 use crate::change::{May, READ_ONLY, said, spoken};
-use crate::tab::{AUTO_SYNCED, Agreed, Command, Found, OfRelease, Running, Runs, Tool};
+use crate::tab::chart::{self, Chart, Print, Rendered, Renders};
+use crate::tab::{
+    AUTO_SYNCED, Agreed, Command, Found, NO_PATH, OfRelease, Running, Runs, Tool, is_release,
+    no_release,
+};
 
 /// The longest of one object, or of a list of names.
 const LONGEST: usize = 8 << 20;
@@ -28,6 +34,8 @@ const SETTINGS: &str = "argocd-cm";
 const USUAL: &str = "argocd";
 /// So many kinds of a release's objects are reviewed, one after another.
 const KINDS: usize = 8;
+/// For a chart to be rendered.
+const RENDERS: Duration = Duration::from_secs(60);
 const MOVED: &str = "changed since it was asked about";
 
 impl Ways {
@@ -45,12 +53,24 @@ impl Ways {
         let (ways, context) = (self.clone(), context.clone());
         let kinds = served.iter().map(|it| &it.kind).filter(|it| Role::of_kind(it).is_some());
         let kinds: Vec<Kind> = kinds.cloned().collect();
+        let upgrades = match &runs {
+            Runs::Upgrade(it) => Some(it.places(served)),
+            _ => None,
+        };
         let since = self.lock().rules.since(&context.name);
         async move {
             ways.may_run(&context, since, &runs)?;
             let program = ways.program(runs.tool()).await?;
             let found = ways.found(&context, &runs, &kinds).await?;
-            let accesses = runs.accesses(&found, &besides[..besides.len().min(KINDS)]);
+            let its = match &runs {
+                Runs::Release(_, OfRelease::Uninstall) => "delete",
+                _ => "patch",
+            };
+            let (besides, left) = match upgrades {
+                Some(known) => known,
+                None => (besides.into_iter().take(KINDS).map(|it| (its, it)).collect(), None),
+            };
+            let accesses = runs.accesses(&found, &besides);
             let mut note = None;
             let reviews = ways.reviews_of(&context, &accesses).await;
             for ((access, of), may) in accesses.iter().zip(reviews) {
@@ -60,7 +80,8 @@ impl Ways {
                 }
             }
             let command = runs.command(&context.name, program);
-            Ok(Running { context, since, runs, kinds, found, command, note })
+            let notes = left.into_iter().chain(note).collect();
+            Ok(Running { context, since, runs, kinds, found, command, notes })
         }
     }
 
@@ -118,15 +139,66 @@ impl Ways {
         self.still(context, since)
     }
 
+    /// What the checkout's chart would change of the release that it installs: rendered here,
+    /// with the release's own values, by a `helm` that reaches no cluster. Its newest record
+    /// is read for it, **so it is only for somebody who asked**; nothing is changed by it.
+    pub fn renders(
+        &self,
+        context: &Context,
+        chart: Chart,
+        served: &[Served],
+    ) -> impl Future<Output = Result<Rendered, String>> + Send + 'static {
+        let (ways, context, served) = (self.clone(), context.clone(), served.to_vec());
+        async move {
+            if !is_release(&chart.release) {
+                return Err(no_release(&chart.release));
+            }
+            let path = chart.path().ok_or(NO_PATH)?.to_owned();
+            let (namespace, release) = (&chart.namespace, &chart.release);
+            let mut found = Vec::new();
+            for storage in [Storage::Secrets, Storage::ConfigMaps] {
+                if found.is_empty() {
+                    found = ways.records_of(&context, storage, namespace, release).await?;
+                }
+            }
+            let Some(record) = found.into_iter().next() else {
+                let object = chart.spoken();
+                return Err(format!(
+                    "No {object} in the cluster: install it first (helm install, in a tab)."
+                ));
+            };
+            let object = format!("revision {} of {}", record.revision, chart.spoken());
+            let version = ways.get(&context, For::Asked, version()).await.ok();
+            let version = version.and_then(|it| Version::read(&it.body).ok()).map(|it| it.full);
+            let words = chart.words(&path, version.as_deref(), &served);
+            let answer = ways.body(&context, record.ask(), &object).await?;
+            let opens = ways.0.opens.clone();
+            let renders = move || {
+                let inputs = Inputs::read(&answer, record.storage)
+                    .map_err(|why| format!("{object}: {why}"))?;
+                drop(answer);
+                let print = Print::of(&chart.folder).ok_or(chart::UNREAD)?;
+                let (input, within, most) = (inputs.values(), RENDERS, LONGEST);
+                let rendered = opens.renders(Renders { words, input, within, most });
+                let rendered = rendered.map_err(|why| inputs.hides(&why))?;
+                let differs = inputs.against(&String::from_utf8_lossy(&rendered));
+                let about = std::fs::read_to_string(chart.folder.join("Chart.yaml"));
+                // It is of one state of the folder, which an upgrade is checked by.
+                if Print::of(&chart.folder) != Some(print) {
+                    return Err(chart::MOVED.to_owned());
+                }
+                let called = chart_of(&about.unwrap_or_default()).to_string();
+                Ok(Rendered { chart, called, record, print, differs })
+            };
+            aside(renders).await.unwrap_or_else(|| Err("The chart couldn't be rendered.".into()))
+        }
+    }
+
     /// Looked for each time: it may have been installed since. On a thread of its own, for it
     /// looks at files.
     async fn program(&self, tool: Tool) -> Result<String, String> {
-        let (says, said) = futures::channel::oneshot::channel();
         let opens = self.0.opens.clone();
-        let looks = move || drop(says.send(opens.finds(tool)));
-        let thread = std::thread::Builder::new().name("overterm-kube".into()).spawn(looks);
-        thread.map_err(|why| format!("{} couldn't be looked for: {why}", tool.name()))?;
-        said.await.ok().flatten().ok_or_else(|| tool.is_missing())
+        aside(move || opens.finds(tool)).await.flatten().ok_or_else(|| tool.is_missing())
     }
 
     async fn found(&self, context: &Context, runs: &Runs, kinds: &[Kind]) -> Result<Found, String> {
@@ -170,6 +242,24 @@ impl Ways {
                     }
                 }
                 Ok(Found::Release(history))
+            }
+            Runs::Upgrade(it) => {
+                let history = self.revisions(context, &it.record).await?;
+                let object = runs.spoken();
+                let Some((newest, name, _)) = history.first() else {
+                    return Err(format!("{object} isn't there any more: nothing was run."));
+                };
+                if (*newest, name) != (it.record.revision, &it.record.object) {
+                    return Err(format!(
+                        "The release changed since its diff (revision {newest} now): nothing was \
+                         run — diff again."
+                    ));
+                }
+                let folder = it.chart.folder.clone();
+                match aside(move || Print::of(&folder)).await.flatten() {
+                    Some(print) if print == it.print => Ok(Found::Chart(history, print)),
+                    _ => Err(chart::MOVED.into()),
+                }
             }
         }
     }
@@ -277,22 +367,42 @@ impl Ways {
         record: &Record,
     ) -> Result<Vec<crate::tab::Revision>, String> {
         let Record { storage, namespace, release, .. } = record;
+        let all = self.records_of(context, *storage, namespace, release).await?;
+        Ok(all.into_iter().map(|it| (it.revision, it.object, it.status)).collect())
+    }
+
+    /// The newest first.
+    async fn records_of(
+        &self,
+        context: &Context,
+        storage: Storage,
+        namespace: &str,
+        release: &str,
+    ) -> Result<Vec<Record>, String> {
         let name = format!("Helm release {namespace}/{release}");
         let body = self.body(context, storage.ask_of(namespace, release), &name).await?;
-        let (records, next) = helm::records(&body, *storage)
+        let (records, next) = helm::records(&body, storage)
             .ok_or_else(|| format!("{name}'s records can't be read: nothing was run."))?;
         if next.is_some() {
             return Err(format!("{name} has more revisions than are read: nothing was run."));
         }
-        let is_its = |it: &Record| it.release == *release && it.namespace == *namespace;
-        let mut all: Vec<_> = records
-            .into_iter()
-            .filter(is_its)
-            .map(|it| (it.revision, it.object, it.status))
-            .collect();
-        all.sort_by(|a, b| b.cmp(a));
+        let is_its = |it: &Record| it.release == release && it.namespace == namespace;
+        let mut all: Vec<_> = records.into_iter().filter(is_its).collect();
+        all.sort_by(|a, b| (b.revision, &b.object).cmp(&(a.revision, &a.object)));
         Ok(all)
     }
+}
+
+/// On a thread of its own: it reads files, or waits for a program. None where there is none.
+async fn aside<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (says, said) = futures::channel::oneshot::channel();
+    let thread = std::thread::Builder::new().name("overterm-kube".into());
+    thread.spawn(move || drop(says.send(does()))).ok()?;
+    said.await.ok()
+}
+
+fn version() -> Ask {
+    Ask { path: "/version".into(), accept: "application/json" }
 }
 
 /// An object of theirs, whole.
@@ -335,3 +445,6 @@ impl Whole {
         self.detail.history.iter().skip(1).filter(|it| it.id.is_some()).cloned().collect()
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;

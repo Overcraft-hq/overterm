@@ -922,6 +922,12 @@ fn the_files_say_where_they_go() {
     let guess = |paths: &[&str]| {
         Manifests::read(folder.path(), paths.iter().copied(), Limits::default()).guess()
     };
+    let read = Manifests::read(folder.path(), all.iter().copied(), Limits::default());
+    // The only one, whatever the release is called.
+    assert_eq!(
+        (read.chart_of("web"), read.chart_of("x")),
+        (Some("charts/web"), Some("charts/web"))
+    );
     let whole = guess(&all);
     assert_eq!(whole.namespaces, ["shop"], "a kustomization's holds");
     assert_eq!(whole.workloads, ["deploy/web", "sts/db"]);

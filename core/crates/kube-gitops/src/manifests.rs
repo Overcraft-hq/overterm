@@ -76,7 +76,8 @@ pub struct Manifests {
     templates: usize,
     renamed: usize,
     /// What a person is offered to bind: see [`Guess`].
-    charts: Vec<String>,
+    /// Each with the folder it is in.
+    charts: Vec<(String, String)>,
     placed: BTreeSet<String>,
     parts_of: BTreeMap<String, usize>,
     bindable: usize,
@@ -162,6 +163,14 @@ impl Manifests {
         files
     }
 
+    /// The folder, from the checkout's top, of the chart that installs `release`: the one that
+    /// is called so, else the only one there is.
+    pub fn chart_of(&self, release: &str) -> Option<&str> {
+        let named = self.charts.iter().find(|it| it.0 == release);
+        let only = self.charts.first().filter(|_| self.charts.len() == 1);
+        named.or(only).map(|it| &*it.1)
+    }
+
     /// Whether a folder is called `name` in which there is what is to be deployed.
     pub(crate) fn has_folder(&self, name: &str) -> bool {
         self.folders.contains(name)
@@ -181,7 +190,8 @@ impl Manifests {
         // What a kustomization says holds for all that is under it.
         let named = self.objects().filter_map(|it| it.namespace.clone());
         let namespaces = if self.placed.is_empty() { named.collect() } else { self.placed.clone() };
-        let release = self.charts.first().filter(|_| self.charts.len() == 1).cloned();
+        let release = self.charts.first().filter(|_| self.charts.len() == 1);
+        let release = release.map(|it| it.0.clone());
         // One that only some of them have would hide the others.
         let part_of = self.parts_of.iter().find(|it| *it.1 == self.bindable);
         let selector = match (part_of, &release) {
@@ -239,7 +249,9 @@ impl Manifests {
         self.templates += usize::from(documents.iter().any(|it| it.is_template));
         for document in documents.into_iter().filter(|it| !it.is_template) {
             if path.rsplit('/').next() == Some("Chart.yaml") {
-                self.charts.extend(document.title.filter(|it| is_label(it)));
+                let folder = path.rsplit_once('/').map_or("", |it| it.0);
+                let title = document.title.filter(|it| is_label(it));
+                self.charts.extend(title.map(|it| (it, folder.to_owned())));
                 continue;
             }
             let of_kustomize = |version: &str| version.starts_with("kustomize.config.k8s.io/");

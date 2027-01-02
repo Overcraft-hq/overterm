@@ -5,6 +5,7 @@
 
 pub mod opened;
 pub mod reads;
+pub mod rendered;
 
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::kind::escaped;

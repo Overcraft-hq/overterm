@@ -36,12 +36,15 @@ use overterm_kube_rows::problem::{Answer as Whole, Problem, SignIn, Why};
 use overterm_kube_rows::slots::For;
 use overterm_kube_rows::wire::{Heard, Now, Occasion};
 use overterm_net::{Address, Net};
-use overterm_platform::process::{Cancel, Environment, Processes, find_program};
+use overterm_platform::process::{
+    Cancel, Command, Environment, Keep, Processes, Run, find_program,
+};
 use overterm_platform::{Folder, Platform};
 
-use crate::forward::{Failed, Forwards, Line};
+use crate::forward::{Failed, Forwards, Line, last_line};
 use crate::kubectl::locate;
 use crate::tab::Tool;
+use crate::tab::chart::{Renders, is_given};
 use crate::told::Lets;
 use crate::within::{Ended, Exec, Hears};
 use crate::{Context, Contexts, Kubectl, Only, Proxy, told};
@@ -102,6 +105,11 @@ pub trait Opens: Send + Sync + 'static {
     /// has none of it. None: it isn't there. Blocks.
     fn finds(&self, _tool: Tool) -> Option<String> {
         None
+    }
+
+    /// What `helm template` prints, run where it reaches no cluster. Blocks.
+    fn renders(&self, _it: Renders) -> Result<Vec<u8>, String> {
+        Err("Nobody renders anything here.".into())
     }
 }
 
@@ -179,6 +187,37 @@ impl Opens for Kubectls {
             Some(own) if own == found => Some(name.to_owned()),
             _ => Some(found.to_str()?.to_owned()),
         }
+    }
+
+    fn renders(&self, it: Renders) -> Result<Vec<u8>, String> {
+        let home = self.platform.folders().path(Folder::Home);
+        let helm = locate("helm", home, &self.environment, self.helm.as_deref());
+        let helm = helm.ok_or_else(|| Tool::Helm.is_missing())?;
+        let mut environment = self.environment.clone();
+        environment.retain(|name, _| is_given(name));
+        // Not even a template's `lookup` has whom to ask.
+        environment.set("KUBECONFIG", if cfg!(windows) { "NUL" } else { "/dev/null" });
+        let command = Command::new(helm, environment).args(it.words).purpose("helm template");
+        let run = Run::new(command)
+            .input(it.input)
+            .timeout(Some(it.within))
+            .keep_stdout(Keep::First(it.most + 1))
+            .keep_stderr(Keep::Last(16 << 10));
+        let finished = self.processes.run(run, &Cancel::new());
+        let finished = finished.map_err(|why| format!("helm couldn't start: {why}."))?;
+        if finished.stopped.is_some() {
+            return Err(format!("helm template wasn't done in {} s.", it.within.as_secs()));
+        }
+        if !finished.succeeded() {
+            let said = last_line(&String::from_utf8_lossy(&finished.stderr));
+            let said = said.unwrap_or_else(|| "it said nothing of why".into());
+            return Err(format!("helm template failed: {said}"));
+        }
+        if finished.stdout.len() > it.most {
+            let most = it.most >> 20;
+            return Err(format!("The chart renders to more than {most} MB: too much to compare."));
+        }
+        Ok(finished.stdout)
     }
 }
 

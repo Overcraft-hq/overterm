@@ -109,10 +109,10 @@ impl Record {
 }
 
 /// The release in an answer to [`Record::ask`].
-struct Release(Value);
+pub(super) struct Release(pub(super) Value);
 
 impl Release {
-    fn read(answer: &[u8], storage: Storage) -> Result<Self, Unread> {
+    pub(super) fn read(answer: &[u8], storage: Storage) -> Result<Self, Unread> {
         let object: Value = serde_json::from_slice(answer).map_err(|_| Unread::NoRecord)?;
         let kind = if storage == Storage::Secrets { "Secret" } else { "ConfigMap" };
         let kept = object["data"]["release"].as_str().filter(|_| object["kind"] == kind);
@@ -142,11 +142,11 @@ impl Release {
         if release.is_object() { Ok(Self(release)) } else { Err(Unread::Broken) }
     }
 
-    fn revision(&self) -> u32 {
+    pub(super) fn revision(&self) -> u32 {
         self.0["version"].as_u64().and_then(|it| it.try_into().ok()).unwrap_or(0)
     }
 
-    fn manifest(&self) -> Vec<Document<'_>> {
+    pub(super) fn manifest(&self) -> Vec<Document<'_>> {
         documents(self.0["manifest"].as_str().unwrap_or(""))
     }
 }
@@ -158,12 +158,7 @@ pub fn read(answer: &[u8], storage: Storage) -> Result<Opened, Unread> {
     let release = Release::read(answer, storage)?;
     let it = &release.0;
     let said = |value: &Value| clean(value.as_str().unwrap_or(""));
-    let (info, about) = (&it["info"], &it["chart"]["metadata"]);
-    let chart = Chart {
-        name: said(&about["name"]),
-        version: said(&about["version"]),
-        app_version: said(&about["appVersion"]),
-    };
+    let (info, chart) = (&it["info"], chart(&it["chart"]["metadata"]));
     let (mut few, mut all, mut objects) = (Mask::by_keys(), Mask::by_keys(), Mask::default());
     let nothing = Value::Null;
     let values = few.over(&it["config"], &nothing);
@@ -200,6 +195,20 @@ pub fn read(answer: &[u8], storage: Storage) -> Result<Opened, Unread> {
         secrets: objects.secrets,
         left_out,
     })
+}
+
+/// By what its `Chart.yaml` says.
+pub(super) fn chart(about: &Value) -> Chart {
+    let said = |value: &Value| match value {
+        // Written without quotes, `1.0` is a number.
+        Value::Number(it) => it.to_string(),
+        it => clean(it.as_str().unwrap_or("")),
+    };
+    Chart {
+        name: said(&about["name"]),
+        version: said(&about["version"]),
+        app_version: said(&about["appVersion"]),
+    }
 }
 
 /// What `new` has another than `old`: the person's values, then the manifest. Both are
@@ -254,11 +263,11 @@ fn laid_over(own: &Value, given: &Value) -> Value {
 }
 
 /// One of a manifest.
-struct Document<'a> {
+pub(super) struct Document<'a> {
     /// `# Source: web/templates/deployment.yaml`.
     source: Option<&'a str>,
     /// `None` where it isn't read whole.
-    object: Option<Value>,
+    pub(super) object: Option<Value>,
 }
 
 impl<'a> Document<'a> {
@@ -270,13 +279,13 @@ impl<'a> Document<'a> {
     }
 
     /// The group and the kind, where it says both.
-    fn kind(&self) -> Option<(String, String)> {
+    pub(super) fn kind(&self) -> Option<(String, String)> {
         let [version, kind, ..] = self.name();
         let group = version.split_once('/').map_or("", |it| it.0);
         (!version.is_empty() && !kind.is_empty()).then(|| (group.to_owned(), kind))
     }
 
-    fn name(&self) -> [String; 4] {
+    pub(super) fn name(&self) -> [String; 4] {
         let it = self.object.as_ref().unwrap_or(&Value::Null);
         let of = [&it["apiVersion"], &it["kind"], &it["metadata"]["namespace"]];
         let [version, kind, namespace] = of.map(|it| it.as_str().unwrap_or("").to_owned());
@@ -285,7 +294,7 @@ impl<'a> Document<'a> {
 }
 
 /// Those with something in them.
-fn documents(manifest: &str) -> Vec<Document<'_>> {
+pub(super) fn documents(manifest: &str) -> Vec<Document<'_>> {
     let mut parts: Vec<Vec<&str>> = vec![Vec::new()];
     for line in manifest.lines() {
         if line.trim_end() == "---" || line.starts_with("--- ") {
@@ -301,7 +310,7 @@ fn documents(manifest: &str) -> Vec<Document<'_>> {
 }
 
 /// A text with nothing in it that has the look of a credential.
-fn clean(text: &str) -> String {
+pub(super) fn clean(text: &str) -> String {
     scrub(&url::without_credentials(text)).into_owned()
 }
 
@@ -309,7 +318,7 @@ fn clean(text: &str) -> String {
 /// has, a credential in any text. In a release's values, which are of any shape, also what
 /// is under a key that looks so, however deep.
 #[derive(Default)]
-struct Mask {
+pub(super) struct Mask {
     by_keys: bool,
     /// The word for a value that is another in what it is compared with.
     side: Option<&'static str>,
@@ -322,11 +331,11 @@ impl Mask {
         Self { by_keys: true, ..Self::default() }
     }
 
-    fn beside(side: &'static str, by_keys: bool) -> Self {
+    pub(super) fn beside(side: &'static str, by_keys: bool) -> Self {
         Self { by_keys, side: Some(side), ..Self::default() }
     }
 
-    fn over(&mut self, value: &Value, other: &Value) -> Value {
+    pub(super) fn over(&mut self, value: &Value, other: &Value) -> Value {
         self.walk(value, other, false)
     }
 
