@@ -90,6 +90,26 @@ impl Docker {
         self.ports.as_mut()
     }
 
+    /// Forgets the ports of checkouts that were deleted, once a start: a removed worktree's
+    /// would stay taken for the others.
+    pub(crate) fn forgets_gone_ports(&mut self, cx: &mut Context<Self>) {
+        let Some(store) = self.ports().cloned() else { return };
+        if store.overrides.is_empty() {
+            return;
+        }
+        let looked = cx.background_spawn(async move { store.gone() });
+        cx.spawn(async move |this, cx| {
+            let gone = looked.await;
+            let _ = this.update(cx, |it, cx| {
+                if let Some(store) = it.ports().filter(|_| !gone.is_empty()) {
+                    store.prune(&gone);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// A test's folder for them.
     pub fn use_ports(&mut self, folder: PathBuf) {
         self.ports_folder = Some(folder);

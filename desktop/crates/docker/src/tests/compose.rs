@@ -92,6 +92,33 @@ fn group(name: &str) -> Name {
     Name::Group(format!("project:{name}"))
 }
 
+/// A removed worktree's ports are free for the others again.
+#[gpui::test]
+fn a_deleted_checkouts_ports_are_forgotten(cx: &mut TestAppContext) {
+    use overterm_docker::port_store::{Override, PortStore};
+    let mut world = world(cx);
+    let (there, gone) = (world.path("other"), world.path("removed"));
+    let mut store = PortStore::open(&world.path("ports"));
+    for folder in [&there, &gone] {
+        let kept = Override {
+            folder: folder.to_string_lossy().into_owned(),
+            project: "shop-2".into(),
+            file_name: "shop".into(),
+            base_files: Vec::new(),
+            moves: Vec::new(),
+            made: "2027-01-02T10:00:00Z".into(),
+            stamp: None,
+        };
+        store.save(kept, "services: {}\n").unwrap();
+    }
+    let hub = world.stage.hub.clone();
+    hub.update(&mut world.stage.cx, |it, cx| it.forgets_gone_ports(cx));
+    let ports = world.path("ports");
+    world.stage.until("forgotten", |_| PortStore::open(&ports).overrides.len() == 1);
+    let left = PortStore::open(&ports).overrides;
+    assert_eq!(left.into_keys().collect::<Vec<_>>(), [there.to_string_lossy()]);
+}
+
 #[gpui::test]
 fn an_up_looks_at_the_ports_and_up_on_free_ports_keeps_an_override(cx: &mut TestAppContext) {
     let mut world = world(cx);
