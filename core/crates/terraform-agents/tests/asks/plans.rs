@@ -231,6 +231,34 @@ fn what_it_starts_is_looked_at_once_more_when_it_is_its_turn() {
     }
 }
 
+/// The person marks it, or the agent writes more into it, while its plan waits in the line.
+#[test]
+fn a_root_is_judged_once_more_when_it_is_its_turn() {
+    for is_marked in [true, false] {
+        let office = office();
+        office.desk.has("envs/twin/main.tf", crate::office::S3);
+        office.desk.has("envs/twin/.terraform.lock.hcl", crate::office::LOCK);
+        office.commit();
+        office.desk.says("plan.then", "");
+        let first = office.says("tf_plan", dev());
+        office.desk.waits("plan");
+        let second = office.says("tf_plan", json!({"root": "envs/twin"}));
+        if is_marked {
+            office.production("envs/twin");
+        } else {
+            let more = "\ndata \"external\" \"x\" {\n  program = [\"sh\"]\n}\n";
+            office.desk.has("envs/twin/main.tf", &format!("{}{more}", crate::office::S3));
+        }
+        office.desk.says("plan.go", "");
+        over(&office, &first);
+        let id = over(&office, &second);
+        let said = office.says("tf_run_status", json!({"id": id}));
+        let why = if is_marked { "is production: nothing was run" } else { "plan again" };
+        has(&said, &[why]);
+        assert_eq!(office.lines().iter().filter(|line| line.starts_with("plan")).count(), 1);
+    }
+}
+
 #[test]
 fn another_worktrees_plan_is_compared_and_its_run_is_its_own() {
     let office = office();

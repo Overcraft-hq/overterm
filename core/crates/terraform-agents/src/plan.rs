@@ -69,7 +69,7 @@ impl Agents {
             self.is_no_init_going(&here, &at)?;
             let risks = here.checkout.risks(&at.folder).ok_or_else(gone)?;
             let before = self.agreed_to(&place, &backend);
-            let look = self.last_look(&here, &at);
+            let look = self.last_look(&here, &at, before.clone().unwrap_or_default());
             let foreign = self.foreign(call, &here, &at, true);
             if foreign.is_none() && before.as_ref().is_some_and(|it| risks.is_subset(it)) {
                 return self.go(call, &here, &at, place, scope, look);

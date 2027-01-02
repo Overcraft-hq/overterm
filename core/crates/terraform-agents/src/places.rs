@@ -12,9 +12,10 @@ use overterm_terraform::said::escaped;
 use overterm_terraform_run::session::Place;
 use overterm_terraform_run::{Asked, Terraform};
 
-use crate::{About, Agents, Files, Mark, Marks};
+use crate::{About, Agents, Files, Host, Mark, Marks};
 
 /// The checkout of a call, as it is now.
+#[derive(Clone)]
 pub(crate) struct Here {
     pub(crate) checkout: Checkout,
     /// Everything of Terraform's, by path.
@@ -120,12 +121,7 @@ impl Agents {
 
     /// What is said of the root at `path` now.
     pub(crate) fn at(&self, here: &Here, path: &str) -> Option<At> {
-        let root = here.checkout.root(path)?;
-        let folder = here.checkout.top().join(path);
-        let profile = self.profile.as_deref();
-        let about = here.about(path, Files::Of(&root), root.workspace.name(), profile);
-        let mark = self.host.mark(&about);
-        Some(At { path: path.to_owned(), folder, root, mark })
+        at(&*self.host, self.profile.as_deref(), here, path)
     }
 
     /// The root that a call names, or the only one there is.
@@ -160,6 +156,15 @@ impl Agents {
             .filter_map(|one| Checkout::open(one.path.as_ref(), &self.home));
         opened.filter(|one| one.top() != here.checkout.top()).collect()
     }
+}
+
+/// The root at `path`, read and judged now.
+pub(crate) fn at(host: &dyn Host, profile: Option<&str>, here: &Here, path: &str) -> Option<At> {
+    let root = here.checkout.root(path)?;
+    let folder = here.checkout.top().join(path);
+    let about = here.about(path, Files::Of(&root), root.workspace.name(), profile);
+    let mark = host.mark(&about);
+    Some(At { path: path.to_owned(), folder, root, mark })
 }
 
 impl Here {
