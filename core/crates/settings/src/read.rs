@@ -3,6 +3,8 @@
 //! names and strings, hexadecimal numbers. A name given twice keeps its first
 //! value. An empty file, or one of only comments, holds nothing.
 
+use std::ops::Range;
+
 use serde_json::{Map, Number, Value};
 
 /// Why a file couldn't be read, in words for the person who wrote it.
@@ -50,6 +52,57 @@ pub fn value(text: &str) -> Result<Option<Value>, ReadError> {
         return Err(parser.error("more after the value"));
     }
     Ok(Some(value))
+}
+
+/// A member of a file's object: its name, where the name starts, and where its value is.
+/// In bytes, as the rest.
+pub(crate) struct Member {
+    pub name: String,
+    pub start: usize,
+    pub value: Range<usize>,
+    /// Where the comma after it is, if it has one.
+    pub comma: Option<usize>,
+}
+
+/// Where a file's object opens, and its members in order, each as often as it is written.
+/// `None` for a text that has none or doesn't parse.
+pub(crate) fn members(text: &str) -> Option<(usize, Vec<Member>)> {
+    let places: Vec<usize> = text.char_indices().map(|it| it.0).chain([text.len()]).collect();
+    let mut parser = Parser { chars: text.chars().collect(), at: 0 };
+    parser.skip().ok()?;
+    let open = parser.at;
+    if parser.peek()? != '{' {
+        return None;
+    }
+    parser.at += 1;
+    let mut members = Vec::new();
+    loop {
+        parser.skip().ok()?;
+        let start = parser.at;
+        let name = match parser.peek()? {
+            '}' => return Some((places[open], members)),
+            quote @ ('"' | '\'') => parser.string(quote).ok()?,
+            c if is_name_start(c) => parser.name(),
+            _ => return None,
+        };
+        parser.skip().ok()?;
+        if parser.peek()? != ':' {
+            return None;
+        }
+        parser.at += 1;
+        parser.skip().ok()?;
+        let from = parser.at;
+        parser.value(1).ok()?;
+        let value = places[from]..places[parser.at];
+        parser.skip().ok()?;
+        let comma = (parser.peek()? == ',').then_some(places[parser.at]);
+        members.push(Member { name, start: places[start], value, comma });
+        match comma {
+            Some(_) => parser.at += 1,
+            None if parser.peek()? == '}' => {}
+            None => return None,
+        }
+    }
 }
 
 fn error(message: &str) -> ReadError {

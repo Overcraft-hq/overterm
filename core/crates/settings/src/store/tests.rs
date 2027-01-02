@@ -134,3 +134,46 @@ fn every_change_to_a_security_setting_goes_into_the_history() {
     assert_eq!(last.via.as_deref(), Some("settings.json on the Settings page"));
     assert_eq!(store.history_added(), 4);
 }
+
+/// Several on one line: the switch that is turned off is off, and the others stay, also one
+/// that Overterm doesn't know and one it can't use.
+#[test]
+fn a_change_holds_however_the_file_is_laid_out() {
+    let file = "{\"acme.unknown\": 1, \"editor.tabSize\": 3, \"notes.agentWrites\": true, \
+                \"appearance.fontSize\": \"big\"} // mine";
+    let mut store = launched(file);
+    assert!(store.set("notes.agentWrites", Some(Value::Bool(false))));
+    assert_eq!(store.value("notes.agentWrites"), Some(Value::Bool(false)));
+    assert!(store.reset(&["editor.tabSize"]));
+    assert!(!store.is_set("editor.tabSize"));
+    let text = store.files().settings.clone().unwrap();
+    assert!(!text.contains("agentWrites") && !text.contains("tabSize"), "{text}");
+    for stays in ["acme.unknown", "\"big\"", "// mine"] {
+        assert!(text.contains(stays), "{text}");
+    }
+    let again = launched(&text);
+    assert_eq!(again.value("notes.agentWrites"), Some(Value::Bool(false)));
+}
+
+/// What was refused isn't left in the file, and never taken for the person's.
+#[test]
+fn a_revert_leaves_nothing_of_the_change() {
+    for outside in [
+        "{ \"editor.tabSize\": 3, \"notes.agentWrites\": true }",
+        "{\n  \"notes.agentWrites\": true, \"editor.tabSize\": 3\n}\n",
+        "{\n  \"notes.agentWrites\": true,\n  \"editor.tabSize\": 3,\n  \"notes.agentWrites\": true\n}\n",
+    ] {
+        let mut store = launched("{ \"editor.tabSize\": 3 }");
+        store.files_mut().settings = Some(outside.into());
+        store.reload();
+        let held = store.held().clone();
+        assert!(!held.is_empty(), "{outside}");
+        store.revert(&held);
+        assert!(store.held().is_empty(), "{outside}");
+        assert_eq!(store.value("notes.agentWrites"), Some(Value::Bool(false)), "{outside}");
+        assert_eq!(store.value("editor.tabSize"), Some(Value::Int(3)), "{outside}");
+        let text = store.files().settings.clone().unwrap();
+        assert!(!text.contains("agentWrites"), "{text}");
+        assert_eq!(store.files().history.last().unwrap().kind, history::Kind::Reverted);
+    }
+}
