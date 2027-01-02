@@ -26,8 +26,18 @@ fn known(now: Instant) -> Known {
         memory: Some((14 << 30, 32 << 30)),
         pressure: None,
         rooms: vec![
-            Room { name: "Macintosh HD".into(), free: 110_000_000_000, is_low: false },
-            Room { name: "Scratch".into(), free: 4_000_000_000, is_low: true },
+            Room {
+                name: "Macintosh HD".into(),
+                free: 110_000_000_000,
+                total: 500_000_000_000,
+                is_low: false,
+            },
+            Room {
+                name: "Scratch".into(),
+                free: 4_000_000_000,
+                total: 100_000_000_000,
+                is_low: true,
+            },
         ],
         working: 2,
         waiting: 1,
@@ -200,6 +210,48 @@ fn the_menu_says_who_needs_you_and_how_the_computer_is() {
     assert_eq!((many[0].rows.len(), &*many[0].rows[8].title), (10, "and 3 more"));
 }
 
+/// How full each is, and when that is a worry.
+#[test]
+fn a_line_has_a_bar_where_its_figure_has_a_whole() {
+    let now = Instant::now();
+    let bars = |known: &Known| {
+        let menu = item_menu(known, now);
+        let rows = menu[1].rows.iter().chain(&menu[2].rows);
+        rows.map(|it| it.meter.map(|it| (it.percent, it.worry))).collect::<Vec<_>>()
+    };
+    let is = |percent, worry| Some((percent, worry));
+    use Worry::{Critical, Warning};
+    let all = known(now);
+    let wanted = [
+        is(23, Worry::None),
+        is(44, Worry::None),
+        is(78, Worry::None),
+        is(96, Critical),
+        None,
+        is(62, Worry::None),
+        None,
+    ];
+    assert_eq!(bars(&all), wanted);
+    assert_eq!(bars(&Known::default()), [None; 4]);
+    let busy = |cpu, used, pressure| {
+        let limits = vec![Limit { used: Some(("5-hour".into(), used)), ..all.limits[0].clone() }];
+        let bars = bars(&Known { cpu: Some(cpu), pressure, limits, ..all.clone() });
+        [bars[0], bars[1], bars[5]].map(|it| it.unwrap().1)
+    };
+    assert_eq!(busy(0.69, 74.0, None), [Worry::None; 3]);
+    assert_eq!(busy(0.7, 75.0, Some("warning")), [Warning; 3]);
+    assert_eq!(busy(0.9, 90.0, Some("critical")), [Critical; 3]);
+    // Memory is a worry by the system's word alone.
+    assert_eq!(busy(0.1, 1.0, None)[1], Worry::None);
+
+    let pressed = item_menu(&Known { pressure: Some("warning"), ..all.clone() }, now);
+    let mac = &pressed[1].rows;
+    assert_eq!([&mac[0], &mac[1], &mac[2], &mac[3]].map(|it| it.warns), [false, true, false, true]);
+    assert_eq!(mac[1].spoken(), "Memory 14G used of 32G, Memory pressure: warning, 44 percent");
+    assert_eq!(pressed[0].rows[2].count, Some(2));
+    assert_eq!(pressed[0].rows[2].symbol, Some("tray.full"));
+}
+
 /// What a program said of itself is there once.
 #[test]
 fn a_note_that_says_how_it_is_isnt_said_twice() {
@@ -231,7 +283,7 @@ fn an_open_menu_keeps_its_lines_as_figures_move() {
 #[test]
 fn sizes_are_short() {
     let free = |free| {
-        let rooms = vec![Room { name: "Disk".into(), free, is_low: false }];
+        let rooms = vec![Room { name: "Disk".into(), free, total: free, is_low: false }];
         texts(&Known { rooms, ..Known::default() }, Shows { disk: true, ..Shows::default() })
     };
     let sizes = [820_000_000, 4_200_000_000, 110_000_000_000, 1_200_000_000_000, 0];

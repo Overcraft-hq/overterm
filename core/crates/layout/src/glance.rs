@@ -39,6 +39,34 @@ pub fn wanted_words(all: &[Wanted]) -> String {
     parts.collect::<Vec<_>>().join(" · ")
 }
 
+/// How worried a figure looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Worry {
+    None,
+    Warning,
+    Critical,
+}
+
+/// How full something is, for a bar under its line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Meter {
+    /// 0 to 100.
+    pub percent: u32,
+    pub worry: Worry,
+}
+
+impl Meter {
+    /// A share that is a worry by itself, from these percentages on.
+    fn of(percent: u32, warning: u32, critical: u32) -> Self {
+        let worry = match percent {
+            _ if percent >= critical => Worry::Critical,
+            _ if percent >= warning => Worry::Warning,
+            _ => Worry::None,
+        };
+        Self { percent, worry }
+    }
+}
+
 /// A line of a menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
@@ -49,6 +77,11 @@ pub struct Row {
     pub detail: Option<String>,
     /// A Mac's symbol, by its name.
     pub symbol: Option<&'static str>,
+    pub meter: Option<Meter>,
+    /// The smaller line is a warning, in the colour of the bar.
+    pub warns: bool,
+    /// How many there are behind it.
+    pub count: Option<usize>,
     /// None for one that only says something.
     pub does: Option<Does>,
 }
@@ -63,7 +96,23 @@ pub enum Does {
 
 impl Row {
     fn says(id: impl Into<String>, title: impl Into<String>) -> Self {
-        Self { id: id.into(), title: title.into(), detail: None, symbol: None, does: None }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            detail: None,
+            symbol: None,
+            meter: None,
+            warns: false,
+            count: None,
+            does: None,
+        }
+    }
+
+    /// All of it, aloud: "CPU 62%, 62 percent".
+    pub fn spoken(&self) -> String {
+        let meter = self.meter.map(|it| format!("{} percent", it.percent));
+        let parts = [Some(self.title.clone()), self.detail.clone(), meter];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -182,6 +231,7 @@ pub struct Limit {
 pub struct Room {
     pub name: String,
     pub free: u64,
+    pub total: u64,
     pub is_low: bool,
 }
 
@@ -360,7 +410,8 @@ pub fn is_same_shape(one: &[Rows], other: &[Rows]) -> bool {
 
 fn needs_you(wanted: &[Wanted], now: Instant) -> Rows {
     if wanted.is_empty() {
-        let none = Row::says("none", "Nothing needs you");
+        let symbol = Some("checkmark.circle");
+        let none = Row { symbol, ..Row::says("none", "Nothing needs you") };
         return Rows { title: Some("Needs You".into()), rows: vec![none] };
     }
     let row = |it: &Wanted| {
@@ -387,9 +438,14 @@ fn needs_you(wanted: &[Wanted], now: Instant) -> Rows {
         }
     };
     let mut rows: Vec<Row> = wanted.iter().take(MOST_IN_MENU).map(row).collect();
-    rows.extend(more(wanted.len(), MOST_IN_MENU));
-    let inbox = Row::says("inbox", "Open Inbox");
-    rows.push(Row { symbol: Some("tray"), does: Some(Does::Inbox), ..inbox });
+    let more = more(wanted.len(), MOST_IN_MENU);
+    rows.extend(more.map(|it| Row { symbol: Some("ellipsis.circle"), ..it }));
+    rows.push(Row {
+        symbol: Some(item_symbol(wanted.len())),
+        count: Some(wanted.len()),
+        does: Some(Does::Inbox),
+        ..Row::says("inbox", "Open Inbox")
+    });
     Rows { title: Some(format!("Needs You — {}", wanted_words(wanted))), rows }
 }
 
@@ -400,16 +456,37 @@ fn this_mac(known: &Known) -> Rows {
     let memory = known.memory.map_or("Memory —".into(), |(used, all)| {
         format!("Memory {} used of {}", short(used, BINARY), short(all, BINARY))
     });
-    let pressure = known.pressure.map(|it| format!("Memory pressure: {it}"));
+    // By the system's word, and not by how much is used: it keeps that high on purpose.
+    let worry = match known.pressure {
+        Some("critical") => Worry::Critical,
+        Some(_) => Worry::Warning,
+        None => Worry::None,
+    };
+    let filled = known.memory.filter(|(_, all)| *all > 0);
+    let filled =
+        filled.map(|(used, all)| Meter { percent: percent(used as f64 / all as f64), worry });
     let mut rows = vec![
-        with("cpu", cpu, "cpu"),
-        Row { detail: pressure, ..with("memory", memory, "memorychip") },
+        Row {
+            meter: known.cpu.map(|it| Meter::of(percent(it), 70, 90)),
+            ..with("cpu", cpu, "cpu")
+        },
+        Row {
+            detail: known.pressure.map(|it| format!("Memory pressure: {it}")),
+            warns: known.pressure.is_some(),
+            meter: filled,
+            ..with("memory", memory, "memorychip")
+        },
     ];
     rows.extend(known.rooms.iter().enumerate().map(|(at, room)| {
         let title = format!("{}: {} available", room.name, short(room.free, DECIMAL));
         let symbol = if room.is_low { "exclamationmark.triangle" } else { "internaldrive" };
         let detail = room.is_low.then(|| "Low".to_owned());
-        Row { detail, ..with(&format!("disk {at}"), title, symbol) }
+        let worry = if room.is_low { Worry::Critical } else { Worry::None };
+        let meter = (room.total > 0).then(|| {
+            let free = room.free as f64 / room.total as f64;
+            Meter { percent: percent(1.0 - free), worry }
+        });
+        Row { detail, warns: room.is_low, meter, ..with(&format!("disk {at}"), title, symbol) }
     }));
     if known.rooms.is_empty() {
         // The same line that says it once it is read.
@@ -435,7 +512,14 @@ fn agents(known: &Known) -> Rows {
         };
         let detail = detail.into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let detail = Some(detail).filter(|it| !it.is_empty());
-        Row { detail, symbol: Some(GAUGE), ..Row::says(format!("limit {}", limit.agent), title) }
+        let used = limit.used.as_ref();
+        let meter = used.map(|(_, used)| Meter::of(percent(used / 100.0), 75, 90));
+        Row {
+            detail,
+            meter,
+            symbol: Some(GAUGE),
+            ..Row::says(format!("limit {}", limit.agent), title)
+        }
     }));
     Rows { title: Some("Agents".into()), rows }
 }

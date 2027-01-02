@@ -2504,6 +2504,11 @@ left, the agents, and New Window. A muted tab is in neither.
 - **A line leads somewhere or only says something.** The Swift app's lines for
   Activity, Disk, the usage, the clipboard and the settings come with
   those pages (`Does`). The agents' limits (`Known::limits`) are the gauge's own.
+- **A line that only says something is drawn here** (`line.rs`), in the colours of text:
+  the system's grey for a line that can't be pressed is hardly there on a menu that the
+  desktop shines through. A figure that has a whole has a bar under it, orange and then
+  red where it is a worry (`Meter`); memory's goes by the system's word for its pressure
+  and not by how much is used.
 - What stands beside it, when it is there and when the disk is said to be low
   follow the settings as they change.
 - The Dock's menu is made anew only when it says something else. GPUI keeps what
