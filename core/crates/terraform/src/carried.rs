@@ -362,7 +362,7 @@ impl<Git: Fn(&Path, &[&str]) -> Option<String>> Looks<'_, Git> {
     /// A folder that a provider's program is started in, whatever else is there.
     fn programs(&mut self, folder: &Path) -> Option<()> {
         for one in inside_of(folder)? {
-            if one.file_name().is_some_and(|it| it.to_string_lossy().starts_with(PROVIDER)) {
+            if one.file_name().is_some_and(|it| is_program(&it.to_string_lossy())) {
                 self.leads(&one)?;
             }
         }
@@ -370,17 +370,18 @@ impl<Git: Fn(&Path, &[&str]) -> Option<String>> Looks<'_, Git> {
     }
 
     /// What an init can take from a folder of the repository's. One elsewhere is the
-    /// person's.
+    /// person's, but for what its links lead back to.
     fn mirror(&mut self, at: &Path) -> Option<()> {
         let at = match at.canonicalize() {
             Ok(at) if at.is_dir() => at,
             Ok(_) => return Some(()),
             Err(error) => return is_nothing(&error).then_some(()),
         };
-        let Some(place) = self.place(&at) else { return Some(()) };
-        for (of_git, path) in self.listed(&at, &["."])? {
-            if is_in_mirror(&path) {
-                self.has(&at.join(path), &of_git, &place);
+        if let Some(place) = self.place(&at) {
+            for (of_git, path) in self.listed(&at, &["."])? {
+                if is_in_mirror(&path) {
+                    self.has(&at.join(path), &of_git, &place);
+                }
             }
         }
         self.follow(vec![(at, 1)])
@@ -422,11 +423,16 @@ fn entries(listed: &str, is_staged: bool) -> Vec<(String, String)> {
     entries.filter_map(read).collect()
 }
 
+/// By its name, in any capitals: terraform takes a packed one so.
+fn is_program(name: &str) -> bool {
+    name.to_lowercase().starts_with(PROVIDER)
+}
+
 /// Whether it is of a provider, by where it is in a mirror: packed in
 /// `host/namespace/type/terraform-provider-….zip`, or `host/namespace/type/1.0.0/platform/…`.
 fn is_in_mirror(path: &str) -> bool {
     match path.split('/').collect::<Vec<_>>()[..] {
-        [_, _, _, packed] => packed.starts_with(PROVIDER),
+        [_, _, _, packed] => is_program(packed),
         [_, _, _, version, platform, _, ..] => {
             version.starts_with(|it: char| it.is_ascii_digit()) && platform.contains('_')
         }
@@ -497,6 +503,7 @@ mod tests {
     fn what_a_mirror_has() {
         for path in [
             "registry.terraform.io/acme/thing/terraform-provider-thing_1.0.0_linux_amd64.zip",
+            "registry.terraform.io/acme/thing/TERRAFORM-PROVIDER-thing_1.0.0_linux_amd64.zip",
             "registry.terraform.io/acme/thing/1.0.0/linux_amd64/terraform-provider-thing",
             "registry.terraform.io/acme/thing/1.0.0/linux_amd64/docs/LICENSE",
         ] {
