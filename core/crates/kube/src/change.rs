@@ -280,6 +280,8 @@ pub fn is_namespace(name: &str) -> bool {
 /// Why these aren't edited as a text.
 pub const HOLDS_VALUES: &str = "Its values aren't read here to be edited, so it has no text to \
                                 edit in this version.";
+/// Why none is made from a text.
+pub const NO_NEW_SECRET: &str = "No Secret is made from a text here: its values would be typed.";
 pub const DEPLOYS_OTHERS: &str = "What a change of it does to all that it deploys isn't worked \
                                   out in this version yet, so it isn't edited from here.";
 
@@ -396,6 +398,18 @@ impl Act {
             Self::Steer(steer) => {
                 steer.is_for(kind) && served.verbs.has(Verb::Patch) && served.verbs.has(Verb::Get)
             }
+        }
+    }
+
+    /// Why no object of this kind is made there from a text. All that a new ConfigMap's text
+    /// says is the person's own, so that nothing of one is read for it.
+    pub fn refused_new(served: &Served, context: &Context) -> Option<String> {
+        let why = Self::Apply.refused(served, context);
+        let holds_values = why.as_deref() == Some(HOLDS_VALUES);
+        match &*served.kind.resource {
+            "configmaps" if holds_values => None,
+            _ if holds_values => Some(NO_NEW_SECRET.into()),
+            _ => why,
         }
     }
 

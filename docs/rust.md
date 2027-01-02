@@ -5137,7 +5137,7 @@ the object's `uid` and `resourceVersion`, so one that changed after the trial re
   Apply" as its button. On a production context they are refused.
 - A field that was taken out of the text and stays, since another owns it too, is named.
 - What Argo CD, Flux or Helm deploys says in the question what becomes of the change.
-- **Not editable**: a Secret and a ConfigMap, whose values aren't read for it, and an
+- **Not editable**: a Secret and a ConfigMap that are there, whose values aren't read for it, and an
   Application, an ApplicationSet, a Kustomization and a HelmRelease, which deploy others.
 
 **Only a person can.** `Ways::change` takes a `Confirmed` for each object, which holds the change and the
@@ -5190,8 +5190,9 @@ once. Nothing is sent by choosing one. What the cluster doesn't serve isn't offe
   256 KB at most, 100 of them. One that can't be used is in the list, with why.
 - `${namespace}` is filled in: in quotes where it is a whole value, as it is within a word.
 - One template is one object. There is none of a Secret, whose values would be typed, and a file
-  with one in it is refused. Nor of a ConfigMap, which isn't applied from the page at all.
-  *Not as in Swift*, which has both, and passes over a file that it can't read.
+  with one in it is refused. A ConfigMap is made as any other, for all that its text says is the
+  person's own; whether there is one of its name is read from its metadata, never its values.
+  *Not as in Swift*, which has a Secret's too, and passes over a file that it can't read.
 - The text stays of the kind it began as. One of its name that is there is said and left alone,
   and not even tried; it is looked for again after the yes, just before the request.
 - Between that look and the request somebody may still make one: server-side apply has no word

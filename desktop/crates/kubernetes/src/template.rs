@@ -44,9 +44,9 @@ macro_rules! own {
     };
 }
 
-/// The app's. Two more files are there, for the Swift app: a Secret's, and a ConfigMap's,
-/// which isn't applied from here either.
-const OWN: [(&str, &str); 13] = own![
+/// The app's. One more file is there, for the Swift app: a Secret's.
+const OWN: [(&str, &str); 14] = own![
+    "configmap",
     "cronjob",
     "deployment",
     "horizontalpodautoscaler",
@@ -235,7 +235,7 @@ impl Template {
     /// Why none is made there, as far as it is known.
     fn refused(&self, kinds: &[Served], context: &Context) -> Option<String> {
         match self.served(kinds) {
-            Some(served) => Act::Apply.refused(served, context),
+            Some(served) => Act::refused_new(served, context),
             None => Some(format!("This cluster serves no {}.", self.kind)),
         }
     }

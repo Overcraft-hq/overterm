@@ -91,28 +91,40 @@ impl Ways {
         text: String,
     ) -> impl Future<Output = Result<Vec<Trial>, String>> + Send + 'static {
         let (ways, context, namespace) = (self.clone(), context.clone(), namespace.to_owned());
-        async move {
-            if !context.is_writable() {
-                return Err(READ_ONLY.into());
-            }
-            let one = |written: Written| {
-                let object = format!("{} {}", written.kind.kind, written.name);
-                One { written, object, place: None, live: None, came: None }
-            };
-            let mut all: Vec<_> = objects(&text)?.into_iter().map(one).collect();
-            ways.places(&context, &namespace, &mut all).await?;
-            // It is connected by now, and a question is of this time of it.
-            let since = ways.lock().rules.since(&context.name);
-            ways.still(&context, since)?;
-            ways.lives(&context, &mut all).await;
-            let notes = ways.may_apply(&context, &mut all).await;
-            ways.dries(&context, since, notes, &mut all).await?;
-            let trial = |it: One| {
-                let nothing = || Fate::Failed("Nobody knows what would become of it.".into());
-                Trial { object: it.object, fate: it.came.unwrap_or_else(nothing) }
-            };
-            Ok(all.into_iter().map(trial).collect())
+        async move { ways.tries_each(&context, &namespace, &text, false).await }
+    }
+
+    /// The same; with `is_new` none of them may be there, and one that is isn't read.
+    async fn tries_each(
+        &self,
+        context: &Context,
+        namespace: &str,
+        text: &str,
+        is_new: bool,
+    ) -> Result<Vec<Trial>, String> {
+        if !context.is_writable() {
+            return Err(READ_ONLY.into());
         }
+        let one = |written: Written| {
+            let object = format!("{} {}", written.kind.kind, written.name);
+            One { written, object, place: None, live: None, came: None }
+        };
+        let mut all: Vec<_> = objects(text)?.into_iter().map(one).collect();
+        self.places(context, namespace, is_new, &mut all).await?;
+        // It is connected by now, and a question is of this time of it.
+        let since = self.lock().rules.since(&context.name);
+        self.still(context, since)?;
+        match is_new {
+            true => self.absent(context, &mut all).await,
+            false => self.lives(context, &mut all).await,
+        }
+        let notes = self.may_apply(context, &mut all).await;
+        self.dries(context, since, notes, &mut all).await?;
+        let trial = |it: One| {
+            let nothing = || Fate::Failed("Nobody knows what would become of it.".into());
+            Trial { object: it.object, fate: it.came.unwrap_or_else(nothing) }
+        };
+        Ok(all.into_iter().map(trial).collect())
     }
 
     /// The same of a text that makes one object of the kind that is `served`, where there is
@@ -125,7 +137,7 @@ impl Ways {
         text: String,
     ) -> impl Future<Output = Result<Tried, Untried>> + Send + 'static {
         let (ways, context, namespace) = (self.clone(), context.clone(), namespace.to_owned());
-        let refused = Act::Apply.refused(served, &context);
+        let refused = Act::refused_new(served, &context);
         let (kind, title) = (served.kind.clone(), served.name.clone());
         async move {
             if let Some(why) = refused {
@@ -140,25 +152,9 @@ impl Ways {
                 let is = &one.kind.kind;
                 return Err(format!("The text is a {is}: only a {title} is made here.").into());
             }
-            let namespace = one.namespace.as_deref().unwrap_or(&namespace).to_owned();
-            let place = Place::new(kind, &title, Some(&namespace), &one.name);
-            let object = spoken(&place);
-            let is_there = || {
-                let why = "is there already, and isn't touched: give this one another name.";
-                Untried::Why(format!("{object} {why}"))
-            };
-            match ways.look(&context, &place).await {
-                Ok(None) => {}
-                Ok(Some(_)) => return Err(is_there()),
-                Err(why) => {
-                    let why = format!("Whether {object} is there already couldn't be read: {why}");
-                    return Err(why.into());
-                }
-            }
-            let trial = ways.tries_all(&context, &namespace, text).await?.pop();
+            let trial = ways.tries_each(&context, &namespace, &text, true).await?.pop();
             match trial.map(|it| it.fate) {
-                Some(Fate::Tried(it)) if it.asked.is_new() => Ok(*it),
-                Some(Fate::Tried(_)) => Err(is_there()),
+                Some(Fate::Tried(it)) => Ok(*it),
                 Some(Fate::Failed(why) | Fate::Left(why) | Fate::Waits(why)) => Err(why.into()),
                 None => Err("Nobody knows what would become of it.".to_owned().into()),
             }
@@ -170,6 +166,7 @@ impl Ways {
         &self,
         context: &Context,
         namespace: &str,
+        is_new: bool,
         all: &mut [One],
     ) -> Result<(), String> {
         let mut versions = HashMap::<(String, String), Version>::new();
@@ -215,7 +212,11 @@ impl Ways {
             let place =
                 Place::new(served.kind.clone(), &served.name, Some(namespace), &it.written.name);
             it.object = spoken(&place);
-            it.came = Act::Apply.refused(served, context).map(Fate::Left);
+            let refused = match is_new {
+                true => Act::refused_new(served, context),
+                false => Act::Apply.refused(served, context),
+            };
+            it.came = refused.map(Fate::Left);
             it.place = Some(place);
         }
         Ok(())
@@ -242,6 +243,24 @@ impl Ways {
                 let status = Status::of_answer(code, retry, &answer.body);
                 Err(format!("{what} couldn't be read: {}.", said(&status)))
             }
+        }
+    }
+
+    /// Whether each is free to be made. One that is there is left as it is, and nothing of
+    /// it is asked for but its metadata: a ConfigMap is its values.
+    async fn absent(&self, context: &Context, all: &mut [One]) {
+        for it in all.iter_mut().filter(|it| it.is_open()) {
+            let Some(place) = &it.place else { continue };
+            let why = match self.look(context, place).await {
+                Ok(None) => continue,
+                Ok(Some(_)) => {
+                    "is there already, and isn't touched: give this one another name.".to_owned()
+                }
+                Err(why) => {
+                    format!("isn't made, as it couldn't be read whether it is there: {why}")
+                }
+            };
+            it.fails(format!("{} {why}", spoken(place)));
         }
     }
 

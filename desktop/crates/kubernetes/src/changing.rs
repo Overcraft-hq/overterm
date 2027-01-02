@@ -203,7 +203,12 @@ impl Page {
             let ways = clusters.ways()?;
             places.iter().find_map(|it| ways.refused(context, act, it))
         };
-        let refused = act.refused(served, &looks.context);
+        // One without a name is the text of an object that isn't there yet.
+        let is_new = act == Act::Apply && places.iter().all(|it| it.name.is_empty());
+        let refused = match is_new {
+            true => Act::refused_new(served, &looks.context),
+            false => act.refused(served, &looks.context),
+        };
         refused.or_else(|| act.refused_of(places.len())).or_else(known)
     }
 
