@@ -5,6 +5,7 @@
 //! who may read one of them.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use overterm_kube::inside::Entry;
 use overterm_kube::settings::Class;
@@ -16,6 +17,7 @@ use overterm_search::fuzzy_score;
 
 use crate::leading::Here;
 use crate::snippets::Fills;
+use crate::template::Template;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
@@ -29,6 +31,8 @@ pub enum Of {
     Containers,
     /// What something was before, to go back to.
     Revisions,
+    /// What a new object begins as.
+    Templates,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +50,8 @@ pub enum Choice {
     Here(Here, Box<Container>),
     /// One that a saved command wants.
     Fills(Box<Fills>, String),
+    /// Or why that one can't be used.
+    Template(Result<Arc<Template>, String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -306,6 +312,20 @@ impl Picker {
         }
     }
 
+    /// What a new object can begin as, in that order.
+    pub fn templates(items: Vec<Item>, note: String) -> Self {
+        let (checked, all) = Default::default();
+        Self {
+            of: Of::Templates,
+            items,
+            note: Some(note),
+            checked,
+            all,
+            query: String::new(),
+            index: 0,
+        }
+    }
+
     /// Another in its place: what was typed and is chosen stays.
     pub fn take(&mut self, next: Self) {
         // What was typed is first only while nothing else fits: the person chose nothing yet.
@@ -348,7 +368,11 @@ impl Picker {
                 );
                 return found;
             }
-            Of::Contexts | Of::Elsewhere { .. } | Of::Containers | Of::Revisions => return found,
+            Of::Contexts
+            | Of::Elsewhere { .. }
+            | Of::Containers
+            | Of::Revisions
+            | Of::Templates => return found,
         }
         if query.contains(',') {
             if let Some(names) = typed_namespaces(query) {

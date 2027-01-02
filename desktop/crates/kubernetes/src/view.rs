@@ -26,7 +26,6 @@ use crate::page::{Page, Shows};
 use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
 use crate::setting::NO_SETTINGS;
-use crate::template;
 
 const SIDE: f32 = 230.0;
 
@@ -626,21 +625,17 @@ impl Page {
         let mut controls = vec![wide.into_any_element()];
         controls.extend(pinned.map(IntoElement::into_any_element));
         controls.extend(scope.map(IntoElement::into_any_element));
-        // Nothing else is made here yet.
         let makes = match &*self.kind {
-            "namespaces" => Some("New namespace…  N"),
-            template::DEPLOYMENTS => Some("New Deployment from a template: its YAML  T"),
-            _ => None,
+            "namespaces" => "New namespace…  N",
+            _ => "New object from a template: its YAML  T",
         };
-        if let Some(words) = makes {
-            let new = chip("new", "New", &theme).debug_selector(|| "new".into());
-            let new = new.tooltip(tip(words, &theme));
-            let new = new.on_click(cx.listener(|this, _, window, cx| match &*this.kind {
-                "namespaces" => this.open_new(window, cx),
-                _ => this.new_deployment(cx),
-            }));
-            controls.push(new.into_any_element());
-        }
+        let new = chip("new", "New", &theme).debug_selector(|| "new".into());
+        let new = new.tooltip(tip(makes, &theme));
+        let new = new.on_click(cx.listener(|this, _, window, cx| match &*this.kind {
+            "namespaces" => this.open_new(window, cx),
+            _ => this.open_templates(window, cx),
+        }));
+        controls.push(new.into_any_element());
         let more = [filter.into_any_element(), kubectl.into_any_element()];
         controls.extend(more.into_iter().chain([export.into_any_element()]));
         Some(head(left.children(failing), controls, help))

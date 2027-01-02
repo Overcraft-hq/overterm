@@ -1,6 +1,9 @@
-//! A new Deployment: a text on the page, which goes the way of every text that is applied.
+//! A new object from a template: a text on the page, which goes the way of every text that is
+//! applied.
 
 use overterm_kube_fake::Reply;
+
+use crate::picker::Item;
 
 use super::changing::allows;
 use super::*;
@@ -42,15 +45,44 @@ impl Stage {
 
     fn opens_new(&mut self) {
         self.types("T");
+        self.takes_first();
+    }
+
+    /// The one that is chosen as the choice opens.
+    fn takes_first(&mut self) {
+        self.until("the templates are offered", |it| !it.offers().is_empty());
+        self.keys("enter");
         self.until("its text is there", |it| it.is_new());
     }
+
+    /// What there is to choose from.
+    fn offers(&mut self) -> Vec<Item> {
+        self.update(|it, _, _| match &it.over {
+            Some(Over::Picker { picker, .. }) if picker.of == Of::Templates => picker.results(),
+            _ => Vec::new(),
+        })
+    }
+
+    fn templates(&self) -> PathBuf {
+        let platform = self.clusters.read_with(&self.cx, |it, _| it.platform().clone());
+        platform.folders().path(Folder::Support).join("Kubernetes").join("Templates")
+    }
+
+    fn has_template(&self, name: &str, text: &str) {
+        std::fs::create_dir_all(self.templates()).unwrap();
+        std::fs::write(self.templates().join(name), text).unwrap();
+    }
+}
+
+fn titles(all: &[Item]) -> Vec<&str> {
+    all.iter().map(|it| &*it.title).collect()
 }
 
 #[gpui::test]
 fn a_new_deployment_is_a_text_that_is_tried_asked_and_applied_once(cx: &mut TestAppContext) {
     let mut stage = Stage::on_new("fake-dev", options(), cx);
     stage.press("new");
-    stage.until("its text is there", |it| it.is_new());
+    stage.takes_first();
     let text = stage.text();
     assert!(text.starts_with("# A new Deployment — fake-dev · namespace shop\n"), "{text}");
     assert!(text.contains("  namespace: \"shop\"\n") && !text.contains("${"), "{text}");
@@ -103,9 +135,9 @@ fn a_new_deployment_never_takes_the_place_of_another(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_new_deployment_on_production_wants_its_name(cx: &mut TestAppContext) {
     let mut stage = Stage::on_new("fake-prod", options(), cx);
-    stage.update(|it, _, cx| it.show_kind("pods", cx));
+    stage.update(|it, _, cx| it.show_section(Section::Overview, cx));
     stage.types("T");
-    assert_eq!(stage.says(), "A new Deployment begins over the list of Deployments.");
+    assert_eq!(stage.says(), "A new object begins over a list of objects.");
     stage.update(|it, _, cx| it.show_kind("deployments.apps", cx));
     stage.opens_new();
     assert!(stage.text().contains("PRODUCTION · "));
@@ -129,4 +161,76 @@ fn nothing_new_begins_on_a_read_only_context(cx: &mut TestAppContext) {
     let says = stage.says();
     assert!(says.starts_with("This context is read-only"), "{says}");
     assert!(!stage.is_new());
+}
+
+#[gpui::test]
+fn the_shown_kinds_template_is_first_and_only_what_is_served_is_offered(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_new("fake-dev", options(), cx);
+    stage.types("T");
+    stage.until("the templates are offered", |it| !it.offers().is_empty());
+    // No Secret and no ConfigMap, though both are served there.
+    assert_eq!(titles(&stage.offers()), ["Deployment", "Service"]);
+    stage.keys("escape");
+    stage.update(|it, _, cx| it.show_kind("services", cx));
+    stage.cx.run_until_parked();
+    let posts =
+        |stage: &Stage| stage.fake.requests().iter().filter(|it| it.method != "GET").count();
+    let before = posts(&stage);
+    stage.types("T");
+    stage.until("the templates are offered", |it| !it.offers().is_empty());
+    assert_eq!(titles(&stage.offers()), ["Service", "Deployment"]);
+    // Another kind than the one that shows, found by its name.
+    stage.types("deploy");
+    stage.keys("enter");
+    stage.until("its text is there", |it| it.is_new());
+    assert!(stage.text().contains("kind: Deployment\n"));
+    stage.rests();
+    assert_eq!(posts(&stage), before, "nothing is sent, and nothing reviewed");
+    assert_eq!(stage.asked("/my-app"), 0, "nor looked for");
+}
+
+#[gpui::test]
+fn a_persons_own_template_takes_the_place_of_the_apps(cx: &mut TestAppContext) {
+    let mut stage = Stage::on_new("fake-dev", options(), cx);
+    let node = "apiVersion: v1\r\nkind: Node\r\nmetadata:\r\n  name: spare\r\n  namespace: x\r\n";
+    stage.has_template("spare.yml", node);
+    let service = "apiVersion: v1\nkind: Service\nmetadata:\n  name: ours\n  \
+                   namespace: ${namespace}\n";
+    stage.has_template("service.yaml", service);
+    let secret = "---\napiVersion: v1\nkind: Secret\nmetadata: {name: key}\n";
+    stage.has_template("with-key.yaml", &format!("{service}{secret}"));
+    stage.has_template("words.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n");
+    stage.has_template("oven.yaml", "apiVersion: acme.io/v9\nkind: Oven\nmetadata: {name: a}\n");
+    stage.types("T");
+    stage.until("the templates are offered", |it| !it.offers().is_empty());
+    let offers = stage.offers();
+    let wanted =
+        ["Deployment", "Node — spare", "Service — service", "with-key.yaml", "oven", "words"];
+    assert_eq!(titles(&offers), wanted);
+    assert_eq!(offers[4].detail, "This cluster serves no Oven.");
+    assert_eq!(offers[5].detail, overterm_kube::change::HOLDS_VALUES);
+    // One that can't be used says why, and nothing begins.
+    stage.types("with-key");
+    stage.keys("enter");
+    assert!(stage.says().starts_with("with-key.yaml can't be used. It has a Secret in it"));
+    assert!(!stage.is_new() && stage.asks_it().is_none());
+    stage.types("T");
+    stage.until("the templates are offered", |it| !it.offers().is_empty());
+    stage.types("spare");
+    stage.keys("enter");
+    stage.until("its text is there", |it| it.is_new());
+    let text = stage.text();
+    assert!(text.starts_with("# A new Node — fake-dev · in no namespace\n"), "{text}");
+    assert!(!text.contains('\r'), "{text}");
+    let place = stage.update(|it, _, _| it.edit.as_ref().unwrap().place.clone());
+    assert_eq!(place.namespace, None);
+    // What is typed into it is no way around: it stays a Node.
+    stage.replaces("kind: Node", "kind: Secret");
+    stage.press("Apply…");
+    stage.until("it is said", |it| {
+        it.update(|it, _, _| it.edit.as_ref().is_some_and(|it| it.why.is_some()))
+    });
+    let why = stage.update(|it, _, _| it.edit.as_ref().unwrap().why.clone()).unwrap();
+    assert_eq!(why, "The text is a Secret: only a Node is made here.");
+    assert!(stage.sent().is_empty());
 }

@@ -1220,13 +1220,15 @@ impl Page {
             Of::Elsewhere { .. } => self.picks_elsewhere(cx),
             // Of a pod that was looked at: `Page::enter_these`.
             Of::Containers | Of::Revisions => None,
+            // Once their files are read: `Page::open_templates`.
+            Of::Templates => None,
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
             Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
-            Of::Containers | Of::Revisions => return,
+            Of::Containers | Of::Revisions | Of::Templates => return,
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -1426,6 +1428,8 @@ impl Page {
             }
             Choice::Fills(fills, name) => self.fills_container(*fills, name, window, cx),
             Choice::Here(what, it) => self.container_here(what, *it, window, cx),
+            Choice::Template(Ok(it)) => self.new_from(it, cx),
+            Choice::Template(Err(why)) => self.say(why, cx),
             Choice::Runs(runs) => {
                 let besides = match &*runs {
                     Runs::Release(..) => self.kinds_of_release(),
@@ -1680,7 +1684,7 @@ impl Page {
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
             "N" => self.open_new(window, cx),
-            "T" => self.new_deployment(cx),
+            "T" => self.open_templates(window, cx),
             "e" | "A" | "t" | "E" | "D" => {
                 if let Some(inside) = keys::inside(sign) {
                     self.enter_chosen(inside, window, cx);

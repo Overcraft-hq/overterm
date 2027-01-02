@@ -203,6 +203,7 @@ impl Page {
             Of::Elsewhere { .. } => "↩ compare with it · Esc close",
             Of::Containers => "↩ into it · Esc close",
             Of::Revisions => "↩ asks first · Esc close",
+            Of::Templates => "↩ opens its text, and nothing is sent yet · Esc close",
         };
         let note = picker.note.clone().map(|it| said(it.into()).into_any_element());
         let none = (is_empty).then(|| said("Nothing is called so.".into()).into_any_element());
