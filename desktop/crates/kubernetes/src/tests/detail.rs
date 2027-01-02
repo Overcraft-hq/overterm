@@ -561,6 +561,24 @@ fn a_deployment_is_rolled_back_in_a_terminal(cx: &mut TestAppContext) {
     assert_eq!(stage.host.typed.borrow().len(), 1);
 }
 
+/// For a drawing: what was read already, and only while the page is on screen.
+#[gpui::test]
+fn the_tree_on_screen_is_handed_over(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    let page = crate::Kubernetes(stage.page());
+    let tree = |stage: &mut Stage| stage.cx.update(|_, cx| page.shown_tree(cx));
+    assert!(tree(&mut stage).is_none());
+    stage.deployments();
+    stage.keys("down enter");
+    stage.until("its tree", |it| tree(it).is_some_and(|it| !it.root.children.is_empty()));
+    let there = tree(&mut stage).unwrap();
+    assert_eq!((&*there.root.kind, &*there.root.name), ("Deployment", "cart"));
+    let window = stage.window;
+    window.update(&mut stage.cx, |it, window, cx| it.show_panel("kubernetes", window, cx)).unwrap();
+    stage.cx.run_until_parked();
+    assert!(tree(&mut stage).is_none());
+}
+
 const TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
 
 type Ran = Rc<RefCell<Vec<(String, overterm_kube_detail::loki::Plan)>>>;

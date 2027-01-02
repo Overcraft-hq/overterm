@@ -15,6 +15,7 @@ mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
 mod document;
+mod drawings;
 #[cfg(test)]
 mod e2e;
 #[cfg(feature = "e2e")]

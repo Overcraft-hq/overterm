@@ -20,6 +20,7 @@ use overterm_window::{
 
 use crate::about::Reviews;
 use crate::book::{Book, lets_go};
+use crate::diagrams::{Diagrams, Of};
 use crate::drawn::{Format, Picture};
 use crate::hub::{Notes, TagAsked};
 use crate::inside::Inside;
@@ -56,6 +57,9 @@ pub static NOTES: About = About {
         PanelCommand { id: COPY_PNG, title: "Copy Drawing as PNG", key: None },
         PanelCommand { id: COPY_SVG, title: "Copy Drawing as SVG", key: None },
         PanelCommand { id: EXPORT_DRAWING, title: "Export Drawing…", key: None },
+        PanelCommand { id: DRAW_STACK, title: "Draw This Compose Stack", key: None },
+        PanelCommand { id: DRAW_PLAN, title: "Draw This Terraform Plan", key: None },
+        PanelCommand { id: DRAW_TREE, title: "Draw This Kubernetes Tree", key: None },
         PanelCommand { id: REVERT, title: "Undo Overterm’s Last Note Change…", key: None },
     ],
 };
@@ -76,6 +80,9 @@ const EXPORT: &str = "notes.exportPDF";
 const COPY_PNG: &str = "notes.copyDrawingPNG";
 const COPY_SVG: &str = "notes.copyDrawingSVG";
 const EXPORT_DRAWING: &str = "notes.exportDrawing";
+const DRAW_STACK: &str = "notes.drawCompose";
+const DRAW_PLAN: &str = "notes.drawPlan";
+const DRAW_TREE: &str = "notes.drawKubeTree";
 const LIVE: &str = "notes.livePreview";
 const REVERT: &str = "notes.revertLastChange";
 
@@ -153,6 +160,11 @@ impl NotesPanel {
     pub fn on_pull_request(&self, pulls: Pulls, cx: &mut App) {
         self.0.update(cx, |it, _| it.pulls = Some(pulls));
     }
+
+    /// What the window's other pages hold that can be drawn.
+    pub fn on_diagrams(&self, diagrams: Diagrams, cx: &mut App) {
+        self.0.update(cx, |it, _| it.diagrams = Some(diagrams));
+    }
 }
 
 impl Panel for NotesPanel {
@@ -203,6 +215,9 @@ impl Panel for NotesPanel {
                     COPY_PNG => it.copy_drawing(Format::Png, window, cx),
                     COPY_SVG => it.copy_drawing(Format::Svg, window, cx),
                     EXPORT_DRAWING => it.export_drawing(window, cx),
+                    DRAW_STACK => it.draw(Of::Stack, window, cx),
+                    DRAW_PLAN => it.draw(Of::Plan, window, cx),
+                    DRAW_TREE => it.draw(Of::Tree, window, cx),
                     NEW => it.ask_new_note(None, None, window, cx),
                     REVERT => it.ask_to_revert(window, cx),
                     _ => {}
@@ -265,6 +280,9 @@ pub(crate) struct Shown {
     pub files: OpenFiles,
     pub reviews: Option<Reviews>,
     pub pulls: Option<Pulls>,
+    pub diagrams: Option<Diagrams>,
+    /// One of them is being made.
+    pub is_drawing: bool,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
@@ -341,6 +359,8 @@ impl Shown {
             files,
             reviews: None,
             pulls: None,
+            diagrams: None,
+            is_drawing: false,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),

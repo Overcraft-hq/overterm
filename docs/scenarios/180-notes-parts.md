@@ -5,7 +5,7 @@ scenarios as they word it. This one says of each part how the Rust app stands to
 reading both: a line for what is asked together, and the test that holds it. How the lists here
 are read: [README](README.md).
 
-Lines: there 54 · there otherwise 6 · missing 2 · not yet 0 · left out 0 · dropped 0
+Lines: there 55 · there otherwise 6 · missing 1 · not yet 0 · left out 0 · dropped 0
 
 | Here | Means |
 |---|---|
@@ -92,7 +92,7 @@ that the rule is written and tested in `overterm-notes`, and that nothing in the
 |  | there | New Drawing where the plugin has them | `notes-view src/tests/panel.rs::a_new_drawing_is_where_the_plugin_has_them`, `notes tests/drawings.rs::the_plugins_settings_are_read_and_its_defaults_without_it` |
 |  | there | in a note and on a canvas as its picture | `notes-view src/tests/page.rs::a_drawing_in_a_note_is_handed_as_its_scene` |
 |  | there | Copy Drawing as PNG and SVG, Export Drawing… | `notes-view src/tests/about.rs::the_drawing_in_front_is_made_into_a_picture` |
-| Drawn of something | missing | Draw This Compose Stack, Terraform Plan, Kubernetes Tree | the core lays a diagram out and masks it: `notes tests/drawings.rs::what_depends_on_something_is_drawn_above_it`, `notes tests/drawings.rs::every_word_of_a_diagram_is_masked`; the pages don't hand theirs over |
+| Drawn of something | there | Draw This Compose Stack, Terraform Plan, Kubernetes Tree: what the page shows at that moment, masked, as a new drawing where the plugin has them; with nothing shown, no vault or no Mac it says why. A tree has kinds, names and the app's own words for how each is, where the Swift app adds the cluster's | `app src/drawings/tests.rs::a_plan_is_what_it_changes_and_what_that_reads`, `app src/drawings/tests.rs::a_tree_is_drawn_by_kinds_and_names_alone`, `app src/drawings/tests.rs::a_stack_is_its_services_and_what_they_wait_for`, `app src/host/tests/notes.rs::what_cannot_be_drawn_is_said`, `notes-view src/tests/diagrams.rs::what_a_page_shows_is_a_new_drawing_without_its_secrets`, `notes-view src/tests/diagrams.rs::without_a_vault_the_panel_offers_one`, `notes tests/drawings.rs::what_depends_on_something_is_drawn_above_it`, `notes tests/drawings.rs::every_word_of_a_diagram_is_masked` |
 
 ## The graph
 

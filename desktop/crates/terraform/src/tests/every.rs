@@ -12,7 +12,7 @@ use super::runs::{asks, planned, ready};
 use super::support::{Desk, Stage, production, stage};
 use crate::ROOTS;
 use crate::every_page::{EVERY, Of};
-use crate::plan::Shows;
+use crate::plan::{Plans, Shows};
 use crate::switcher::Switcher;
 
 const LOCAL: &str = "resource \"acme_disk\" \"b\" {}\n";
@@ -264,4 +264,24 @@ fn the_summary_is_copied_from_anywhere(cx: &mut TestAppContext) {
     assert!(says(&mut stage).starts_with("The summary is copied"));
     let copied = super::more::copied(&mut stage);
     assert!(copied.contains("envs/dev") && !copied.contains(super::support::SECRET), "{copied}");
+}
+
+/// For a drawing: only while it is on screen, and as an agent would read it.
+#[gpui::test]
+fn the_plan_on_screen_is_handed_over_masked(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    let plans = Plans(stage.plans.clone());
+    assert!(stage.cx.update(|_, cx| plans.shown(cx)).is_none());
+    stage.click("plan");
+    planned(&mut stage);
+    let (plan, place) = stage.cx.update(|_, cx| plans.shown(cx)).unwrap();
+    assert_eq!((&*place.root, &*place.workspace), ("envs/dev", "default"));
+    assert!(!plan.changes.is_empty());
+    assert!(!format!("{plan:?}").contains(super::support::SECRET));
+    let window = stage.window.clone();
+    stage
+        .cx
+        .update(|w, cx| window.update(cx, |it, cx| it.close_aside(crate::plan::PLAN.id, w, cx)));
+    stage.cx.run_until_parked();
+    assert!(stage.cx.update(|_, cx| plans.shown(cx)).is_none());
 }

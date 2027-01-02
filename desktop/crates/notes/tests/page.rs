@@ -618,6 +618,25 @@ $x^2$ #work
         let empty = drawing::new(true, None);
         let read = drawing::Drawing::parse(&empty, true).expect("a drawing");
         assert!(read.redrawn(scene, Encoding::Compressed, &[]).is_some());
+        // A diagram's: its title, two boxes with their links, the arrow between them and its
+        // word.
+        let of = |id: &str| drawing::Box {
+            id: id.into(),
+            lines: vec![id.into(), "create".into()],
+            link: Some("compose.yaml:3".into()),
+        };
+        let uses =
+            drawing::Arrow { from: "web".into(), to: "db".into(), label: Some("uses".into()) };
+        let diagram = drawing::Diagram::new("Plan", vec![of("web"), of("db")], vec![uses]);
+        let made =
+            ask(&hidden, &render::converted(&diagram.skeletons().into(), Encoding::Compressed));
+        let texts: Vec<_> =
+            made["texts"].as_array().expect("texts").iter().map(|it| &it["text"]).collect();
+        for words in ["Plan", "web\ncreate", "db\ncreate", "uses"] {
+            assert!(texts.contains(&&json!(words)), "{words}: {texts:?}");
+        }
+        let scene = made["scene"].as_str().expect("a scene");
+        assert!(read.redrawn(scene, Encoding::Compressed, &[]).is_some());
         let mut answer = hidden.evaluate(&render::converted(&json!([null]), Encoding::Json));
         pump_until("a refusal", || match answer.try_recv().expect("an answer") {
             Some(it) => it.is_err(),

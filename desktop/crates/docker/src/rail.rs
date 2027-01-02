@@ -10,6 +10,7 @@
 //!   page asks.
 
 use std::collections::{BTreeSet, HashSet};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use gpui::accesskit::Role;
@@ -50,7 +51,22 @@ pub static RAIL: About = About {
 const TEST_RUNS: &str = "tests";
 
 /// The panel as a window has it.
+#[derive(Clone)]
 pub struct DockerRail(pub(crate) Entity<Rail>);
+
+impl DockerRail {
+    /// The checkout in front and its stack, while the panel shows it: the project that
+    /// runs, else the one its files say. Nothing is read for it.
+    pub fn stack(&self, cx: &App) -> Option<(PathBuf, ComposeProject)> {
+        let rail = self.0.read(cx);
+        let page = rail.page.read(cx);
+        let checkout = page.checkout.clone().filter(|_| rail.is_shown)?;
+        let projects = &rail.hub.read(cx).snapshot.projects;
+        let runs = compose::projects_in(projects, &checkout.to_string_lossy()).into_iter().next();
+        let project = runs.or(page.planned.as_ref())?.clone();
+        Some((checkout, project))
+    }
+}
 
 impl Panel for DockerRail {
     fn about(&self) -> &'static About {

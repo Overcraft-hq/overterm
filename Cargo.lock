@@ -5253,6 +5253,7 @@ dependencies = [
  "overterm-info",
  "overterm-kube",
  "overterm-kube-agents",
+ "overterm-kube-detail",
  "overterm-kubernetes",
  "overterm-layout",
  "overterm-lsp",
