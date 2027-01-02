@@ -298,6 +298,32 @@ fn a_write_to_production_is_asked_with_its_name_typed(cx: &mut TestAppContext) {
     assert_eq!(stage.cx.update(|_, cx| stage.hub.read(cx).production(&collection)), None);
 }
 
+/// The marks can't be read: nobody knows that it isn't production, so it is asked.
+#[gpui::test]
+fn a_write_is_asked_while_the_marks_cant_be_read(cx: &mut TestAppContext) {
+    let server = Server::start();
+    let mut stage = stage(&server, cx);
+    pick(&mut stage, "Local");
+    let collection = stage.update(|it, _, _| it.collections[0].clone());
+    stage.cx.update(|_, cx| stage.hub.read(cx).start_with_marks("{ \"production\": [\"Sh"));
+    let request = stage.open("api/users/create.bru");
+    let words = stage.cx.update(|_, cx| crate::marks::chip_words(&stage.hub, &collection, cx));
+    assert_eq!(words, "Local · Marks Not Read");
+    stage.press("send");
+    let asked = stage.confirming().expect("asked first");
+    let scope = asked.scope.as_ref().unwrap();
+    assert!(scope.starts_with("PRODUCTION?") && scope.contains("can’t be read"), "{scope}");
+    assert_eq!(asked.typed.as_deref(), Some("Local"));
+    stage.press("say no");
+    assert!(server.asked().is_empty());
+    let said = stage
+        .cx
+        .update(|_, cx| stage.hub.update(cx, |it, cx| it.mark(false, "Local", &collection, cx)));
+    assert!(said.unwrap().contains("api-environments.unreadable-"));
+    stage.press("send");
+    stage.until("answered", |it| status(it, &request).is_some());
+}
+
 #[gpui::test]
 fn an_event_streams_events_show_as_they_come(cx: &mut TestAppContext) {
     let server = Server::start();

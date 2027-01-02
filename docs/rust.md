@@ -4397,7 +4397,10 @@ open.
 - **Production is the person's mark** (`marks`; the environment menu's Mark “…” as
   Production): kept in Overterm's folder as Swift keeps it (`api-environments.json`, by the
   collection's name and the environment's), never in the collection and never guessed from a
-  name. The chip says "· Production". A send of a method that may change something (any but
+  name. Where that file can't be read every environment counts as production, and the chip
+  says "· Marks Not Read", until the person begins the marks anew in the same menu; the file
+  is kept beside the new one, as an unreadable one of added MCP servers or of hosts whose
+  certificates aren't checked is. Else the chip says "· Production". A send of a method that may change something (any but
   GET, HEAD, OPTIONS) to it is asked first with the environment's name typed, and a run of a
   folder or a collection always; nothing is sent meanwhile.
 - **The response** (`response`): status, time, size and where it went (method, URL, the

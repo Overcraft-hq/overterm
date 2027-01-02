@@ -253,19 +253,44 @@ impl Apis {
         self.marks.borrow_mut().is_marked(environment, &collection.name)
     }
 
+    /// As it is after a start that finds `text` in the marks' file.
+    #[cfg(test)]
+    pub fn start_with_marks(&self, text: &str) {
+        let file = self.marks.borrow().file.clone();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, text).unwrap();
+        *self.marks.borrow_mut() = crate::marks::Marks::new(file);
+    }
+
+    /// Else every environment counts as production.
+    pub fn are_marks_read(&self) -> bool {
+        self.marks.borrow_mut().is_read()
+    }
+
+    /// How a production environment is named where a send to it is asked.
+    pub fn scope(&self, environment: &str, collection: &str) -> String {
+        crate::marks::scope(environment, collection, self.are_marks_read())
+    }
+
     /// Marks an environment production, or takes the mark off: in Overterm's
-    /// folder, never in the collection's files.
+    /// folder, never in the collection's files. What the person should hear of it.
     pub fn mark(
         &mut self,
         on: bool,
         environment: &str,
         collection: &Collection,
         cx: &mut Context<Self>,
-    ) {
-        if let Err(why) = self.marks.borrow_mut().set(on, environment, &collection.name) {
-            self.cannot = Some(format!("The mark couldn't be kept: {why}"));
-        }
+    ) -> Option<String> {
         cx.notify();
+        match self.marks.borrow_mut().set(on, environment, &collection.name) {
+            Ok(None) => None,
+            Ok(Some(aside)) => Some(format!(
+                "The marks begin anew. The file that couldn't be read is kept as {}: mark your \
+                 other production environments again.",
+                aside.display()
+            )),
+            Err(why) => Some(format!("The mark couldn't be kept: {why}")),
+        }
     }
 
     /// The environment picked for a collection inside `top` — the first by its root where
