@@ -36,6 +36,7 @@ mod manifest;
 mod mending;
 mod namespaces;
 mod numbers;
+mod offered;
 mod over;
 mod page;
 mod panel;

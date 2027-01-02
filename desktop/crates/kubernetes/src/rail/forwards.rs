@@ -1,14 +1,18 @@
 //! The bound checkout's set of forwards, in the panel.
 
+use std::path::PathBuf;
+
 use gpui::{
-    AnyElement, Context as Cx, Entity, Focusable as _, Subscription, Window, div, prelude::*, px,
+    AnyElement, Context as Cx, Div, Entity, Focusable as _, SharedString, Subscription, Window,
+    div, prelude::*, px,
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube_gitops::binding::Binding;
 use overterm_window::{color, status, tip};
 
 use super::Rail;
-use crate::forwards::State;
+use crate::forwards::{Kept, State};
+use crate::offered::{self, Offer};
 
 /// The name of a checkout's set, while it is typed.
 pub(super) struct Renames {
@@ -57,6 +61,19 @@ impl Rail {
         cx.notify();
     }
 
+    /// What one that runs can be made into.
+    fn offer(&self, id: u64, it: Offer, checkout: &str, cx: &mut Cx<Self>) -> Div {
+        let (name, words, why) = it.said();
+        let (page, checkout) = (self.page.clone(), PathBuf::from(checkout));
+        let does = move |_: &mut Self, _: &mut Window, cx: &mut Cx<Self>| {
+            let typed = it.clone().typed(checkout.clone());
+            page.update(cx, |page, cx| page.opens(typed, cx));
+        };
+        let pressed = self.pressed(name, words, false, does, cx);
+        let pressed = pressed.id(SharedString::from(format!("{name} {id}"))).h(px(20.0));
+        div().flex().pt(px(2.0)).child(pressed.tooltip(tip(why, &self.theme)))
+    }
+
     pub(super) fn forwards(&self, binding: &Binding, cx: &mut Cx<Self>) -> Vec<AnyElement> {
         let theme = self.theme;
         let clusters = self.clusters.clone();
@@ -86,35 +103,32 @@ impl Rail {
         if count > 0 {
             drawn.push(self.quiet(format!("{} of {count} run", stands.up)));
         }
-        drawn.extend(entries.iter().map(|entry| {
+        let row_of = |entry: &Kept| {
             let runs = clusters.forward_of(checkout, entry);
             let is_there = runs.is_some_and(|it| matches!(it.state, State::Goes(_)));
             let (goes, state) = match runs {
                 Some(it) => (&it.kept.goes, (!is_there).then(|| it.state.said())),
                 None => (&entry.goes, None),
             };
-            let ink = if is_there { color(status::DONE) } else { theme.text3 };
-            let small = || div().text_size(px(11.0)).text_color(theme.text3);
-            div()
-                .px(px(12.0))
-                .py(px(3.0))
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(div().flex_none().size(px(6.0)).rounded_full().bg(ink))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().truncate().child(goes.said()))
-                        .children(state.map(|it| small().child(it))),
-                )
-                .into_any_element()
-        }));
-        drawn.extend(stands.notes.iter().map(|it| self.quiet(it.clone())));
-        drawn.extend(clusters.unkept_sets().map(|it| self.failed(it.to_owned())));
+            let offer = runs.and_then(|it| Some((it.id, offered::offers(it, clusters)?)));
+            (goes.said(), is_there, state, offer)
+        };
+        let rows: Vec<_> = entries.iter().map(row_of).collect();
+        let mut notes: Vec<_> = stands.notes.iter().map(|it| self.quiet(it.clone())).collect();
+        notes.extend(clusters.unkept_sets().map(|it| self.failed(it.to_owned())));
         let named = stands.set.filter(|_| renames.is_none()).map(|it| it.name.clone());
         let (has_set, up, is_more) = (stands.set.is_some(), stands.up, stands.is_more);
+        for (said, is_there, state, offer) in rows {
+            let ink = if is_there { color(status::DONE) } else { theme.text3 };
+            let state = state.map(|it| div().text_size(px(11.0)).text_color(theme.text3).child(it));
+            let offer = offer.map(|(id, it)| self.offer(id, it, checkout, cx));
+            let body = div().flex_1().min_w_0().child(div().truncate().child(said));
+            let body = body.children(state).children(offer);
+            let dot = div().flex_none().size(px(6.0)).rounded_full().bg(ink);
+            let row = div().px(px(12.0)).py(px(3.0)).flex().items_center().gap(px(6.0));
+            drawn.push(row.child(dot).child(body).into_any_element());
+        }
+        drawn.extend(notes);
         let row = div().px(px(12.0)).py(px(6.0)).flex().flex_wrap().gap(px(6.0));
         let starts = (up < count).then(|| {
             let of = checkout.clone();

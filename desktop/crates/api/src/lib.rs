@@ -22,6 +22,7 @@
 //! | `run` | a folder's or a collection's requests run one after another |
 //! | `page` | what the page shows and what the person does |
 //! | `websocket` | a WebSocket request: Connect, the message composer, the transcript |
+//! | `variable` | a variable that another page has, into the environment, once it is asked |
 //! | `view` | the page and a request drawn, and the page's keys |
 //! | `panel` | the page as a window has it |
 //!
@@ -62,6 +63,7 @@ mod socket;
 #[cfg(test)]
 mod tests;
 mod tree;
+mod variable;
 mod view;
 mod websocket;
 
@@ -69,4 +71,4 @@ pub use agents::{AgentWishes, Checkout, ForAgents, agent_feature};
 pub use discovery::Ports;
 pub use hub::{Apis, Ground, Wishes};
 pub use page::read_collections;
-pub use panel::{API, ApiPanel, request_to};
+pub use panel::{API, ApiPanel, add_variable, request_to};

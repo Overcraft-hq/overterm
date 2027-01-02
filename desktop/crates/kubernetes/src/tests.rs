@@ -385,6 +385,7 @@ pub fn options() -> Options {
         follows_writes: false,
         notifies: true,
         has_databases: true,
+        has_apis: true,
         has_docker: true,
     }
 }

@@ -75,8 +75,10 @@ pub struct Options {
     pub follows_writes: bool,
     /// What bound checkouts deploy is watched while nobody looks.
     pub notifies: bool,
-    /// `database.enabled` and `docker.enabled`: their pages are there to be led to.
+    /// `database.enabled`, `api.enabled` and `docker.enabled`: their pages are there to be led
+    /// to.
     pub has_databases: bool,
+    pub has_apis: bool,
     pub has_docker: bool,
 }
 
@@ -106,6 +108,7 @@ impl Options {
             notifies: value("kubernetes.notifyOnFailure").and_then(|it| it.as_bool())
                 != Some(false),
             has_databases: value("database.enabled").and_then(|it| it.as_bool()) == Some(true),
+            has_apis: value("api.enabled").and_then(|it| it.as_bool()) == Some(true),
             has_docker: value("docker.enabled").and_then(|it| it.as_bool()) == Some(true),
             debug_image: debug_image.unwrap_or_else(|| "busybox:1.36".into()),
         }

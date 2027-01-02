@@ -469,6 +469,9 @@ impl Host for Editing {
                     told_in(workspace, home.clone(), (not, line, false), window, cx);
                 }
                 Typed::Database(found) => overterm_database_page::open_found(*found, window, cx),
+                Typed::Variable { checkout, name, value } => {
+                    overterm_api_page::add_variable(checkout, name, value, window, cx);
+                }
                 Typed::Trace { connection, trace } => {
                     overterm_database_page::open_trace(connection, trace, window, cx);
                 }

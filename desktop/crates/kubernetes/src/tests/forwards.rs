@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::TestAppContext;
+use overterm_kube::forward::{Target, To};
 use overterm_kube_fake::Reply;
 use overterm_platform::kept;
 use overterm_window::{Shade, WordIs};
@@ -10,7 +11,7 @@ use serde_json::json;
 
 use super::changing::allows;
 use super::*;
-use crate::forwards::State;
+use crate::forwards::{Goes, State, Wanted};
 use crate::page::Shows;
 
 const CART: &str = "/api/v1/namespaces/shop/pods/cart-7f9";
@@ -780,6 +781,59 @@ fn a_checkouts_forwards_are_a_set(cx: &mut TestAppContext) {
     stage.until("the set is gone", |_| {
         crate::remembered::forward_sets(&platform).unwrap().is_empty()
     });
+}
+
+/// What runs of a set is offered to the API client, or, by a database's port, to the Databases
+/// page. Nothing is written here, and no password goes along.
+#[gpui::test]
+fn what_runs_of_a_set_can_be_made_into(cx: &mut TestAppContext) {
+    let Some((mut stage, checkout)) = Stage::railed(&[], cx) else { return };
+    serves(&stage.fake);
+    stage.binds("fake-dev", "shop", &checkout);
+    stage.toggle();
+    stage.until("its pods are there", |it| !it.names().is_empty());
+    stage.keys("down");
+    stage.types("F");
+    let web = stage.goes(1).line.local;
+    stage.toggle();
+    stage.until("it can be kept", |it| it.cx.debug_bounds("keep forwards").is_some());
+    assert!(stage.cx.debug_bounds("variable of").is_none(), "of a set alone");
+    stage.press("keep forwards");
+    stage.press("variable of");
+    let last = |it: &Stage| it.host.typed.borrow().last().cloned().unwrap();
+    let Typed::Variable { checkout: of, name, value } = last(&stage) else { panic!("variable") };
+    assert_eq!((of, &*name), (checkout.top.clone(), "cart7f9Url"));
+    assert_eq!(value, format!("http://127.0.0.1:{web}"));
+    stage.press("forget forwards");
+
+    let goes = Goes {
+        target: Target { to: To::Pod, namespace: "shop".into(), name: "cart-7f9".into() },
+        remote: 5432,
+        local: overterm_kube::forward::free_port(None, &Default::default()).unwrap(),
+        is_https: false,
+    };
+    stage.clusters.update(&mut stage.cx, |it, cx| {
+        let context = it.contexts.get("fake-dev").unwrap().clone();
+        it.start_forward(Wanted { context, goes }, cx);
+    });
+    let local = stage.goes(2).line.local;
+    stage.until("it can be kept", |it| it.cx.debug_bounds("keep forwards").is_some());
+    stage.press("keep forwards");
+    assert!(stage.cx.debug_bounds("variable of").is_none());
+    stage.press("connects by");
+    let Typed::Database(found) = last(&stage) else { panic!("the form") };
+    let it = &found.connection;
+    assert_eq!((it.kind.raw(), &*it.host, it.port), ("postgres", "127.0.0.1", Some(local.into())));
+    assert_eq!((&*it.name, found.password), ("cart-7f9 · fake-dev", None));
+    assert!(it.origin.is_some(), "saved, it is started again");
+    assert_eq!(stage.asked("/secrets"), 0);
+
+    // The page it leads to is off.
+    stage.clusters.update(&mut stage.cx, |it, cx| {
+        it.set(Options { has_databases: false, ..options() }, cx);
+    });
+    stage.cx.run_until_parked();
+    assert!(stage.cx.debug_bounds("connects by").is_none());
 }
 
 /// A set says why one of it isn't there, and starts the others.

@@ -120,6 +120,11 @@ pub struct Forward {
 }
 
 impl Forward {
+    /// The pod's own port, while it listens: a Service's is often another.
+    pub fn pod_port(&self) -> Option<u16> {
+        self.line.as_ref().map(|it| it.to.port)
+    }
+
     pub fn wanted(&self) -> Option<Wanted> {
         Some(Wanted { context: self.context.clone()?, goes: self.kept.goes.clone() })
     }
