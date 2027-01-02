@@ -326,8 +326,8 @@ impl Shown {
     fn goes_on(&self, task: &Begun, pane: &Entity<TerminalPane>, cx: &mut App) {
         let Some(agent) = task.agent else { return };
         let conversation = task.session.clone().map_or(Conversation::Last, Conversation::Named);
-        let is_isolated = task.is_isolated;
-        self.0.agents.update(cx, |it, cx| it.start(pane, agent, conversation, is_isolated, cx));
+        let how = crate::agents::way_of(task.is_isolated, task.container.as_deref());
+        self.0.agents.update(cx, |it, cx| it.start(pane, agent, conversation, how, cx));
     }
 
     /// Whether it is gone. Every way to remove one asks here.
@@ -340,6 +340,7 @@ impl Shown {
         let (git, began) = (self.git(), self.0.began.clone());
         let sampler = self.0.panes.read(cx).readings().read(cx).sampler().clone();
         let is_isolated = self.0.launch.platform.is_isolated();
+        let ends = Arc::new(self.0.agents.read(cx).ends_container(worktree.clone(), cx));
         cx.spawn_in(window, async move |this, cx| {
             let mut is_gone = false;
             let gone = async {
@@ -366,7 +367,11 @@ impl Shown {
                     let tabs = tabs_in(&worktree, cx).await;
                     has_tabs(&tabs).map_or(Ok(()), Err)?;
                     let (git, agreed) = (git.clone(), losses);
-                    let removed = async move { removing::remove(&git, &agreed) };
+                    let ends = ends.clone();
+                    let removed = async move {
+                        ends.stops()?;
+                        removing::remove(&git, &agreed)
+                    };
                     match cx.background_executor().spawn(removed).await? {
                         Removed::Gone => {
                             is_gone = true;
@@ -383,7 +388,8 @@ impl Shown {
                             Some(task) => tasks.forget(&task),
                             None => Ok(()),
                         });
-                    forgotten.map_err(|it| not_kept(&it)).and(released)
+                    let removed = ends.removes();
+                    forgotten.map_err(|it| not_kept(&it)).and(released).and(removed)
                 };
                 cx.background_executor().spawn(forget).await
             };
@@ -395,6 +401,7 @@ impl Shown {
 
     fn archive(&self, worktree: PathBuf, window: &mut Window, cx: &mut Context<Workspace>) {
         let (git, began) = (self.git(), self.0.began.clone());
+        let ends = self.0.agents.read(cx).ends_container(worktree.clone(), cx);
         cx.spawn_in(window, async move |this, cx| {
             let archived = async {
                 let git = git.ok_or("There is no git on this app’s PATH.")?;
@@ -440,7 +447,11 @@ impl Shown {
                 }
                 let tabs = tabs_in(&worktree, cx).await;
                 has_tabs(&tabs).map_or(Ok(()), Err)?;
-                let does = async move { puts_away(&git, &began, &task, commits.is_some()) };
+                let does = async move {
+                    ends.stops()?;
+                    puts_away(&git, &began, &task, commits.is_some())?;
+                    ends.removes()
+                };
                 cx.background_executor().spawn(does).await
             };
             let archived = archived.await;

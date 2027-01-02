@@ -8,6 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
+use overterm_agent_container::Network;
+use overterm_agent_container::offer::Docker;
+use overterm_agents::isolation::System;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Processes};
 use overterm_platform::{App, Folder, Platform};
@@ -84,6 +87,12 @@ impl Shop {
             presets: presets(),
             clones: true,
             agents: vec![(Agent::Claude, refused("nobody has tried it")), (Agent::Codex, None)],
+            containers: Containers {
+                system: System::Mac,
+                is_mac_project: false,
+                network: Network::Open,
+                looks: Arc::new(|| Docker::Silent),
+            },
             agent: Some(Agent::Claude),
             git: self.git.clone(),
             disk: None,
@@ -198,6 +207,7 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         base: "main".into(),
         agent: Some(Agent::Claude),
         is_isolated: false,
+        container: None,
         arguments: String::new(),
         text: "Fix the cart".into(),
         setup,
@@ -257,6 +267,7 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         base: "release/2".into(),
         agent: Some(Agent::Codex),
         is_isolated: true,
+        container: None,
         arguments: "--search".into(),
         text: "Fix it on fix/cart.\nIt comes from release/2.".into(),
         setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
@@ -384,6 +395,69 @@ fn only_an_agent_that_can_be_is_isolated(cx: &mut TestAppContext) {
     stage.clicks("create");
     let request = stage.made().1;
     assert_eq!((request.agent, request.is_isolated, request.text.as_str()), (None, false, ""));
+}
+
+/// Where no container can be made it says why, and Docker is asked until one can. Nothing is
+/// made meanwhile: an agent that was to be in one isn't started outside.
+#[gpui::test]
+fn a_container_is_offered_where_docker_makes_one(cx: &mut TestAppContext) {
+    static SAID: Mutex<Docker> = Mutex::new(Docker::Silent);
+    let says = |it: Docker| *SAID.lock().unwrap() = it;
+    says(Docker::Silent);
+    let change = |offer: &mut Offer| {
+        offer.containers.looks = Arc::new(|| SAID.lock().unwrap().clone());
+        offer.containers.network = Network::Allowed;
+    };
+    let mut stage = Stage::with(change, cx);
+    stage.cx.simulate_resize(size(px(700.0), px(1400.0)));
+    stage.cx.simulate_input("fix/box");
+    let why = |stage: &mut Stage| stage.sheet.read_with(stage.cx, |it, _| it.container_problem());
+    stage.until("Docker was asked", |it| it.docker() == Some(&Docker::Silent));
+    assert!(stage.cx.debug_bounds("no container").is_some());
+    assert!(stage.cx.debug_bounds("container").is_none());
+    assert_eq!(stage.lacks(), None, "it isn't asked for");
+
+    says(Docker::Ready { has_image: false });
+    stage.sheet.update(stage.cx, |it, cx| it.looks_for_docker(cx));
+    stage.until("it is offered", |it| it.docker() == Some(&Docker::Ready { has_image: false }));
+    stage.clicks("container");
+    assert!(why(&mut stage).unwrap().contains("image isn’t built"));
+    stage.clicks("create");
+    assert!(stage.said.borrow().is_empty(), "nothing is made without it");
+    stage.clicks("build image");
+    assert!(matches!(stage.said.borrow_mut().pop(), Some(TaskEvent::Builds)));
+    says(Docker::Ready { has_image: true });
+    stage.until("it is built", |it| it.container_problem().is_none());
+
+    // Docker went away meanwhile, or another agent was chosen.
+    stage.clicks("start Codex");
+    stage.clicks("isolation");
+    assert_eq!(stage.sheet.read_with(stage.cx, |it, _| it.container()), None, "one or the other");
+    stage.clicks("container");
+    stage.sheet.read_with(stage.cx, |it, _| assert!(!it.is_isolated));
+    stage.clicks("network internet");
+    let kept = stage.sheet.read_with(stage.cx, |it, cx| it.as_kept("Box", cx));
+    assert_eq!((kept.container.as_deref(), kept.is_isolated), (Some("internet"), None));
+    stage.clicks("try several");
+    assert!(why(&mut stage).unwrap().contains("Several"));
+    stage.clicks("try several");
+    stage.clicks("create");
+    let request = stage.made().1;
+    assert_eq!((request.container.as_deref(), request.is_isolated), (Some("internet"), false));
+}
+
+/// What no engine changes: nobody is asked.
+#[gpui::test]
+fn no_engine_is_asked_where_there_can_be_no_container(cx: &mut TestAppContext) {
+    let change = |offer: &mut Offer| {
+        offer.containers.system = System::Linux;
+        offer.containers.looks = Arc::new(|| panic!("asked"));
+    };
+    let stage = Stage::with(change, cx);
+    stage.sheet.update(stage.cx, |it, cx| it.set_contained(true, cx));
+    assert!(
+        stage.sheet.read_with(stage.cx, |it, _| it.container_problem()).unwrap().contains("Linux")
+    );
 }
 
 #[gpui::test]

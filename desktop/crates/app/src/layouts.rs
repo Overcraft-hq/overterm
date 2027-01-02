@@ -146,7 +146,8 @@ fn tab_of(tab: &SavedTab, root: &str, running: &[Option<String>]) -> Tab {
         let isolation = agent
             .as_ref()
             .and_then(|it| it.isolation.as_deref())
-            .and_then(saved::Isolation::from_name);
+            // Of a container not which network: that is the next one's own.
+            .and_then(|it| saved::Isolation::from_name(it.split(':').next().unwrap_or(it)));
         let agent = agent.and_then(|it| SavedAgentName::from_name(&it.agent));
         let (context, namespace) = pin.map(|it| (it.context, it.namespace)).unzip();
         let command = running.get(at - 1).cloned().flatten().filter(|_| agent.is_none());
@@ -717,9 +718,9 @@ impl overterm_window::Left for Fresh {
         let agent =
             overterm_activity::agent::Agent::ALL.into_iter().find(|it| it.command() == saved.agent);
         let Some(agent) = agent else { return };
-        let isolated = saved.isolation.is_some();
+        let how = saved.isolation.clone().filter(|it| it != "none");
         let conversation = overterm_agents::start::Conversation::New;
-        self.0.update(cx, |it, cx| it.start(pane, agent, conversation, isolated, cx));
+        self.0.update(cx, |it, cx| it.start(pane, agent, conversation, how, cx));
     }
 }
 

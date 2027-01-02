@@ -28,7 +28,9 @@ fn breaks_the_checkout(rig: &Rig) {
 
 fn starts(rig: &Rig, agent: overterm_activity::agent::Agent, cx: &mut TestAppContext) {
     let pane = rig.front(cx);
-    rig.editing.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, true, cx));
+    rig.editing
+        .agents
+        .update(cx, |it, cx| it.start(&pane, agent, Conversation::New, way_of(true, None), cx));
     cx.run_until_parked();
 }
 
@@ -207,11 +209,11 @@ fn one_of_the_last_time_is_asked_about_alike(cx: &mut TestAppContext) {
     // A way that isn't here is none, and isn't left out unsaid.
     let file = rig.editing.launch.platform.folders().path(Folder::Support).join("session.json");
     let text = std::fs::read_to_string(&file).unwrap();
-    std::fs::write(&file, text.replace("\"sandbox\"", "\"container\"")).unwrap();
+    std::fs::write(&file, text.replace("\"sandbox\"", "\"jail\"")).unwrap();
     let rig = opened(&root, cx);
     until(cx, "it asks", |cx| asks(&rig, cx).is_some());
     let words = asks(&rig, cx).unwrap().1;
     assert!(words.contains("no such way to isolate"), "{words}");
     let session = quits(&rig, cx);
-    assert_eq!(how(&session).as_deref(), Some("container"));
+    assert_eq!(how(&session).as_deref(), Some("jail"));
 }

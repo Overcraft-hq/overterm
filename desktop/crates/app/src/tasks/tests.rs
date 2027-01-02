@@ -3,6 +3,8 @@
 
 mod asked;
 mod cluster;
+#[cfg(target_os = "macos")]
+mod container;
 mod earlier;
 mod ports;
 mod saved;
@@ -153,9 +155,12 @@ impl Rig {
     }
 
     fn with(shell: &str, cx: &mut TestAppContext) -> Self {
+        Self::on(crate::isolated(), shell, cx)
+    }
+
+    fn on(launch: overterm_terminal::Launch, shell: &str, cx: &mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
-        let launch = crate::isolated();
         let home = launch.platform.folders().make(Folder::Home).unwrap();
         let settings = launch.platform.folders().make(Folder::Settings).unwrap();
         let path = serde_json::json!({ "terraform.path": home.join("bin/terraform") });

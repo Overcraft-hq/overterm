@@ -309,7 +309,7 @@ fn a_repositorys_setup_is_kept() {
 fn a_preset_keeps_what_isnt_here_yet() {
     let old = json!({"/r/shop": [{
         "name": "All", "agent": "claude", "base": "main", "layout": "wide", "startStack": true,
-        "kubeContext": "dev", "isolation": "container", "colour": "red",
+        "kubeContext": "dev", "isolation": "jail", "colour": "red",
     }]});
     let (_folder, file) = kept("task-presets.json", &old);
     let mut presets = Presets::open(&file);
@@ -317,7 +317,7 @@ fn a_preset_keeps_what_isnt_here_yet() {
     let all = presets.of(shop).remove(0);
     let notes = all.not_here();
     let says = |word: &str| notes.iter().filter(|it| it.contains(word)).count();
-    assert_eq!(["container", "dev", "compose", "wide"].map(says), [1, 0, 1, 1], "{notes:?}");
+    assert_eq!(["jail", "dev", "compose", "wide"].map(says), [1, 0, 1, 1], "{notes:?}");
     let mut fields = Preset::new("All");
     (fields.agent, fields.base) = (Some(Agent::Codex), text("next"));
     presets.save(shop, &fields.clone().over(&all)).unwrap();
@@ -329,9 +329,18 @@ fn a_preset_keeps_what_isnt_here_yet() {
     expected["copy"] = json!([]);
     assert_eq!(read(&file)["/r/shop"][0], expected);
     fields.is_isolated = Some(true);
-    presets.save(shop, &fields.over(&all)).unwrap();
+    presets.save(shop, &fields.clone().over(&all)).unwrap();
     assert_eq!(read(&file)["/r/shop"][0]["isolation"], "sandbox");
     assert_eq!(Presets::open(&file).of(shop)[0].is_isolated, Some(true));
+    for (network, word) in [("", "container"), ("allowed", "container:allowed")] {
+        fields.is_isolated = None;
+        fields.container = Some(text(network));
+        presets.save(shop, &fields.clone().over(&all)).unwrap();
+        assert_eq!(read(&file)["/r/shop"][0]["isolation"], word);
+        let kept = Presets::open(&file).of(shop).remove(0);
+        assert_eq!((kept.container.as_deref(), kept.is_isolated), (Some(network), None));
+        assert!(kept.not_here().iter().all(|it| !it.contains("isolates")));
+    }
 }
 
 #[test]
