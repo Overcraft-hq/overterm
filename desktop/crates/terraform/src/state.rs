@@ -15,7 +15,7 @@ use overterm_terraform::opens::{Opens, opens};
 use overterm_terraform::said::escaped;
 use overterm_terraform::state::{Resource, grouped};
 use overterm_terraform_run::Terraform as Program;
-use overterm_terraform_run::session::{Contents, Place, Session};
+use overterm_terraform_run::session::{Contents, Place, Session, brings_another};
 use overterm_window::{plain, tip};
 
 use crate::card::{said, small};
@@ -54,7 +54,10 @@ impl StateRead {
         let state = program.state(root).await.map_err(|why| sentence(&why.to_string()))?;
         let listed = state.addresses().await.map_err(|why| sentence(&why.to_string()))?;
         // Of nothing there are no values to ask for.
+        let brings = || shared.carried(&place.checkout.join(&place.root), true).is_some();
         let (state, without) = match has_values {
+            // While the addresses were read, which may have waited for a lock.
+            true if brings() => (None, Some(sentence(&brings_another("read it again")))),
             true => match state.values().await {
                 Ok(values) => (Some(values), None),
                 Err(why) => (None, Some(sentence(&why.to_string()))),

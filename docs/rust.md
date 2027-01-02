@@ -5535,9 +5535,13 @@ thread that draws, and shown.
   where a mark exists that can't be ruled out. With no mark anywhere nothing is said about
   it. MARKS NOT READ is said of every root while nobody knows the marks, and while one of them
   is nothing that can be read: each counts as production, so the person is asked before a plan
-  and types the name for an apply, and an agent has none of the tools. The states that a mark has made production are written down
-  (`terraform-states.json` among what the app remembers), so that the same state under
-  another folder's name is still known after a restart.
+  and types the name for an apply, and an agent has none of the tools. A root with a
+  `writable: false` that can be read stays only planned then too; no mark gives leave. The
+  states that a mark has made production are written down (`terraform-states.json` among what
+  the app remembers), so that the same state under another folder's name is still known after
+  a restart. Which store an `s3` means is often
+  said to `init` alone: until the root's own init has said it, or its files do, its bucket and
+  key may be any store's, and a mark of one that has the same two counts.
 - **One place says what is production** (`Judge`): to the card, to the questions and to the
   tools of agents, so that none of them knows of a mark, or of a state that one has made
   production, before the others do. The runs and the session are the app's as well: a plan of
@@ -5551,7 +5555,9 @@ thread that draws, and shown.
 - **One yes to a repository's providers is for the person's runs and the agents' tools**
   (`Session::agreed`), as long as the files are the same. The question says who asks, and
   whom else the yes is for. One that was said in the editor, to providers without a
-  credential, is for the editor alone.
+  credential, is for the editor alone. A run that waits for its turn looks once more right
+  before terraform starts (`LastLook`), an agent's plan at its lock file as well: what came
+  meanwhile isn't started. An apply wants what the repository brought at its plan.
 - **An apply** is asked about in the question that `overterm-terraform-run` makes, and the
   window asks it (`Workspace::confirm`): with the name to type and the box to tick, where it
   has them. Its yes is to that question alone. All that the plan goes by is read again after

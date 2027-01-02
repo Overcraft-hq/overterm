@@ -358,7 +358,11 @@ fn agents_have_tools_of_their_own_and_terraforms(cx: &mut TestAppContext) {
 /// and reads why.
 #[gpui::test]
 fn terraforms_tools_are_off_while_nobody_knows_what_is_marked(cx: &mut TestAppContext) {
-    let odd = r#"{ "terraform.productionAccounts": ["12345678901"] }"#;
+    // What can be read beside it opens nothing.
+    let odd = r#"{
+        "terraform.productionAccounts": ["12345678901"],
+        "terraform.roots": { "envs/dev": { "writable": true }, "envs/lab": { "writable": false } }
+    }"#;
     let (_editing, _window, folder) = Stage::pane(Some(odd), None, cx);
     let agent = Agent::of(&folder.path().join("made"));
     let tools = agent.tools();

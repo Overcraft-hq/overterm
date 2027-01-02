@@ -10,7 +10,7 @@ use overterm_terraform::running::{Process, Selects};
 use overterm_terraform_run::session::{Place, PlanRun, Session};
 use overterm_terraform_run::{Ask, By, Old, Went, What, Wrote, writes_a_state};
 
-use crate::desk::Desk;
+use crate::desk::{Desk, free};
 
 const LONG: Duration = Duration::from_secs(20);
 const PLAN: &str = r#"{"format_version":"1.2","terraform_version":"1.17.1","applyable":true,
@@ -44,7 +44,8 @@ fn plan(desk: &Desk, session: &Session, folder: &str) -> PlanRun {
         workspace: "default".to_owned(),
     };
     let ask = Ask::default();
-    let run = block_on(session.plan(&terraform, &root, place, Mark::default(), &ask)).unwrap();
+    let run =
+        block_on(session.plan(&terraform, &root, place, Mark::default(), &ask, free())).unwrap();
     run.wait(LONG);
     run
 }

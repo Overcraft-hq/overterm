@@ -11,7 +11,7 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
 use overterm_terraform::disk::{Checkout, Root};
-use overterm_terraform_run::session::Session;
+use overterm_terraform_run::session::{LastLook, Session};
 use overterm_terraform_run::{Asked, Runs, Terraform};
 
 use crate::STAND_IN;
@@ -268,4 +268,9 @@ pub fn eventually(what: &str, is_it: impl Fn() -> bool) {
         assert!(Instant::now() < deadline, "{what}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Of a folder whose repository brings nothing.
+pub fn free() -> LastLook {
+    Box::new(|| Ok(None))
 }

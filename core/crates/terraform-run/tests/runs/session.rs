@@ -13,7 +13,7 @@ use overterm_terraform::stream::Status;
 use overterm_terraform_run::session::{Contents, How, Place, PlanNow, PlanRun, Session};
 use overterm_terraform_run::{Ask, By, NotShown, Opened, Scope, Went, What};
 
-use crate::desk::{Desk, SECRET, eventually};
+use crate::desk::{Desk, SECRET, eventually, free};
 
 const S3: &str =
     "terraform {\n  backend \"s3\" {\n    bucket = \"acme\"\n    key = \"net.tfstate\"\n  }\n}\n";
@@ -45,7 +45,22 @@ fn plan(desk: &Desk, session: &Session, folder: &str) -> PlanRun {
     let terraform = desk.find(&runs, folder);
     let root = desk.read(folder);
     let (place, mark) = (place(desk, folder), Mark::default());
-    block_on(session.plan(&terraform, &root, place, mark, &Ask::default())).unwrap()
+    block_on(session.plan(&terraform, &root, place, mark, &Ask::default(), free())).unwrap()
+}
+
+#[test]
+fn a_plan_that_would_start_something_else_by_its_turn_doesnt_start() {
+    let (desk, session) = (desk(), Session::default());
+    let terraform = desk.find(&desk.runs_of(&["bin"], &session), "envs/dev");
+    let root = desk.read("envs/dev");
+    let look = Box::new(|| Err("it is another: plan again".to_owned()));
+    let (place, ask) = (place(&desk, "envs/dev"), Ask::default());
+    let run = session.plan(&terraform, &root, place, Mark::default(), &ask, look);
+    let run = block_on(run).unwrap();
+    let PlanNow::Failed(failure) = run.wait(LONG) else { panic!("{:?}", run.now()) };
+    assert_eq!(failure.why, "it is another: plan again");
+    assert!(desk.calls().is_empty());
+    assert!(matches!(plan(&desk, &session, "envs/dev").wait(LONG), PlanNow::Planned(_)));
 }
 
 #[test]

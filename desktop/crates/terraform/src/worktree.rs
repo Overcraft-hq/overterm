@@ -47,7 +47,7 @@ impl Terraform {
                     let _ = begin.send(wanted.iter().map(|it| name(&it.0)).collect());
                 }
                 for (path, root) in wanted {
-                    if let Err(why) = block_on(one(&shared, &new.checkout, &path, &root)) {
+                    if let Err(why) = block_on(one(&shared, &main, &new.checkout, &path, &root)) {
                         lacks.push(format!("{} isn’t ready for validate. {why}", name(&path)));
                     }
                 }
@@ -77,10 +77,8 @@ fn wanted(main: &Listed, new: &Checkout, lacks: &mut Vec<String>) -> Vec<(String
         }
         // Of a branch without the root there is nothing to say, nor of HCP Terraform's.
         let Some(root) = new.root(path).filter(|it| no_init(it).is_none()) else { continue };
-        let Some((new, known)) = new.fetches(&here).zip(main.checkout.fetches(&there)) else {
-            continue;
-        };
-        match new.is_new_beside(&known) {
+        let Some(is_new) = is_new(&main.checkout, new, path) else { continue };
+        match is_new {
             None => wanted.push((path.clone(), root)),
             Some(why) => lacks.push(format!(
                 "{} isn’t initialised here: {why}. Init… in the Terraform panel shows what it gets.",
@@ -91,10 +89,22 @@ fn wanted(main: &Listed, new: &Checkout, lacks: &mut Vec<String>) -> Vec<(String
     wanted
 }
 
+/// What it gets in `new` that isn't in the main checkout already. `None`: nobody can say.
+fn is_new(main: &Checkout, new: &Checkout, path: &str) -> Option<Option<String>> {
+    let known = main.fetches(&main.top().join(path))?;
+    Some(new.fetches(&new.top().join(path))?.is_new_beside(&known))
+}
+
 /// Where an init leaves what it got.
 const DATA: &str = ".terraform";
 
-async fn one(shared: &Shared, new: &Checkout, path: &str, root: &Root) -> Result<(), String> {
+async fn one(
+    shared: &Shared,
+    main: &Listed,
+    new: &Checkout,
+    path: &str,
+    root: &Root,
+) -> Result<(), String> {
     let said = |why: &dyn std::fmt::Display| sentence(&why.to_string());
     let place = Place {
         checkout: new.top().to_owned(),
@@ -106,7 +116,14 @@ async fn one(shared: &Shared, new: &Checkout, path: &str, root: &Root) -> Result
         return Ok(());
     }
     let program = shared.program(&new.top().join(path), root.wanted.pin.is_some()).await?;
-    let run = shared.session.prepare(&program, root, place).await.map_err(|why| said(&why))?;
+    let (there, here) = (main.checkout.clone(), new.clone());
+    let at = path.to_owned();
+    let look = Box::new(move || match is_new(&there, &here, &at) {
+        Some(None) => Ok(None),
+        _ => Err("what it gets has changed meanwhile: Init… shows it".to_owned()),
+    });
+    let run = shared.session.prepare(&program, root, place, look).await;
+    let run = run.map_err(|why| said(&why))?;
     match run.wait(LONGEST).end {
         Some(end) => match end.how {
             How::Passed | How::Stopped | How::LetGo => Ok(()),

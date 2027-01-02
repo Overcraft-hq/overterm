@@ -45,14 +45,18 @@ fn read(settings: &Settings) -> Known {
             Marks::NotRead => None,
             Marks::Read(marked) => Some(marked.of_roots()),
         },
+        readable: settings.readable_marks().of_roots(),
         program: program(settings),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use gpui::TestAppContext;
-    use overterm_terraform::marked::Marked;
+    use overterm_terraform::disk::Root;
+    use overterm_terraform::marked::{About, Files, Marked};
 
     use super::*;
     use crate::editing::Editing;
@@ -90,6 +94,50 @@ mod tests {
         let none = of("{}", cx).marked.expect("nothing is a word too");
         assert!(none.is_nothing());
         assert!(!of(r#"{ "terraform.enabled": false }"#, cx).is_on);
+    }
+
+    /// Whatever else can't be read: a root that the person has closed stays closed, and no
+    /// other is opened by it.
+    #[gpui::test]
+    fn a_closed_root_stays_closed_beside_a_mark_that_cant_be_read(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let roots = |odd: &str| {
+            let roots = r#""envs/dev": { "writable": false }, "envs/lab": { "writable": true }"#;
+            format!(r#"{{ "terraform.roots": {{ {roots}{odd} }} "#)
+        };
+        for text in [
+            roots("") + r#", "terraform.productionPattern": "prod(?!uct)" }"#,
+            roots("") + r#", "terraform.productionAccounts": ["12"] }"#,
+            roots("") + r#", "kubernetes.contexts": { "acme": { "class": "prod" } } }"#,
+            roots(r#", "envs/live": { "class": "prod" }"#) + "}",
+            roots(r#", "envs/live": { "writable": "no" }"#) + "}",
+        ] {
+            let editing = cx.update(|cx| Editing::isolated_with(Some(&text), cx));
+            assert_eq!(editing.settings.read_with(cx, |it, _| it.marks()), Marks::NotRead);
+            let judge = editing.terraform.read_with(cx, |it, _| it.judge().clone());
+            assert!(judge.marked().is_none(), "{text}");
+            let empty = Root::default();
+            let mark = |root| {
+                let about = About {
+                    checkout: Path::new("/nowhere"),
+                    root,
+                    workspace: None,
+                    files: Files::Of(&empty),
+                    var_files: &[],
+                    profile: None,
+                    is_terragrunts: false,
+                    states: &[],
+                };
+                judge.judge(&about).mark()
+            };
+            for (root, is_writable) in
+                [("envs/dev", Some(false)), ("envs/lab", None), ("envs/live", None)]
+            {
+                let mark = mark(root);
+                assert!(mark.is_production && mark.is_not_known, "{root}: {text}");
+                assert_eq!(mark.is_writable, is_writable, "{root}: {text}");
+            }
+        }
     }
 
     #[gpui::test]

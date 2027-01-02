@@ -57,7 +57,7 @@ fn what_is_production_is_what_swift_says_is() {
         let checkout = Path::new("/work/acme");
         let workspace = input["workspace"].as_str().unwrap_or("default");
         let states = input["states"].as_array().into_iter().flatten().map(backend);
-        let states = states.map(|it| it.identity(workspace, &checkout.join(path)).unwrap());
+        let states = states.map(|it| it.identity(workspace, &checkout.join(path)).unwrap().into());
         let states: Vec<_> = states.collect();
         let mut backends = input["backends"].as_array().into_iter().flatten().map(backend);
         let providers = input["providers"].as_array().into_iter().flatten();

@@ -12,11 +12,11 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{Folder, Folders, Platform};
 use overterm_terraform::backend::Identity;
 use overterm_terraform::carried::{self, Carried};
-use overterm_terraform::marked::{About, By, Judged, Marked, States};
+use overterm_terraform::marked::{About, By, Judged, Marked, Reached, States};
 use overterm_terraform::running::Running;
 use overterm_terraform::version::Version;
 use overterm_terraform_run::environment;
-use overterm_terraform_run::session::Session;
+use overterm_terraform_run::session::{LastLook, Session, brings_another};
 use overterm_terraform_run::{Asked, Finding, Runs, Terraform as Program};
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +35,9 @@ pub struct Known {
     /// `None` until they are read, and while the person hasn't said yet whether they are
     /// theirs.
     pub marked: Option<Marked>,
+    /// Where they aren't: what can be read of them all the same. It holds back, and gives no
+    /// leave.
+    pub readable: Marked,
     /// The terraform that is set.
     pub program: Option<PathBuf>,
 }
@@ -68,8 +71,9 @@ pub(crate) struct Shared {
 /// the same one, and any thread may ask.
 #[derive(Clone)]
 pub struct Judge {
-    /// `None` while they aren't read, and while one of them is nothing that can be read.
-    marked: Arc<Mutex<Option<Arc<Marked>>>>,
+    /// `Err` while they aren't read, and while one of them is nothing that can be read: with
+    /// those that can be.
+    marked: Arc<Mutex<Result<Arc<Marked>, Arc<Marked>>>>,
     states: Arc<Mutex<Option<States>>>,
     /// Held while they are written: the last to get it writes the latest.
     writing: Arc<Mutex<()>>,
@@ -81,6 +85,11 @@ pub struct Judge {
 struct Kept {
     backend: String,
     location: String,
+    /// The two aren't in what an earlier version wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    in_any_store: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    awaits_init: Option<String>,
     by: Mark,
 }
 
@@ -116,7 +125,7 @@ impl Terraform {
             environment,
             program: Arc::default(),
             judge: Judge {
-                marked: Arc::default(),
+                marked: Arc::new(Mutex::new(Err(Arc::default()))),
                 states: Arc::default(),
                 writing: Arc::default(),
                 folders: platform.folders().clone(),
@@ -125,7 +134,8 @@ impl Terraform {
             looks,
             stamps: Arc::default(),
         };
-        shared.say(known.marked, known.program);
+        let is_on = known.is_on;
+        shared.say(known);
         let runs = shared.runs.clone();
         // Those of an app that was killed.
         cx.background_executor().spawn(async move { drop(runs.clear_plans()) }).detach();
@@ -147,21 +157,25 @@ impl Terraform {
                 });
             })
             .detach();
-            Self { shared, is_on: known.is_on, finding: None }
+            Self { shared, is_on, finding: None }
         })
     }
 
     /// The settings are others.
     pub fn set(&mut self, known: Known, cx: &mut Context<Self>) {
         self.is_on = known.is_on;
-        self.shared.say(known.marked, known.program);
+        self.shared.say(known);
         cx.notify();
     }
 
     /// What it goes by.
     pub fn knows(&self) -> Known {
-        let marked = self.shared.judge.marked().as_deref().cloned();
-        Known { is_on: self.is_on, marked, program: lock(&self.shared.program).clone() }
+        let (marked, readable) = match &*lock(&self.shared.judge.marked) {
+            Ok(marked) => (Some(Marked::clone(marked)), Marked::default()),
+            Err(readable) => (None, Marked::clone(readable)),
+        };
+        let program = lock(&self.shared.program).clone();
+        Known { is_on: self.is_on, marked, readable, program }
     }
 
     /// For whoever else asks what is production.
@@ -180,8 +194,8 @@ impl Terraform {
 }
 
 impl Shared {
-    fn say(&self, marked: Option<Marked>, program: Option<PathBuf>) {
-        self.judge.set(marked);
+    fn say(&self, Known { marked, readable, program, .. }: Known) {
+        self.judge.set(marked, readable);
         *lock(&self.program) = program;
     }
 
@@ -204,11 +218,24 @@ impl Shared {
     /// where the person hasn't agreed to them. What `reaches` something has the person's
     /// variables, and so their settings.
     pub fn carried(&self, folder: &Path, reaches: bool) -> Option<Carried> {
+        self.brought(folder, reaches).filter(|it| !self.session.agreed().has(it))
+    }
+
+    /// The same, whether they have agreed to them or not.
+    pub fn brought(&self, folder: &Path, reaches: bool) -> Option<Carried> {
         let settings = if reaches { self.settings() } else { Vec::new() };
         let settings = settings.iter().map(PathBuf::as_path);
         let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
-        let found = carried::carried(folder, false, settings, git);
-        found.filter(|it| !self.session.agreed().has(it))
+        carried::carried(folder, false, settings, git)
+    }
+
+    /// Of a plan in `folder`.
+    pub fn last_look(&self, folder: &Path) -> LastLook {
+        let (shared, folder) = (self.clone(), folder.to_owned());
+        Box::new(move || match shared.brought(&folder, true) {
+            Some(it) if !shared.session.agreed().has(&it) => Err(brings_another("plan again")),
+            brought => Ok(brought),
+        })
     }
 
     /// The same of what an init in `folder` would take from the repository.
@@ -246,20 +273,26 @@ impl Shared {
 }
 
 impl Judge {
-    fn set(&self, marked: Option<Marked>) {
-        let marked = marked.filter(|it| it.misread().is_none());
-        *lock(&self.marked) = marked.map(Arc::new);
+    fn set(&self, marked: Option<Marked>, readable: Marked) {
+        *lock(&self.marked) = match marked {
+            Some(marked) if marked.misread().is_none() => Ok(Arc::new(marked)),
+            misread => Err(Arc::new(misread.unwrap_or(readable))),
+        };
     }
 
     /// `None`: any root may be marked.
     pub fn marked(&self) -> Option<Arc<Marked>> {
-        lock(&self.marked).clone()
+        lock(&self.marked).as_ref().ok().cloned()
     }
 
     /// What is said of a root now, with the states that are known for production: those of
     /// `root` count for nothing. It asks the disk, so not where a window is drawn.
     pub fn judge(&self, root: &About<'_>) -> Judged {
-        let Some(marked) = self.marked() else { return Judged::not_read() };
+        let marked = lock(&self.marked).clone();
+        let marked = match marked {
+            Ok(marked) => marked,
+            Err(readable) => return readable.while_not_read(root),
+        };
         self.learns(&marked, root);
         let states = self.with_states(|states| states.under(&marked));
         marked.judge(&About { states: &states, ..*root })
@@ -275,11 +308,10 @@ impl Judge {
     /// What is new is written down.
     fn learns(&self, marked: &Marked, root: &About<'_>) {
         // The disk is asked with nothing held: one that sleeps would keep the others.
-        let mut own = States::default();
-        own.learn(marked, root);
+        let own = States::of(marked, root);
         let is_new = self.with_states(|states| {
             let before = states.clone();
-            own.iter().for_each(|(state, by)| states.keep(state.clone(), by.clone()));
+            states.also(own, root);
             *states != before
         });
         if is_new {
@@ -298,14 +330,16 @@ impl Judge {
 }
 
 impl Kept {
-    fn of((state, by): (&Identity, &By)) -> Self {
+    fn of((reached, by): (&Reached, &By)) -> Self {
         let by = match by.clone() {
             By::Root(it) => Mark::Root(it),
             By::Pattern(it) => Mark::Pattern(it),
             By::Account(it) => Mark::Account(it),
             By::Context(it) => Mark::Context(it),
         };
-        Self { backend: state.backend.clone(), location: state.location.clone(), by }
+        let Reached { state, in_any_store, awaits_init } = reached.clone();
+        let awaits_init = awaits_init.map(|folder| folder.to_string_lossy().into_owned());
+        Self { backend: state.backend, location: state.location, in_any_store, awaits_init, by }
     }
 }
 
@@ -314,14 +348,16 @@ fn read(folders: &Folders) -> States {
     let kept = std::fs::read(folders.path(Folder::Support).join(STATES)).ok();
     let kept: Option<Vec<Kept>> = kept.and_then(|it| serde_json::from_slice(&it).ok());
     let mut states = States::default();
-    for Kept { backend, location, by } in kept.unwrap_or_default() {
+    for Kept { backend, location, in_any_store, awaits_init, by } in kept.unwrap_or_default() {
         let by = match by {
             Mark::Root(it) => By::Root(it),
             Mark::Pattern(it) => By::Pattern(it),
             Mark::Account(it) => By::Account(it),
             Mark::Context(it) => By::Context(it),
         };
-        states.keep(Identity { backend, location }, by);
+        let state = Identity { backend, location };
+        let awaits_init = awaits_init.map(PathBuf::from);
+        states.keep(Reached { state, in_any_store, awaits_init }, by);
     }
     states
 }
@@ -329,7 +365,8 @@ fn read(folders: &Folders) -> States {
 /// The whole of it or nothing, whatever stops the app meanwhile. Nobody else can read it.
 fn write(folders: &Folders, mut kept: Vec<Kept>) -> std::io::Result<()> {
     kept.sort_by(|one, other| {
-        (&one.backend, &one.location).cmp(&(&other.backend, &other.location))
+        let key = |it: &Kept| (it.backend.clone(), it.location.clone(), it.awaits_init.clone());
+        key(one).cmp(&key(other))
     });
     let folder = folders.make(Folder::Support)?;
     let mut new = tempfile::NamedTempFile::new_in(&folder)?;
@@ -338,4 +375,30 @@ fn write(folders: &Folders, mut kept: Vec<Kept>) -> std::io::Result<()> {
     new.as_file().sync_data()?;
     new.persist(folder.join(STATES))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_written_down_is_read_again_an_earlier_versions_too() {
+        let platform = Platform::isolated(overterm_platform::App::OVERTERM).unwrap();
+        let state = Identity { backend: "s3".into(), location: "acme/net".into() };
+        let (in_any_store, awaits_init) = (Some("acme/net".into()), Some("/work/net".into()));
+        let mut states = States::default();
+        states.keep(
+            Reached { state: state.clone(), in_any_store, awaits_init },
+            By::Root("net".into()),
+        );
+        let kept = states.iter().map(Kept::of).collect();
+        write(platform.folders(), kept).unwrap();
+        assert_eq!(read(platform.folders()), states);
+
+        let old = r#"[{"backend":"s3","location":"acme/net","by":{"root":"net"}}]"#;
+        std::fs::write(platform.folders().path(Folder::Support).join(STATES), old).unwrap();
+        let mut states = States::default();
+        states.keep(state.into(), By::Root("net".into()));
+        assert_eq!(read(platform.folders()), states);
+    }
 }

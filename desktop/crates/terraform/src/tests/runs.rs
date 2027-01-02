@@ -1,11 +1,13 @@
 //! A plan from the press to its rows, and an apply from the press to its end.
 
 use gpui::TestAppContext;
-use overterm_terraform::marked::Marked;
+use overterm_terraform::marked::{Marked, Set};
 use overterm_terraform_run::ApplyHow;
+use overterm_terraform_run::session::PlanNow;
 use overterm_window::Confirmation;
 
-use super::support::{Desk, SECRET, Stage, production, stage};
+use super::support::{Desk, S3, SECRET, Stage, production, stage};
+use crate::jobs::Job;
 use crate::lines::Line;
 use crate::plan::Shows;
 
@@ -38,7 +40,7 @@ pub fn asked(stage: &mut Stage) -> Confirmation {
 }
 
 /// The person marks something else meanwhile.
-fn is_marked(stage: &mut Stage, marked: Marked) {
+pub fn is_marked(stage: &mut Stage, marked: Marked) {
     let (known, app) = (stage.desk.known(Some(marked)), stage.app.clone());
     stage.cx.update(|_, cx| app.update(cx, |it, cx| it.set(known, cx)));
 }
@@ -162,6 +164,47 @@ fn providers_that_came_with_the_repository_are_named(cx: &mut TestAppContext) {
     assert!(asks(&mut stage).is_none());
 }
 
+/// The line can be long: what came while it waited, nobody has said yes to.
+#[gpui::test]
+fn what_comes_with_the_repository_while_a_plan_waits_isnt_started(cx: &mut TestAppContext) {
+    let twin = |desk: &Desk| desk.has("envs/twin/main.tf", &S3.replace("net", "dev"));
+    let Some(mut stage) = ready(cx, Marked::default(), twin) else { return };
+    stage.desk.says("plan.then", "");
+    stage.click("plan");
+    stage.until("it runs", |it| {
+        it.plans(|it, _, cx| it.session(cx).all_plans().iter().any(|it| it.stopper().is_some()))
+    });
+    stage.open("envs/twin");
+    stage.click("plan");
+    stage.until("it waits", |it| it.plans(|it, _, cx| it.session(cx).all_plans().len() == 2));
+    stage.desk.has("envs/twin/.terraform/providers/x/provider", "one");
+    stage.desk.says("plan.go", "");
+    stage.until("both are over", |it| {
+        it.plans(|it, _, cx| it.session(cx).all_plans().iter().all(|it| it.is_over()))
+    });
+    let both = stage.plans(|it, _, cx| it.session(cx).all_plans());
+    let PlanNow::Failed(failure) = both[0].now() else { panic!("{:?}", both[0].now()) };
+    assert!(
+        failure.why.contains("isn't what was agreed to") && failure.why.ends_with("plan again")
+    );
+    assert!(matches!(both[1].now(), PlanNow::Planned(_)));
+}
+
+#[gpui::test]
+fn what_came_with_the_repository_since_the_plan_holds_it_back(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    stage.click("plan");
+    planned(&mut stage);
+    stage.click("apply");
+    asked(&mut stage);
+    stage.desk.has("envs/dev/.terraform/providers/x/provider", "one");
+    stage.click("say yes");
+    stage.until("it is refused", |it| it.plans(|it, _, _| !it.is_applying));
+    let said = stage.plans(|it, _, _| it.says.clone().unwrap());
+    assert!(said.contains("the repository brings") && said.contains("plan again"), "{said}");
+    assert_eq!(applies(&mut stage), 0);
+}
+
 #[gpui::test]
 fn what_changed_since_the_plan_holds_it_back(cx: &mut TestAppContext) {
     let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
@@ -207,6 +250,34 @@ fn a_root_that_is_marked_while_it_was_asked_is_planned_again(cx: &mut TestAppCon
     let said = stage.plans(|it, _, _| it.says.clone().unwrap());
     assert!(said.contains("counts as production") && said.contains("plan it again"), "{said}");
     assert_eq!(applies(&mut stage), 0);
+}
+
+/// Another mark is nothing that can be read: that takes nothing from this one.
+#[gpui::test]
+fn a_closed_root_isnt_written_while_the_marks_arent_read(cx: &mut TestAppContext) {
+    let only = Set { is_production: false, is_writable: Some(false) };
+    let only = Marked::new([("envs/dev".to_owned(), only)], "prod(?!uct)", [], []);
+    let has = |desk: &Desk| desk.has("envs/dev/net.tftest.hcl", "run \"makes\" {}\n");
+    let Some(mut stage) = ready(cx, only, has) else { return };
+    let app = stage.app.clone();
+    stage.cx.update(|_, cx| assert!(app.read(cx).judge().marked().is_none()));
+    stage.click("plan");
+    asked(&mut stage);
+    stage.click("say yes");
+    planned(&mut stage);
+    stage.plans(|it, window, cx| it.apply(window, cx));
+    stage.until("it is refused", |it| it.plans(|it, _, _| it.says.is_some()));
+    let said = stage.plans(|it, _, _| it.says.clone().unwrap());
+    assert!(said.contains("only planned"), "{said}");
+
+    let (roots, job) = (stage.roots.clone(), Job::Test(None));
+    stage.cx.update(|window, cx| roots.update(cx, |it, cx| it.run(job, window, cx)));
+    stage.until("it is refused", |it| {
+        it.plans(|it, _, _| match &it.shows {
+            Shows::Refused(_, why) => why.contains("nothing is written in this root"),
+            _ => false,
+        })
+    });
 }
 
 /// By another mark now: the question is another, and wants the name anew.

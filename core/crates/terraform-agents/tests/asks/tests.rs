@@ -94,6 +94,23 @@ fn a_root_that_is_closed_while_the_person_reads_is_left_alone() {
     assert!(office.lines().is_empty());
 }
 
+/// After the yes as well: until terraform is found a mark may have come.
+#[test]
+fn a_root_that_is_marked_while_terraform_is_looked_for_is_left_alone() {
+    let marks = [
+        (Mark { is_production: true, ..Mark::default() }, "envs/dev is production"),
+        (Mark { is_writable: Some(false), ..Mark::default() }, "writable"),
+    ];
+    for (it, says) in marks {
+        let office = office("");
+        let mark = office.marker();
+        office.meanwhile(move || mark("envs/dev", it));
+        has(&office.refuses("tf_test", dev()), &[says, "nothing was run"]);
+        assert_eq!(office.asked().len(), 1);
+        assert!(office.lines().is_empty());
+    }
+}
+
 #[test]
 fn real_things_are_made_only_where_they_may_be() {
     let office = office("");

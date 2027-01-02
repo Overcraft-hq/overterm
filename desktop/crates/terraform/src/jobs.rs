@@ -177,10 +177,28 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
             if yes.as_ref() != Some(&told) {
                 return Ok(Went::Asks(Box::new(question), told));
             }
-            let run = shared.session.init(&program().await?, &root, place, settings).await;
+            // The line can be long, and what it gets is another by another's hand.
+            let look = {
+                let (shared, overview, folder) = (shared.clone(), overview.clone(), folder.clone());
+                let agreed = told.fetches;
+                Box::new(move || {
+                    let gets = overview.checkout.fetches(&folder);
+                    match gets == agreed && shared.before_init(&folder).is_none() {
+                        true => Ok(None),
+                        false => {
+                            Err("what it gets isn't what was agreed to: nothing was run, init \
+                                      again"
+                                .to_owned())
+                        }
+                    }
+                })
+            };
+            let run = shared.session.init(&program().await?, &root, place, settings, look).await;
             run.map(Went::Init).map_err(|why| said(&why))
         }
         Job::Validate => {
+            // First: it may take long to find, and nothing starts long after the look.
+            let program = program().await?;
             if let Some(carried) = shared.carried(&folder, false) {
                 let question = Question {
                     title: format!("Start the providers of {}?", name(path)),
@@ -200,9 +218,10 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
                 let told = Told { carried: Some(carried), ..Told::default() };
                 return Ok(Went::Asks(Box::new(question), told));
             }
-            program().await?.validate().await.map(Went::Checked).map_err(|why| said(&why))
+            program.validate().await.map(Went::Checked).map_err(|why| said(&why))
         }
         Job::State | Job::Values => {
+            let program = program().await?;
             let carried = shared.carried(&folder, true);
             if *job == Job::Values
                 && let Some(carried) = carried
@@ -226,7 +245,7 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
                 return Ok(Went::Asks(Box::new(question), told));
             }
             let has_values = carried.is_none();
-            let read = StateRead::read(shared, &program().await?, &root, place, has_values).await;
+            let read = StateRead::read(shared, &program, &root, place, has_values).await;
             read.map(Went::State)
         }
         Job::Test(only) => {
@@ -236,6 +255,11 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
             if let Some(why) = no_test(&root) {
                 return Err(said(&why));
             }
+            // First: it may take long to find. All that is looked at here is so right before
+            // the test starts, and the person may have marked the root since.
+            let program = program().await?;
+            let judged = overview.judge(shared, path, None, &named);
+            let is_production = judged.mark().is_production;
             let tests = checkout.tests(&folder, only.as_deref());
             let tests = tests.filter(|it| !it.files.is_empty());
             let reaches = tests.ok_or("There is no such test here any more.")?.reaches();
@@ -252,7 +276,6 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
                 let question = test_question(&told, &judged, &place);
                 return Ok(Went::Asks(Box::new(question), told));
             }
-            let program = program().await?;
             // It reads once more what they reach, and refuses what wasn't said.
             let run = shared.session.test(
                 &program,

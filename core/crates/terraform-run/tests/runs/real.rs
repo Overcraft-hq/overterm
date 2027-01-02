@@ -25,7 +25,7 @@ use overterm_terraform_run::{
 };
 use serde_json::Value;
 
-use crate::desk::Desk;
+use crate::desk::{Desk, free};
 
 const ROOT: &str = "envs/dev";
 const LONG: Duration = Duration::from_secs(60);
@@ -231,7 +231,7 @@ impl Office {
         let place = Place { checkout, root: ROOT.to_owned(), workspace };
         let ask = Ask { scope, ..Ask::default() };
         let root = self.desk.read(ROOT);
-        let plan = self.session.plan(&terraform, &root, place, Mark::default(), &ask);
+        let plan = self.session.plan(&terraform, &root, place, Mark::default(), &ask, free());
         let plan = block_on(plan).unwrap();
         (terraform, plan)
     }
@@ -264,6 +264,7 @@ impl Office {
         let now = Now {
             checkout: &checkout,
             judged: &judged,
+            carried: &|| None,
             state_elsewhere: None,
             most_age: Now::MOST_AGE,
         };

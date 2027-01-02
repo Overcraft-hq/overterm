@@ -6,6 +6,7 @@ use overterm_terraform::agent::{self, ForAgent, MOST_LINES};
 use overterm_terraform::said::escaped;
 use overterm_terraform::state::{Listed, State};
 use overterm_terraform_run::Refused;
+use overterm_terraform_run::session::brings_another;
 
 use crate::Agents;
 use crate::places::{At, Here};
@@ -102,6 +103,10 @@ impl Agents {
         let state = state.map_err(|why: Refused| refused(format!("{why}.")))?;
         let listed = call.wait(state.addresses())?;
         let listed = listed.map_err(|why| refused(format!("{why}.")))?;
+        // Finding terraform and reading the addresses may have taken long.
+        if wants_values && self.foreign(call, here, at, false).is_some() {
+            return Err(refused(format!("{}.", brings_another("call again"))));
+        }
         let values = match wants_values {
             true => Some(call.wait(state.values())?.map_err(|why| refused(format!("{why}.")))?),
             false => None,

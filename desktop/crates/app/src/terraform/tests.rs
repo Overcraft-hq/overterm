@@ -571,7 +571,7 @@ fn a_quit_says_which_init_ends_with_it(cx: &mut TestAppContext) {
         workspace: "default".to_owned(),
     };
     let init = futures::executor::block_on(async {
-        session.init(&finds.await.unwrap(), &root, place, &[]).await.unwrap()
+        session.init(&finds.await.unwrap(), &root, place, &[], Box::new(|| Ok(None))).await.unwrap()
     });
     until("the init runs", cx, |_| desk.bin.join("init.ready").exists());
 

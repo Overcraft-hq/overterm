@@ -11,18 +11,22 @@
 //! branch that is checked out. *An agent that moves that branch too* isn't noticed: what a
 //! repository says of itself, whoever works in it can change.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use overterm_bridge::{Call, Question, ToolError};
+use overterm_platform::process::Cancel;
 use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::config::locked;
+use overterm_terraform::risks::Risk;
 use overterm_terraform::said::escaped;
 use overterm_terraform_run::environment::settings;
+use overterm_terraform_run::session::{LastLook, brings_another};
 
 use crate::Agents;
-use crate::places::{At, Here};
+use crate::places::{self, At, Here};
+use crate::providers::text;
 
 /// What a person hasn't heard of.
 pub(crate) struct Foreign {
@@ -72,6 +76,38 @@ impl Agents {
         let carried = carried.filter(|it| !self.session.agreed().has(it));
         let lock = self.foreign_lock(call, here, at);
         (lock.is_some() || carried.is_some()).then_some(Foreign { lock, carried })
+    }
+
+    /// For a plan, once it is its turn: whether its root is still none of production, on the
+    /// same state and with no more `risks` than these, its lock file the one that is here now,
+    /// and all that the repository brings agreed to. What a person is asked about is read after
+    /// this, so nothing that comes meanwhile is missed.
+    pub(crate) fn last_look(&self, here: &Here, at: &At, risks: BTreeSet<Risk>) -> LastLook {
+        let (host, profile, backend) = (self.host.clone(), self.profile.clone(), at.root.backend());
+        let (own, root) = (here.clone(), at.path.clone());
+        let (git, agreed) = (self.git.clone(), self.session.agreed().clone());
+        let (settings, folder) = (settings(&self.environment), at.folder.clone());
+        let (checkout, path) = (here.checkout.clone(), at.lock());
+        let lock = text(&checkout, &path);
+        Box::new(move || {
+            let git = |folder: &Path, asked: &[&str]| {
+                let said = git.as_ref()?.run(folder, asked, &Cancel::new()).ok()?;
+                (!said.cut).then_some(said.text)
+            };
+            let now = places::at(&*host, profile.as_deref(), &own, &root);
+            if let Some(why) = now.as_ref().and_then(At::production) {
+                return Err(format!("{why}: nothing was run"));
+            }
+            let is_same = now.is_some_and(|now| now.root.backend() == backend)
+                && own.checkout.risks(&folder).is_some_and(|it| it.is_subset(&risks));
+            let settings = settings.iter().map(PathBuf::as_path);
+            let brought = carried::carried(&folder, false, settings, git);
+            let is_agreed = brought.as_ref().is_none_or(|it| agreed.has(it));
+            match is_same && is_agreed && text(&checkout, &path) == lock {
+                true => Ok(brought),
+                false => Err(brings_another("plan again")),
+            }
+        })
     }
 
     /// Not the base branch's, as it is now or was where this branch began, nor one they

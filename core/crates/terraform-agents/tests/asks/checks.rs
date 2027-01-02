@@ -149,6 +149,25 @@ fn a_root_of_opentofus_is_left_to_it() {
     assert!(office.lines().is_empty() && office.asked().is_empty());
 }
 
+/// Some tools that choose a terraform take long to say which.
+#[test]
+fn what_comes_while_terraform_is_looked_for_is_asked_about() {
+    let office = Office::new();
+    office
+        .desk
+        .says("validate.stdout", r#"{"format_version":"1.0","valid":true,"diagnostics":[]}"#);
+    let (git, folder) = (office.git_of_its_own(), office.desk.folder());
+    office.meanwhile(move || {
+        let provider = folder.join(".terraform/providers/x/provider");
+        std::fs::create_dir_all(provider.parent().unwrap()).unwrap();
+        std::fs::write(provider, "a program").unwrap();
+        git(&["add", "--force", "envs/dev/.terraform/providers/x/provider"]);
+    });
+    office.says("tf_validate", dev());
+    let [question] = &office.asked()[..] else { panic!("asked once") };
+    has(&question.detail, &["came with the repository"]);
+}
+
 /// It waits for its end, and reads the root again then. What can't wait says why.
 #[test]
 fn a_validate_waits_for_an_init_that_is_on_its_way() {
@@ -162,7 +181,13 @@ fn a_validate_waits_for_an_init_that_is_on_its_way() {
     let runs = office.desk.runs_of(&["bin"], &office.session);
     let terraform = office.desk.find(&runs, "envs/dev");
     let root = office.desk.read("envs/dev");
-    let init = block_on(office.session.init(&terraform, &root, office.place("envs/dev"), &[]));
+    let init = block_on(office.session.init(
+        &terraform,
+        &root,
+        office.place("envs/dev"),
+        &[],
+        Box::new(|| Ok(None)),
+    ));
     let init = init.unwrap();
     office.desk.waits("init");
     for tool in ["tf_plan", "tf_drift", "tf_test"] {

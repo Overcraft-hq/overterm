@@ -206,7 +206,11 @@ fn it_is_offered_only_where_the_plan_was_begun(cx: &mut TestAppContext) {
     let run = block_on(async {
         let program = shared.program(&overview.folder("envs/dev"), false).await.unwrap();
         let ask = Ask::default();
-        shared.session.plan(&program, &root, place, Mark::default(), &ask).await.unwrap()
+        shared
+            .session
+            .plan(&program, &root, place, Mark::default(), &ask, Box::new(|| Ok(None)))
+            .await
+            .unwrap()
     });
     stage.plans(|it, _, cx| it.show(Shows::Plan(run, None), cx));
     stage.until("it has failed", has_failed);
