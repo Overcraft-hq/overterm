@@ -39,6 +39,12 @@ fn a_variable_is_written_once_the_person_says_so(cx: &mut TestAppContext) {
     let wanted = "vars {\n  baseUrl: http://127.0.0.1:9\n  webUrl: http://127.0.0.1:18080\n}\n";
     assert_eq!(stage.file_text(LOCAL), wanted);
 
+    stage.adds("baseUrl");
+    stage.until("it asks of one that is there", |it| it.confirming().is_some());
+    let says = stage.confirming().unwrap().lines.iter().any(|it| it.contains("in place of"));
+    assert!(says, "another value goes");
+    stage.keys("escape");
+
     // The picked one, and never over a secret of that name.
     let root = stage.path("api");
     stage.hub.update(&mut stage.cx, |it, cx| it.pick(&root, Some("Staging".into()), cx));

@@ -67,17 +67,25 @@ impl ApiPage {
                 };
                 let (environment, file) = (found.name.clone(), found.path.clone());
                 let place = file.strip_prefix(&collection.root).unwrap_or(&file).display();
+                // Small, and read once for a question: the value it has now would go.
+                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                let replaces = BruFile::parse(&text).value(&name, "vars").is_some();
+                let replaces = replaces.then(|| {
+                    format!("It goes in place of the value that {name} has there now.").into()
+                });
+                let mut lines = vec![
+                    format!("{name} = {value}").into(),
+                    format!(
+                        "Written into {place} of {}, in the checkout; the rest of the file stays \
+                         as it is.",
+                        collection.name
+                    )
+                    .into(),
+                ];
+                lines.extend(replaces);
                 let asks = Confirmation {
                     title: format!("Add {name} to the {environment} environment?").into(),
-                    lines: vec![
-                        format!("{name} = {value}").into(),
-                        format!(
-                            "Written into {place} of {}, in the checkout; the rest of the file \
-                             stays as it is.",
-                            collection.name
-                        )
-                        .into(),
-                    ],
+                    lines,
                     button: "Add".into(),
                     ..Confirmation::default()
                 };
