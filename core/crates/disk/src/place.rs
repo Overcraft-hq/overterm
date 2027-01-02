@@ -243,6 +243,29 @@ impl Known {
     }
 }
 
+/// What Docker's engine says that a container mounts, as this computer calls it.
+/// On Windows the engine is in a Linux of its own and has the disks at a place
+/// there: `C:\\code` may be `/run/desktop/mnt/host/c/code`. `None`: a socket of
+/// that Linux, which holds no folder of this computer. Any other path of it
+/// stays as it is said: what it leads to isn't known.
+pub fn mounted(source: &str, is_windows: bool) -> Option<PathBuf> {
+    if !is_windows || !source.starts_with('/') {
+        return Some(source.into());
+    }
+    if source.ends_with(".sock") {
+        return None;
+    }
+    let of_a_disk = |place: &str| {
+        let rest = source.strip_prefix(place)?;
+        let (disk, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        let is_disk = disk.len() == 1 && disk.starts_with(|it: char| it.is_ascii_alphabetic());
+        is_disk.then(|| format!("{}:\\{}", disk.to_ascii_uppercase(), rest.replace('/', "\\")))
+    };
+    let places = ["/run/desktop/mnt/host/", "/host_mnt/", "/mnt/", "/"];
+    let found = places.into_iter().find_map(of_a_disk);
+    Some(found.map_or_else(|| source.into(), PathBuf::from))
+}
+
 /// Whether what a container mounts from `source` has to do with `folder`: it is
 /// it, holds it or lies in it. What can't be told counts as yes.
 pub fn reaches(files: &dyn Files, source: &Path, folder: &Path) -> bool {
@@ -357,6 +380,27 @@ mod tests {
         assert_eq!(two.itself(&at("/link"), what("/h/code/shop")), Some(&*at("/link")));
         assert!(two.is_among(&at("/link"), &shop) && !two.is_among(&at("/h/code/other"), &shop));
         assert!(!two.is_among(&at("/h/code/shop"), &known(&disk, &["/h/code/gone"])));
+    }
+
+    #[test]
+    fn what_docker_says_on_windows_is_a_path_of_this_computer() {
+        for (said, here) in [
+            (r"C:\code\shop", Some(r"C:\code\shop")),
+            ("/run/desktop/mnt/host/c/code/shop", Some(r"C:\code\shop")),
+            ("/host_mnt/d/code", Some(r"D:\code")),
+            ("/mnt/c/code", Some(r"C:\code")),
+            ("/c/code", Some(r"C:\code")),
+            ("/host_mnt/c", Some(r"C:\")),
+            ("/var/run/docker.sock", None),
+            // Of a Linux beside it: nobody here knows what it leads to.
+            ("/run/desktop/mnt/host/wsl/shop", Some("/run/desktop/mnt/host/wsl/shop")),
+            ("/home/me/shop", Some("/home/me/shop")),
+        ] {
+            assert_eq!(mounted(said, true), here.map(PathBuf::from), "{said}");
+        }
+        for said in ["/c/code", "/host_mnt/h/code", "/work/app.sock"] {
+            assert_eq!(mounted(said, false), Some(said.into()), "{said}");
+        }
     }
 
     #[test]
