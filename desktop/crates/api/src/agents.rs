@@ -86,6 +86,8 @@ impl ForAgents {
 struct Known {
     picked: Vec<Option<String>>,
     production: Vec<Vec<String>>,
+    /// Else each of them counts as production.
+    are_marks_read: bool,
     secrets: Vec<String>,
 }
 
@@ -151,6 +153,8 @@ struct Target {
     collection: Option<Collection>,
     environment: Option<String>,
     production: bool,
+    /// Else it is only taken for production.
+    are_marks_read: bool,
 }
 
 impl Tools {
@@ -177,7 +181,12 @@ impl Tools {
                 })
                 .collect();
             let secrets = hub.all_secret_values(&collections);
-            let _ = tell.send(Known { picked, production, secrets });
+            let _ = tell.send(Known {
+                picked,
+                production,
+                are_marks_read: hub.are_marks_read(),
+                secrets,
+            });
         })
     }
 
@@ -208,7 +217,12 @@ impl Tools {
         collection: Option<&Collection>,
     ) -> Result<Target, ToolError> {
         let Some(collection) = collection else {
-            return Ok(Target { collection: None, environment: None, production: false });
+            return Ok(Target {
+                collection: None,
+                environment: None,
+                production: false,
+                are_marks_read: known.are_marks_read,
+            });
         };
         let at = collections.iter().position(|it| it.root == collection.root);
         let picked = at.and_then(|at| known.picked[at].as_ref());
@@ -217,7 +231,12 @@ impl Tools {
             (Some(name), Some(at)) => known.production[at].contains(name),
             _ => false,
         };
-        Ok(Target { collection: Some(collection.clone()), environment, production })
+        Ok(Target {
+            collection: Some(collection.clone()),
+            environment,
+            production,
+            are_marks_read: known.are_marks_read,
+        })
     }
 
     /// Go, ask or refuse (Swift's `gate`): `run` sent at once, or after the
@@ -246,7 +265,7 @@ impl Tools {
     fn question(&self, target: &Target, title: String, detail: String) -> Question {
         let scope = match (&target.collection, &target.environment) {
             (Some(collection), Some(name)) if target.production => {
-                Some(crate::marks::scope(name, &collection.name))
+                Some(crate::marks::scope(name, &collection.name, target.are_marks_read))
             }
             (Some(collection), Some(name)) => {
                 Some(format!("Environment “{name}” · collection “{}”", collection.name))

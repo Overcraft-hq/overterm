@@ -11,6 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use overterm_platform::kept;
+
+use crate::mcp_config::lay_aside;
 use crate::secrets::standardized;
 
 pub struct TlsExceptions {
@@ -55,6 +58,10 @@ impl TlsExceptions {
             return Ok(());
         }
         let mut all = self.read();
+        // What of it can be read goes on; the whole is kept beside it.
+        lay_aside(&self.file, |text| {
+            serde_json::from_str::<BTreeMap<String, BTreeSet<String>>>(text).is_ok()
+        })?;
         let key = standardized(root);
         let hosts = all.entry(key.clone()).or_default();
         if relaxed {
@@ -65,14 +72,8 @@ impl TlsExceptions {
         if hosts.is_empty() {
             all.remove(&key);
         }
-        if let Some(folder) = self.file.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
         let text = serde_json::to_string_pretty(&all).map_err(io::Error::other)?;
-        // A new file put in place: a reader never sees half of it.
-        let fresh = self.file.with_extension("json.new");
-        std::fs::write(&fresh, text)?;
-        std::fs::rename(&fresh, &self.file)
+        kept::write(&self.file, text.as_bytes())
     }
 }
 
@@ -113,6 +114,24 @@ mod tests {
         assert_eq!(kept, serde_json::json!({ standardized(one): ["local.test"] }));
         exceptions.set(false, "local.test", one).unwrap();
         assert_eq!(std::fs::read_to_string(&exceptions.file).unwrap(), "{}");
+    }
+
+    #[test]
+    fn a_file_that_cant_be_read_is_kept_beside_the_new_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let exceptions = TlsExceptions::new(folder.path().join("RelaxedTLS.json"));
+        let broken = r#"{"/work/b/api": ["b.test"], "/work/c/api": 1}"#;
+        std::fs::write(&exceptions.file, broken).unwrap();
+        let (one, two) = (Path::new("/work/a/api"), Path::new("/work/d/api"));
+        exceptions.set(true, "a.test", one).unwrap();
+        exceptions.set(true, "d.test", two).unwrap();
+        assert!(exceptions.is_relaxed("a.test", one) && exceptions.is_relaxed("d.test", two));
+        let all = exceptions.read();
+        assert!(all.contains_key("/work/b/api"), "{all:?}");
+        let names = std::fs::read_dir(folder.path()).unwrap().map(|it| it.unwrap().path());
+        let aside: Vec<_> = names.filter(|it| *it != exceptions.file).collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(std::fs::read_to_string(&aside[0]).unwrap(), broken);
     }
 
     #[test]

@@ -42,7 +42,7 @@ impl RequestView {
         let url = self.file.url();
         let asks = overterm_window::Confirmation {
             title: format!("Connect “{request}” to production?").into(),
-            scope: Some(crate::marks::scope(&environment, &collection).into()),
+            scope: Some(self.hub.read(cx).scope(&environment, &collection).into()),
             is_grave: true,
             lines: vec![
                 format!(

@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use std::time::SystemTime;
 
+use overterm_platform::kept;
 use overterm_platform::secrets::{Secret, SecretName, SecretStore};
 use regex::Regex;
 
@@ -602,6 +604,19 @@ struct Stored {
     headers: Option<Vec<String>>,
 }
 
+/// Before a file is written over that isn't what we write.
+pub(crate) fn lay_aside(file: &Path, is_ours: impl Fn(&str) -> bool) -> std::io::Result<()> {
+    let is_ours = match fs::read_to_string(file) {
+        Ok(text) => is_ours(&text),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    };
+    if !is_ours {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        kept::set_aside(file, now.map_or(0, |it| it.as_secs()))?;
+    }
+    Ok(())
+}
+
 fn read_stored(text: &str) -> Option<Vec<Stored>> {
     let items = parse_json(text)?;
     let items = items.as_array()?;
@@ -743,7 +758,9 @@ impl AddedServers {
             .collect()
     }
 
+    /// A file that can't be read is laid aside first: what somebody added is in there.
     pub fn save(&self, servers: &[ServerConfig]) -> std::io::Result<()> {
+        lay_aside(&self.file, |text| read_stored(text).is_some())?;
         let stored: Vec<Stored> = servers
             .iter()
             .filter(|it| it.source == Source::Overterm)
@@ -781,13 +798,7 @@ impl AddedServers {
                 }
             })
             .collect();
-        if let Some(folder) = self.file.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let text = encode_stored(&stored);
-        let scratch = self.file.with_extension("json.tmp");
-        fs::write(&scratch, text)?;
-        fs::rename(&scratch, &self.file)
+        kept::write(&self.file, encode_stored(&stored).as_bytes())
     }
 
     pub fn remove(&self, server: &ServerConfig) -> std::io::Result<()> {
