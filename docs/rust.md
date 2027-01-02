@@ -2774,7 +2774,8 @@ Terminal). Its rules are `overterm-browser`'s; the page is `overterm-webview`'s.
 - **What a site may use** (`permissions`, `site`): the camera, the microphone,
   screen sharing, notifications and the location, each asked on the page's own
   question (the band over it), the answer kept per site and profile in
-  `browser-site-permissions.json` (Swift's file), listed in Settings ▸ Browser ▸
+  `browser-site-permissions.json` (Swift's file; one that can't be read whole is
+  kept beside the new one, and the list says that sites ask again), listed in Settings ▸ Browser ▸
   Site Permissions and in the site menu (the globe beside the address). A Don't
   Allow is kept and holds; a page an agent drives is refused whatever was
   decided. Notifications: WebKit gives an app's page none, so a shim in the
