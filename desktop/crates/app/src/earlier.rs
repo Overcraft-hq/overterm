@@ -99,16 +99,16 @@ pub fn having(
     }
 }
 
-/// Whether what runs in `folder` was begun isolated: then it goes on so too.
-pub fn is_isolated(began: &Began, folder: &Path) -> bool {
+/// How what runs in `folder` was begun isolated, if it was: then it goes on so too.
+pub fn way(began: &Began, folder: &Path) -> Option<String> {
     let isolated = began.isolated();
     // Most often there is none, and no disk is asked.
     if isolated.is_empty() {
-        return false;
+        return None;
     }
     let real = |it: &Path| it.canonicalize().unwrap_or_else(|_| it.to_owned());
     let folder = real(folder);
-    isolated.iter().any(|it| folder.starts_with(real(it)))
+    isolated.into_iter().find(|it| folder.starts_with(real(&it.0))).map(|it| it.1)
 }
 
 /// The repository's worktrees, its own checkout first; else the folder alone. And what they
@@ -192,12 +192,12 @@ impl Lists for Earlier {
                 std::thread::sleep(Duration::from_millis(50));
             };
             let folder = PathBuf::from(&one.folder);
-            let is_isolated = is_isolated(&began, &folder);
-            (tab, folder.is_dir(), is_deleted(&folder), is_isolated)
+            let how = way(&began, &folder);
+            (tab, folder.is_dir(), is_deleted(&folder), how)
         });
         workspace.update(cx, |_, cx| {
             cx.spawn_in(window, async move |this, cx| {
-                let (tab, is_there, is_deleted, is_isolated) = read.await;
+                let (tab, is_there, is_deleted, how) = read.await;
                 if let Some(tab) = tab.filter(|_| !in_new_tab) {
                     // It stays new: the next press may be a moment later.
                     match new {
@@ -229,7 +229,7 @@ impl Lists for Earlier {
                     let tab = tab.map(|it| it.id)?;
                     let named = Conversation::Named(it.id.clone());
                     agents.update(cx, |agents, cx| {
-                        agents.start(&pane, it.agent, named, is_isolated, cx);
+                        agents.start(&pane, it.agent, named, how, cx);
                     });
                     Some((tab, pane.downgrade()))
                 });

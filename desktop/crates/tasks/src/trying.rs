@@ -101,6 +101,7 @@ impl NewTask {
             .debug_selector(|| "isolation".into())
             .on_click(cx.listener(|this, _, _, cx| {
                 this.is_isolated = !this.is_isolated;
+                this.contained.is_on &= !this.is_isolated;
                 cx.notify();
             }));
         let note = (self.is_isolated && !without.is_empty()).then(|| {

@@ -100,6 +100,23 @@ impl Network {
     }
 }
 
+/// How a session's file and a task call an agent in a container, before its network:
+/// `container:allowed`. Alone it says none, as a saved layout does.
+pub const WAY: &str = "container";
+
+/// The file's word for a container with this network.
+pub fn way(network: Network) -> String {
+    format!("{WAY}:{}", network.key())
+}
+
+/// The network that such a word says, or that it says none. None: it is another way.
+pub fn of_way(word: &str) -> Option<Option<Network>> {
+    match word.split_once(':') {
+        None => (word == WAY).then_some(None),
+        Some((way, network)) => (way == WAY).then(|| Some(Network::of(network))),
+    }
+}
+
 /// The hosts as the egress compares them: small letters, no scheme, port, path or dot at
 /// the end, each once. What can be no host is left out.
 pub fn hosts<T: AsRef<str>>(all: &[T]) -> Vec<String> {
@@ -145,6 +162,17 @@ mod tests {
             "fd00::1",
         ];
         assert_eq!(hosts(&written), read);
+    }
+
+    #[test]
+    fn a_files_word_says_which_network() {
+        for network in Network::ALL {
+            assert_eq!(of_way(&way(network)), Some(Some(network)));
+        }
+        assert_eq!(of_way("container"), Some(None));
+        // Never a wider one than was meant.
+        assert_eq!(of_way("container:vpn"), Some(Some(Network::Allowed)));
+        assert_eq!((of_way("sandbox"), of_way("containers:open")), (None, None));
     }
 
     #[test]

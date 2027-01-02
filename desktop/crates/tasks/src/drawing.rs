@@ -155,6 +155,7 @@ impl NewTask {
                     .debug_selector(|| "isolation".into())
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.is_isolated = !this.is_isolated;
+                        this.contained.is_on &= !this.is_isolated;
                         cx.notify();
                     }));
                 div().pt(px(4.0)).child(box_).child(more)
@@ -304,6 +305,7 @@ impl Render for NewTask {
             // Above what is seldom touched: in a low window the rest is scrolled to.
             .children(text)
             .children(self.isolation(cx))
+            .children(self.container_row(cx))
             .children(arguments)
             .children(self.context_row(cx))
             .children(self.setup_rows(cx))

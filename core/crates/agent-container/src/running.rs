@@ -36,6 +36,11 @@ pub struct Around {
     pub bridge: Option<u16>,
 }
 
+/// Why none is made where the engine lacks [`IMAGE`]: the person is offered its build.
+pub const NO_IMAGE: &str = "The containers’ image isn’t built on this engine yet.";
+/// Why none is made where nobody answers.
+pub const SILENT: &str = "Docker Desktop doesn’t answer.";
+
 /// An engine, and this app's containers on it.
 pub struct Desk {
     pub engine: Engine,
@@ -64,16 +69,24 @@ pub struct Ask<'a> {
 impl Desk {
     /// Whether one can be made there, asked now.
     pub fn docker(&self) -> Docker {
-        let Ok(info) = block_on(self.engine.info()) else { return Docker::Silent };
-        if let Some(why) = self.refusal(&info) {
-            return Docker::Refused(why);
+        match self.info() {
+            Ok(Some(_)) => {}
+            Ok(None) => return Docker::Silent,
+            Err(why) => return Docker::Refused(why),
         }
         self.has_image().map_or(Docker::Silent, |has_image| Docker::Ready { has_image })
     }
 
-    fn refusal(&self, info: &EngineInfo) -> Option<String> {
-        let here = offer::refusal(self.system).map(str::to_owned);
-        here.or_else(|| offer::engine_refusal(self.engine.endpoint(), info))
+    /// What the engine says of itself, where one may be made there; None: it is silent.
+    fn info(&self) -> Result<Option<EngineInfo>, String> {
+        let endpoint = self.engine.endpoint();
+        let refused = offer::refusal(self.system).map(str::to_owned);
+        // Not asked at all where the worktree can't be.
+        if let Some(why) = refused.or_else(|| offer::remote_refusal(endpoint)) {
+            return Err(why);
+        }
+        let Ok(info) = block_on(self.engine.info()) else { return Ok(None) };
+        offer::engine_refusal(endpoint, &info).map_or(Ok(Some(info)), Err)
     }
 
     fn has_image(&self) -> Result<bool, DockerError> {
@@ -87,10 +100,7 @@ impl Desk {
     /// open one for one that is held.
     pub fn open(&self, git: &Git, ask: &Ask, around: &Around) -> Result<Record, Error> {
         let _alone = alone();
-        let info = block_on(self.engine.info())?;
-        if let Some(why) = self.refusal(&info) {
-            return Err(Error(why));
-        }
+        let info = self.info().map_err(Error)?.ok_or_else(|| Error::new(SILENT))?;
         let checkout = Checkout::read(git, ask.folder)?;
         if let Some(record) = self.store.of(&checkout.worktree)? {
             if record.network() != ask.network {
@@ -122,7 +132,7 @@ impl Desk {
         around: &Around,
     ) -> Result<Record, Error> {
         if !self.has_image()? {
-            return Err(Error(format!("Its image {IMAGE} isn’t built on this engine.")));
+            return Err(Error::new(NO_IMAGE));
         }
         let listed = block_on(self.engine.containers(true))?;
         let names: Vec<String> = listed.iter().map(|it| it.name()).collect();
@@ -276,6 +286,37 @@ impl Desk {
             missing_is_fine(block_on(self.engine.perform(ContainerAction::Stop, id)))?;
         }
         Ok(())
+    }
+
+    /// Stops those that nobody is in, and says which. `is_used` is asked of each just before,
+    /// while none is made or woken. Where there is none the engine isn't asked.
+    pub fn rest(&self, is_used: impl Fn(&Record) -> bool) -> Result<Vec<String>, Error> {
+        let _alone = alone();
+        let mut rested = Vec::new();
+        for record in self.store.all()? {
+            if is_used(&record) {
+                continue;
+            }
+            let mut is_one = false;
+            for id in [Some(&record.id), record.egress.as_ref()].into_iter().flatten() {
+                let found = match block_on(self.engine.container(id)) {
+                    Ok(found) => found,
+                    Err(why) if why.status == 404 => continue,
+                    Err(why) => return Err(why.into()),
+                };
+                let is_ours = found["Config"]["Labels"][spec::OWNER] == self.owner.as_str();
+                let runs = matches!(found["State"]["Status"].as_str(), Some("running" | "paused"));
+                if !is_ours || !runs {
+                    continue;
+                }
+                missing_is_fine(block_on(self.engine.perform(ContainerAction::Stop, id)))?;
+                is_one = true;
+            }
+            if is_one {
+                rested.push(record.name);
+            }
+        }
+        Ok(rested)
     }
 
     /// The container of a worktree that is gone, or that begins anew. What it had of the

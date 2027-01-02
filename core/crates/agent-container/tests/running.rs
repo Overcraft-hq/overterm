@@ -224,6 +224,22 @@ fn the_sweep_takes_what_this_app_made_and_nobody_wants() {
 }
 
 #[test]
+fn one_that_nobody_is_in_rests() {
+    let (place, fake) = (place(), fake());
+    let desk = desk(&place, &fake);
+    assert!(desk.rest(|_| false).unwrap().is_empty() && fake.requests().is_empty());
+    let record = open(&place, &desk, Network::Internet).unwrap();
+    assert!(desk.rest(|it| it.worktree == record.worktree).unwrap().is_empty());
+    assert_eq!(fake.container(&record.id).unwrap().state, "running");
+    assert_eq!(desk.rest(|_| false).unwrap(), [NAME]);
+    for id in [&record.id, record.egress.as_ref().unwrap()] {
+        assert_eq!(fake.container(id).unwrap().state, "exited");
+    }
+    assert_eq!(fake.container("db").unwrap().state, "running");
+    assert!(desk.rest(|_| false).unwrap().is_empty(), "it rests already");
+}
+
+#[test]
 fn records_that_cannot_be_read_sweep_nothing() {
     let (place, fake) = (place(), fake());
     let desk = desk(&place, &fake);

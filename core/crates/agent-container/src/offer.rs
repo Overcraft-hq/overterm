@@ -9,6 +9,7 @@ use overterm_docker::endpoint::Endpoint;
 use overterm_docker::models::EngineInfo;
 
 use crate::network::Network;
+use crate::running::SILENT;
 
 /// What Docker said when it was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +48,7 @@ pub fn of(
     }
     match docker {
         Docker::Off => Err("Docker is off in Settings ▸ Docker.".into()),
-        Docker::Silent => Err("Docker Desktop doesn’t answer.".into()),
+        Docker::Silent => Err(SILENT.into()),
         Docker::Refused(why) => Err(why.clone()),
         Docker::Ready { has_image } => Ok(*has_image),
     }
@@ -72,12 +73,18 @@ pub fn refusal(system: System) -> Option<&'static str> {
 /// Why none is made on this engine: on another computer the folders would be that one's,
 /// and only Docker Desktop shows the person's files as the container's own user's.
 pub fn engine_refusal(endpoint: &Endpoint, info: &EngineInfo) -> Option<String> {
-    if let Some(host) = endpoint.remote_host() {
-        return Some(format!("This engine runs on {host}: the worktree isn’t there."));
+    if let Some(why) = remote_refusal(endpoint) {
+        return Some(why);
     }
     let name = info.operating_system.as_deref().unwrap_or("an unknown system");
     let is_desktop = name.contains("Docker Desktop") && info.os_type.as_deref() == Some("linux");
     (!is_desktop).then(|| format!("It needs Docker Desktop: this engine runs on {name}."))
+}
+
+/// The same of its address alone, before anything is asked there.
+pub fn remote_refusal(endpoint: &Endpoint) -> Option<String> {
+    let host = endpoint.remote_host()?;
+    Some(format!("This engine runs on {host}: the worktree isn’t there."))
 }
 
 /// Whether what is at the top of a worktree is built by Xcode or Swift alone.

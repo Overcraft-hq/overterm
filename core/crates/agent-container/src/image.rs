@@ -3,7 +3,7 @@
 //! its packages and both agents.
 
 use std::io;
-use std::path::Path;
+use std::path::PathBuf;
 
 use overterm_command_line::typed::Shell;
 use overterm_platform::kept;
@@ -17,15 +17,20 @@ const GITCONFIG: &str = include_str!("../../../../Resources/agent-container/gitc
 /// would say after each that it can't tidy it. It is tidied here.
 const NO_TIDYING: &str = "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n";
 
-/// Writes its files, and says what builds it in a `shell` here.
-pub fn builds(store: &Store, engine: &str, shell: Shell) -> io::Result<Option<String>> {
-    let folder = store.folder().join("image");
-    write(&folder)?;
+/// What builds it in a `shell` here, once its files are [written](write).
+pub fn builds(store: &Store, engine: &str, shell: Shell) -> Option<String> {
+    let folder = folder(store);
     let words = ["build", "-t", IMAGE, &folder.to_string_lossy()].map(str::to_owned);
-    Ok(shell.line(&[("DOCKER_HOST", engine)], "docker", &words))
+    shell.line(&[("DOCKER_HOST", engine)], "docker", &words)
 }
 
-fn write(folder: &Path) -> io::Result<()> {
+fn folder(store: &Store) -> PathBuf {
+    store.folder().join("image")
+}
+
+/// The files that it is built from.
+pub fn write(store: &Store) -> io::Result<()> {
+    let folder = folder(store);
     let gitconfig = format!("{GITCONFIG}{NO_TIDYING}");
     for (name, text) in
         [("Dockerfile", DOCKERFILE), ("egress.py", EGRESS), ("gitconfig", &gitconfig)]
@@ -58,7 +63,8 @@ mod tests {
     fn the_person_builds_it_on_the_engine_that_will_have_it() {
         let support = tempfile::tempdir().unwrap();
         let store = Store::new(support.path());
-        let line = builds(&store, "unix:///d.sock", Shell::Posix).unwrap().unwrap();
+        write(&store).unwrap();
+        let line = builds(&store, "unix:///d.sock", Shell::Posix).unwrap();
         let begins = "DOCKER_HOST=unix:///d.sock docker build -t overterm-preview/agent:3 ";
         assert!(line.starts_with(begins), "{line}");
         for name in ["Dockerfile", "egress.py", "gitconfig"] {
