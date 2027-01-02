@@ -12,7 +12,7 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{Folder, Folders, Platform};
 use overterm_terraform::backend::Identity;
 use overterm_terraform::carried::{self, Carried};
-use overterm_terraform::marked::{About, By, Judged, Marked, States};
+use overterm_terraform::marked::{About, By, Judged, Marked, Reached, States};
 use overterm_terraform::running::Running;
 use overterm_terraform::version::Version;
 use overterm_terraform_run::environment;
@@ -81,6 +81,11 @@ pub struct Judge {
 struct Kept {
     backend: String,
     location: String,
+    /// The two aren't in what an earlier version wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    in_any_store: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    awaits_init: Option<String>,
     by: Mark,
 }
 
@@ -275,11 +280,10 @@ impl Judge {
     /// What is new is written down.
     fn learns(&self, marked: &Marked, root: &About<'_>) {
         // The disk is asked with nothing held: one that sleeps would keep the others.
-        let mut own = States::default();
-        own.learn(marked, root);
+        let own = States::of(marked, root);
         let is_new = self.with_states(|states| {
             let before = states.clone();
-            own.iter().for_each(|(state, by)| states.keep(state.clone(), by.clone()));
+            states.also(own, root);
             *states != before
         });
         if is_new {
@@ -298,14 +302,16 @@ impl Judge {
 }
 
 impl Kept {
-    fn of((state, by): (&Identity, &By)) -> Self {
+    fn of((reached, by): (&Reached, &By)) -> Self {
         let by = match by.clone() {
             By::Root(it) => Mark::Root(it),
             By::Pattern(it) => Mark::Pattern(it),
             By::Account(it) => Mark::Account(it),
             By::Context(it) => Mark::Context(it),
         };
-        Self { backend: state.backend.clone(), location: state.location.clone(), by }
+        let Reached { state, in_any_store, awaits_init } = reached.clone();
+        let awaits_init = awaits_init.map(|folder| folder.to_string_lossy().into_owned());
+        Self { backend: state.backend, location: state.location, in_any_store, awaits_init, by }
     }
 }
 
@@ -314,14 +320,16 @@ fn read(folders: &Folders) -> States {
     let kept = std::fs::read(folders.path(Folder::Support).join(STATES)).ok();
     let kept: Option<Vec<Kept>> = kept.and_then(|it| serde_json::from_slice(&it).ok());
     let mut states = States::default();
-    for Kept { backend, location, by } in kept.unwrap_or_default() {
+    for Kept { backend, location, in_any_store, awaits_init, by } in kept.unwrap_or_default() {
         let by = match by {
             Mark::Root(it) => By::Root(it),
             Mark::Pattern(it) => By::Pattern(it),
             Mark::Account(it) => By::Account(it),
             Mark::Context(it) => By::Context(it),
         };
-        states.keep(Identity { backend, location }, by);
+        let state = Identity { backend, location };
+        let awaits_init = awaits_init.map(PathBuf::from);
+        states.keep(Reached { state, in_any_store, awaits_init }, by);
     }
     states
 }
@@ -329,7 +337,8 @@ fn read(folders: &Folders) -> States {
 /// The whole of it or nothing, whatever stops the app meanwhile. Nobody else can read it.
 fn write(folders: &Folders, mut kept: Vec<Kept>) -> std::io::Result<()> {
     kept.sort_by(|one, other| {
-        (&one.backend, &one.location).cmp(&(&other.backend, &other.location))
+        let key = |it: &Kept| (it.backend.clone(), it.location.clone(), it.awaits_init.clone());
+        key(one).cmp(&key(other))
     });
     let folder = folders.make(Folder::Support)?;
     let mut new = tempfile::NamedTempFile::new_in(&folder)?;
@@ -338,4 +347,30 @@ fn write(folders: &Folders, mut kept: Vec<Kept>) -> std::io::Result<()> {
     new.as_file().sync_data()?;
     new.persist(folder.join(STATES))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_written_down_is_read_again_an_earlier_versions_too() {
+        let platform = Platform::isolated(overterm_platform::App::OVERTERM).unwrap();
+        let state = Identity { backend: "s3".into(), location: "acme/net".into() };
+        let (in_any_store, awaits_init) = (Some("acme/net".into()), Some("/work/net".into()));
+        let mut states = States::default();
+        states.keep(
+            Reached { state: state.clone(), in_any_store, awaits_init },
+            By::Root("net".into()),
+        );
+        let kept = states.iter().map(Kept::of).collect();
+        write(platform.folders(), kept).unwrap();
+        assert_eq!(read(platform.folders()), states);
+
+        let old = r#"[{"backend":"s3","location":"acme/net","by":{"root":"net"}}]"#;
+        std::fs::write(platform.folders().path(Folder::Support).join(STATES), old).unwrap();
+        let mut states = States::default();
+        states.keep(state.into(), By::Root("net".into()));
+        assert_eq!(read(platform.folders()), states);
+    }
 }

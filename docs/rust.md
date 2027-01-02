@@ -5527,7 +5527,9 @@ thread that draws, and shown.
   is nothing that can be read: each counts as production, so the person is asked before a plan
   and types the name for an apply, and an agent has none of the tools. The states that a mark has made production are written down
   (`terraform-states.json` among what the app remembers), so that the same state under
-  another folder's name is still known after a restart.
+  another folder's name is still known after a restart. Which store an `s3` means is often
+  said to `init` alone: until the root's own init has said it, or its files do, its bucket and
+  key may be any store's, and a mark of one that has the same two counts.
 - **One place says what is production** (`Judge`): to the card, to the questions and to the
   tools of agents, so that none of them knows of a mark, or of a state that one has made
   production, before the others do. The runs and the session are the app's as well: a plan of

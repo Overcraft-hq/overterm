@@ -49,7 +49,7 @@ fn learnt(marked: &Marked, about: &About<'_>) -> Vec<(String, By)> {
     let mut states = States::default();
     states.learn(marked, about);
     let mut all: Vec<_> =
-        states.iter().map(|(state, by)| (state.location.clone(), by.clone())).collect();
+        states.iter().map(|(it, by)| (it.state.location.clone(), by.clone())).collect();
     all.sort_by(|one, other| one.0.cmp(&other.0));
     all
 }
@@ -305,7 +305,64 @@ fn a_mark_stays_with_the_store_that_it_is_of() {
     };
     assert!(is_marked(&on("endpoints = {\n s3 = \"http://one.acme.test:9000/\"\n}")), "the same");
     assert!(!is_marked(&on("endpoints = { s3 = \"http://two.acme.test:9000\" }")));
-    assert!(!is_marked(&on("")), "Amazon's");
+    assert!(!is_marked(&inited(on(""), None)), "Amazon's");
+}
+
+/// Its files as they are, and what its `init` wrote down with this server given to it alone.
+fn inited(mut files: Root, server: Option<&str>) -> Root {
+    let mut backend = files.config.backend.clone().unwrap();
+    backend.settings.extend(server.map(|server| ("endpoint", server.to_owned())));
+    files.written_down = Some(backend);
+    files
+}
+
+/// The server is often given to `init` alone: before that nobody can say whose bucket the
+/// files mean.
+#[test]
+fn a_bucket_whose_store_isnt_known_yet_may_be_the_marked_one() {
+    const ONE: &str = "http://one.acme.test:9000";
+    let marked = by_path("envs/net");
+    let awaits = || root(S3);
+    let amazons = || inited(root(S3), None);
+    let named = || root(&S3.replace("key ", &format!("endpoint = \"{ONE}\"\nkey ")));
+    let (one, two) =
+        (|| inited(root(S3), Some(ONE)), || inited(root(S3), Some("http://two.acme.test")));
+    let is_one = |states: &States, files: &Root, workspace| {
+        let states = states.under(&marked);
+        let about =
+            About { states: &states, workspace: Some(workspace), ..about("scratch/net", files) };
+        marked.mark(&about).is_production
+    };
+    let of = |files: &Root| {
+        let mut states = States::default();
+        states.learn(&marked, &about("envs/net", files));
+        states
+    };
+    for (known, which) in [(one(), "one"), (named(), "named"), (amazons(), "amazons")] {
+        let states = of(&known);
+        assert!(is_one(&states, &known, "default") && is_one(&states, &awaits(), "default"));
+        assert!(!is_one(&states, &awaits(), "dev"), "that is another state");
+        // Its files name no store, so its next init may go to Amazon's.
+        assert_eq!(is_one(&states, &two(), "default"), which == "amazons", "{which}");
+        // Amazon's own is under no other store's mark.
+        assert_eq!(is_one(&states, &amazons(), "default"), which == "amazons", "{which}");
+    }
+    let mut states = of(&awaits());
+    for files in [awaits(), one(), two(), amazons(), named()] {
+        assert!(is_one(&states, &files, "default"));
+    }
+    let other = root(&S3.replace("a.tfstate", "b.tfstate"));
+    assert!(!is_one(&states, &other, "default"), "another key");
+    // Once its init has said whose it is, it is no other's any more.
+    states.learn(&marked, &about("envs/net", &one()));
+    assert!(is_one(&states, &one(), "default") && is_one(&states, &awaits(), "default"));
+    assert!(!is_one(&states, &amazons(), "default") && !is_one(&states, &two(), "default"));
+    // Of another root nobody knows it still.
+    let mut states = of(&awaits());
+    let files = one();
+    let elsewhere = About { checkout: Path::new("/work/other"), ..about("envs/net", &files) };
+    states.learn(&marked, &elsewhere);
+    assert!(is_one(&states, &two(), "default"));
 }
 
 #[test]
@@ -545,7 +602,7 @@ fn what_cannot_be_read_may_be_what_is_marked() {
 
     // Which state it reaches can't be told, and one is production.
     let unread = Root { unread: vec![".terraform/terraform.tfstate"], ..root(S3) };
-    let states = [Identity { backend: "s3".into(), location: "acme/a".into() }];
+    let states = [Identity { backend: "s3".into(), location: "acme/a".into() }.into()];
     let copy = About { states: &states, ..about("x", &unread) };
     let expected = Unknown::Files(vec![".terraform/terraform.tfstate".into()]);
     assert_eq!(by_path("y").answer(&copy), Answer::NotKnown(expected));

@@ -20,7 +20,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::{Path, is_separator};
+use std::path::{Path, PathBuf, is_separator};
 use std::{fmt, io};
 
 use regex::{Regex, RegexBuilder};
@@ -102,7 +102,7 @@ pub struct About<'a> {
     pub is_terragrunts: bool,
     /// The states that are production by another root, or by this one under another name:
     /// see [`States`].
-    pub states: &'a [Identity],
+    pub states: &'a [Reached],
 }
 
 /// What the files of a root say.
@@ -205,7 +205,34 @@ pub enum By {
 /// The states that a mark has made production, each by one that did. A folder may get
 /// another name, or be copied, and still reach the same state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct States(HashMap<Identity, By>);
+pub struct States(HashMap<Reached, By>);
+
+/// A state as a root reaches it. Which store an `s3` means is often said to `init` alone, so
+/// before that nobody knows it, and two that may be one are taken for one
+/// ([`may_be`](Self::may_be)).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Reached {
+    pub state: Identity,
+    /// Where it is in whichever store has a bucket of that name. Of an `s3` alone.
+    pub in_any_store: Option<String>,
+    /// The folder of the root that reaches it, where its store isn't known yet.
+    pub awaits_init: Option<PathBuf>,
+}
+
+impl From<Identity> for Reached {
+    fn from(state: Identity) -> Self {
+        Self { state, in_any_store: None, awaits_init: None }
+    }
+}
+
+impl Reached {
+    /// Whether the two are one state, or one of them may turn out to be the other.
+    fn may_be(&self, other: &Self) -> bool {
+        let is_unknown = self.awaits_init.is_some() || other.awaits_init.is_some();
+        let is_there = self.in_any_store.is_some() && self.in_any_store == other.in_any_store;
+        self.state == other.state || is_unknown && is_there
+    }
+}
 
 /// Of a backend, what may have a name in it.
 const OF_BACKENDS: [&str; 16] = [
@@ -468,9 +495,14 @@ impl Marked {
 
     /// By a state that is production already.
     fn reached(&self, root: &About<'_>) -> Option<Why> {
-        let states = backends(root).into_iter().filter_map(|it| state_of(root, &it));
-        let mut marked = states.filter(|state| root.states.contains(state));
-        marked.next().map(|state| Why::State(state.backend))
+        let states = backends(root).into_iter().flat_map(|it| {
+            // As the files have it too: a store that they no longer name may be left for
+            // Amazon's.
+            let as_named = state_of(root, &it).map(Reached::from);
+            reached(root, &it).into_iter().chain(as_named)
+        });
+        let mut marked = states.filter(|it| root.states.iter().any(|one| one.may_be(it)));
+        marked.next().map(|it| Why::State(it.state.backend))
     }
 
     /// What can't be told, where it may be what is marked.
@@ -540,27 +572,53 @@ fn sentence(words: &str) -> String {
 impl States {
     /// Keeps the states of `root` that a mark of his makes production.
     pub fn learn(&mut self, marked: &Marked, root: &About<'_>) {
+        self.also(Self::of(marked, root), root);
+    }
+
+    /// Those alone. It asks the disk.
+    pub fn of(marked: &Marked, root: &About<'_>) -> Self {
         let by_path = marked.by_path(root);
+        let mut own = Self::default();
         for backend in backends(root) {
             let by = marked.by(root, &by_path, &backend);
-            if let Some((state, by)) = state_of(root, &backend).zip(by) {
-                self.keep(state, by);
+            if let Some((state, by)) = reached(root, &backend).zip(by) {
+                own.keep(state, by);
             }
+        }
+        own
+    }
+
+    /// Keeps `own`, which are those [`of`](Self::of) this root.
+    pub fn also(&mut self, own: Self, root: &About<'_>) {
+        let folder = folder_of(root);
+        for (state, by) in own.0 {
+            if state.awaits_init.is_none() && state.in_any_store.is_some() {
+                // What may have been any store's until its init said whose it is.
+                let awaits_init = Some(folder.clone());
+                self.0.retain(|it, _| {
+                    it.awaits_init != awaits_init || it.in_any_store != state.in_any_store
+                });
+            }
+            self.keep(state, by);
         }
     }
 
-    pub fn keep(&mut self, state: Identity, by: By) {
+    pub fn keep(&mut self, state: Reached, by: By) {
+        if state.in_any_store.is_some() {
+            // As it was written down before that was.
+            self.0.remove(&state.state.clone().into());
+        }
         self.0.insert(state, by);
     }
 
     /// Those whose marks still stand.
-    pub fn under(&self, marked: &Marked) -> Vec<Identity> {
+    pub fn under(&self, marked: &Marked) -> Vec<Reached> {
         let standing = self.0.iter().filter(|(_, by)| marked.stands(by));
         standing.map(|(state, _)| state.clone()).collect()
     }
 
     /// To be written down by whoever keeps them.
-    pub fn iter(&self) -> impl Iterator<Item = (&Identity, &By)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&Reached, &By)> {
         self.0.iter()
     }
 }
@@ -569,9 +627,37 @@ fn backends(root: &About<'_>) -> Vec<Backend> {
     if let Files::Of(files) = root.files { files.backends() } else { Vec::new() }
 }
 
+fn folder_of(root: &About<'_>) -> PathBuf {
+    root.checkout.join(root.root)
+}
+
 /// Which state a root reaches in one of its backends. `None` where nobody can say.
 fn state_of(root: &About<'_>, backend: &Backend) -> Option<Identity> {
-    backend.identity(root.workspace?, &root.checkout.join(root.root))
+    backend.identity(root.workspace?, &folder_of(root))
+}
+
+/// The same, with the store that the root's `init` has said where its files name none.
+fn reached(root: &About<'_>, backend: &Backend) -> Option<Reached> {
+    let state = state_of(root, backend)?;
+    if backend.kind != "s3" {
+        return Some(state.into());
+    }
+    let in_any_store = |backend: &Backend| {
+        let mut backend = backend.clone();
+        backend.settings.remove("endpoint");
+        Some(state_of(root, &backend)?.location)
+    };
+    let here = in_any_store(backend);
+    let known = |state| Reached { state, in_any_store: here.clone(), awaits_init: None };
+    if backend.setting("endpoint").is_some() {
+        return Some(known(state));
+    }
+    let init = if let Files::Of(files) = root.files { files.written_down.as_ref() } else { None };
+    let init = init.filter(|init| init.kind == backend.kind && in_any_store(init) == here);
+    match init.and_then(|init| state_of(root, init)) {
+        Some(state) => Some(known(state)),
+        None => Some(Reached { awaits_init: Some(folder_of(root)), ..known(state) }),
+    }
 }
 
 impl Set {
