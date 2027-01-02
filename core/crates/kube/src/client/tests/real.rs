@@ -43,6 +43,7 @@ fn ways(world: &World) -> Option<(Ways, ThreadPool)> {
         platform: world.platform.clone(),
         processes: world.processes.clone(),
         environment: world.environment.clone(),
+        helm: None,
         set: None,
     };
     let clock = Arc::new(Fast(Instant::now()));

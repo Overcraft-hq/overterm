@@ -1,5 +1,6 @@
 //! Changes of a made-up cluster, by ways that are made up too.
 
+mod running;
 mod steered;
 
 use std::collections::BTreeMap;

@@ -54,14 +54,7 @@ impl Kubectl {
     /// Where [`find`](Self::find) would take it from, looked for and never run: the Setup
     /// page's row says it.
     pub fn locate(home: &Path, environment: &Environment, set: Option<&str>) -> Option<PathBuf> {
-        let set = set.map(str::trim).filter(|set| !set.is_empty());
-        match set {
-            Some(set) => full(Path::new(set), home).and_then(|set| program(&set, environment)),
-            None => find_program("kubectl", environment).or_else(|| {
-                let usual = USUAL.iter().filter_map(|folder| full(Path::new(folder), home));
-                usual.into_iter().find_map(|folder| program(&folder.join("kubectl"), environment))
-            }),
-        }
+        locate("kubectl", home, environment, set)
     }
 
     /// `kubectl` for `context`, `arguments` after its name. An error when it is
@@ -85,6 +78,23 @@ impl Kubectl {
             .arg(told::context(context))
             .args(arguments)
             .directory(&self.home))
+    }
+}
+
+/// The same of any program that is beside it.
+pub(crate) fn locate(
+    name: &str,
+    home: &Path,
+    environment: &Environment,
+    set: Option<&str>,
+) -> Option<PathBuf> {
+    let set = set.map(str::trim).filter(|set| !set.is_empty());
+    match set {
+        Some(set) => full(Path::new(set), home).and_then(|set| program(&set, environment)),
+        None => find_program(name, environment).or_else(|| {
+            let usual = USUAL.iter().filter_map(|folder| full(Path::new(folder), home));
+            usual.into_iter().find_map(|folder| program(&folder.join(name), environment))
+        }),
     }
 }
 

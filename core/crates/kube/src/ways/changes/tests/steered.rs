@@ -5,11 +5,11 @@ use serde_json::{Value, json};
 use super::*;
 use crate::change::{FORCED, Hold, REFRESH, REQUESTED, Steer};
 
-const SHOP: &str =
+pub const SHOP: &str =
     "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations/shop";
 const FLEET: &str =
     "/apis/source.toolkit.fluxcd.io/v1/namespaces/flux-system/gitrepositories/fleet";
-const STORE: &str = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/store";
+pub const STORE: &str = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/store";
 const OLD: &str = "main@sha1:5d0c1e2000000000000000000000000000000000";
 const NEW: &str = "main@sha1:a77b0d1000000000000000000000000000000000";
 
@@ -20,11 +20,11 @@ fn kind(group: &str, version: &str, resource: &str, title: &str) -> Served {
     it
 }
 
-fn kustomizations() -> Served {
+pub fn kustomizations() -> Served {
     kind("kustomize.toolkit.fluxcd.io", "v1", "kustomizations", "Kustomization")
 }
 
-fn repositories() -> Served {
+pub fn repositories() -> Served {
     kind("source.toolkit.fluxcd.io", "v1", "gitrepositories", "GitRepository")
 }
 
@@ -32,11 +32,11 @@ fn releases() -> Served {
     kind("helm.toolkit.fluxcd.io", "v2", "helmreleases", "HelmRelease")
 }
 
-fn applications() -> Served {
+pub fn applications() -> Served {
     kind("argoproj.io", "v1alpha1", "applications", "Application")
 }
 
-fn kustomization(version: &str, is_suspended: bool) -> Value {
+pub fn kustomization(version: &str, is_suspended: bool) -> Value {
     json!({
         "apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization",
         "metadata": { "name": "shop", "namespace": "flux-system", "uid": "k-1", "generation": 3,
@@ -47,7 +47,7 @@ fn kustomization(version: &str, is_suspended: bool) -> Value {
     })
 }
 
-fn application(more: impl Fn(&mut Value)) -> Value {
+pub fn application(more: impl Fn(&mut Value)) -> Value {
     let mut it = json!({
         "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
         "metadata": { "name": "store", "namespace": "argocd", "uid": "a-1", "generation": 90,
@@ -61,7 +61,7 @@ fn application(more: impl Fn(&mut Value)) -> Value {
 }
 
 impl Shop {
-    fn steered() -> Self {
+    pub fn steered() -> Self {
         let shop = Self::new();
         for path in [SHOP, STORE, FLEET] {
             shop.0.fake.takes("PATCH", path, |_| Some(Reply::json(200, "{}")));
@@ -72,7 +72,7 @@ impl Shop {
         shop
     }
 
-    fn is(&self, path: &str, object: &Value) {
+    pub fn is(&self, path: &str, object: &Value) {
         self.0.fake.says(path, Some(Reply::json(200, object.to_string())));
     }
 

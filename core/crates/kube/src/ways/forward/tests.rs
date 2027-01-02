@@ -159,6 +159,7 @@ fn kubectls(world: &proxies::World, set: &str) -> Kubectls {
         platform: world.platform.clone(),
         processes: world.processes.clone(),
         environment: world.environment.clone(),
+        helm: None,
         set: Some(set.to_owned()),
     }
 }

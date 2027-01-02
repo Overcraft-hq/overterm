@@ -98,6 +98,13 @@ impl Storage {
         Ask { path, accept: METADATA }
     }
 
+    /// The records of one release.
+    pub fn ask_of(self, namespace: &str, release: &str) -> Ask {
+        let Ask { path, accept } = self.ask(Some(namespace), None);
+        let only = format!("owner%3Dhelm%2Cname%3D{}", escaped(release));
+        Ask { path: path.replacen("owner%3Dhelm", &only, 1), accept }
+    }
+
     pub fn said(self) -> &'static str {
         if self == Self::Secrets { "Secret" } else { "ConfigMap" }
     }

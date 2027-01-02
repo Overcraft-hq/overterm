@@ -63,6 +63,8 @@ pub struct Opened {
     pub all_values: String,
     pub manifest: String,
     pub notes: String,
+    /// The kinds of its objects, each once: the group and the name.
+    pub kinds: Vec<(String, String)>,
     /// How many values were masked in each.
     pub masked: usize,
     pub all_masked: usize,
@@ -167,8 +169,9 @@ pub fn read(answer: &[u8], storage: Storage) -> Result<Opened, Unread> {
     let values = few.over(&it["config"], &nothing);
     let all_values = all.over(&laid_over(&it["chart"]["values"], &it["config"]), &nothing);
     let mut manifest = String::new();
-    let mut left_out = 0;
+    let (mut left_out, mut kinds) = (0, Vec::new());
     for document in release.manifest() {
+        kinds.extend(document.kind().filter(|it| !kinds.contains(it)));
         manifest += "---\n";
         manifest.extend(document.source.map(|it| clean(it) + "\n"));
         match &document.object {
@@ -190,6 +193,7 @@ pub fn read(answer: &[u8], storage: Storage) -> Result<Opened, Unread> {
         values: if is_empty(&values) { String::new() } else { yaml::write(&values) },
         all_values: if is_empty(&all_values) { String::new() } else { yaml::write(&all_values) },
         manifest,
+        kinds,
         notes: said(&info["notes"]),
         masked: few.count,
         all_masked: all.count,
@@ -263,6 +267,13 @@ impl<'a> Document<'a> {
             source: lines.iter().copied().find(|line| line.starts_with("# Source:")),
             object: yaml::read(&lines.join("\n")).filter(Value::is_object),
         }
+    }
+
+    /// The group and the kind, where it says both.
+    fn kind(&self) -> Option<(String, String)> {
+        let [version, kind, ..] = self.name();
+        let group = version.split_once('/').map_or("", |it| it.0);
+        (!version.is_empty() && !kind.is_empty()).then(|| (group.to_owned(), kind))
     }
 
     fn name(&self) -> [String; 4] {

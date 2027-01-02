@@ -16,6 +16,7 @@ mod forward;
 mod inside;
 mod resizing;
 mod rules;
+mod tab;
 mod within;
 mod written;
 
@@ -35,10 +36,12 @@ use overterm_kube_rows::problem::{Answer as Whole, Problem, SignIn, Why};
 use overterm_kube_rows::slots::For;
 use overterm_kube_rows::wire::{Heard, Now, Occasion};
 use overterm_net::{Address, Net};
-use overterm_platform::Platform;
-use overterm_platform::process::{Cancel, Environment, Processes};
+use overterm_platform::process::{Cancel, Environment, Processes, find_program};
+use overterm_platform::{Folder, Platform};
 
 use crate::forward::{Failed, Forwards, Line};
+use crate::kubectl::locate;
+use crate::tab::Tool;
 use crate::told::Lets;
 use crate::within::{Ended, Exec, Hears};
 use crate::{Context, Contexts, Kubectl, Only, Proxy, told};
@@ -94,6 +97,12 @@ pub trait Opens: Send + Sync + 'static {
     ) -> Result<Ended, String> {
         Err("Nobody runs anything in a container here.".into())
     }
+
+    /// How that program is called in a terminal: by its name, or by its whole path where that
+    /// has none of it. None: it isn't there. Blocks.
+    fn finds(&self, _tool: Tool) -> Option<String> {
+        None
+    }
 }
 
 /// One that is open. It ends when it is dropped, or before.
@@ -119,6 +128,8 @@ pub struct Kubectls {
     pub environment: Environment,
     /// Where a person says it is (`kubernetes.kubectlPath`).
     pub set: Option<String>,
+    /// The same of `helm` (`kubernetes.helmPath`).
+    pub helm: Option<String>,
 }
 
 impl Opens for Kubectls {
@@ -158,6 +169,17 @@ impl Opens for Kubectls {
     ) -> Result<Ended, String> {
         self.execs(context, exec, hears, cancel)
     }
+
+    fn finds(&self, tool: Tool) -> Option<String> {
+        let (home, name) = (self.platform.folders().path(Folder::Home), tool.name());
+        let set = self.helm.as_deref().filter(|_| tool == Tool::Helm);
+        let found = locate(name, home, &self.environment, set)?;
+        // What a terminal would find by the name is called by it.
+        match find_program(name, &self.environment) {
+            Some(own) if own == found => Some(name.to_owned()),
+            _ => Some(found.to_str()?.to_owned()),
+        }
+    }
 }
 
 impl Kubectls {
@@ -167,7 +189,7 @@ impl Kubectls {
         lets: Lets,
         cancel: &Cancel,
     ) -> Result<Box<dyn Way>, Problem> {
-        let Self { platform, processes, environment, set } = self;
+        let Self { platform, processes, environment, set, .. } = self;
         // Looked for each time: it may have been installed since.
         let kubectl = Kubectl::find(platform, environment, set.as_deref())?;
         let proxy = Proxy::open(platform, processes, &kubectl, context, lets, cancel)?;
