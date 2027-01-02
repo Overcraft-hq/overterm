@@ -5850,6 +5850,7 @@ dependencies = [
  "overterm-window",
  "serde",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
