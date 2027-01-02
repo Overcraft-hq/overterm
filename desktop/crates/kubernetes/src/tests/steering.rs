@@ -15,7 +15,7 @@ pub const STORE: &str = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applicatio
 const NEW: &str = "main@sha1:a77b0d1000000000000000000000000000000000";
 
 /// One that may be patched, and its source with what it has now.
-fn told(fake: &Fake, is_suspended: bool) {
+pub fn told(fake: &Fake, is_suspended: bool) {
     allows(fake, true);
     let (mut fleet, mut shop) = both();
     shop["metadata"]["uid"] = json!("k-1");

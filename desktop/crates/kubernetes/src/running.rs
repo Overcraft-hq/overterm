@@ -195,8 +195,14 @@ impl Page {
 
     /// The question, once there is one.
     fn puts(&mut self, running: Running, window: &mut Window, cx: &mut Cx<Self>) {
+        // What an upgrade would change stays to be seen under its question.
+        let is_free = match &self.over {
+            None => true,
+            Some(Over::Compared(it)) => it.chart.is_some(),
+            Some(_) => false,
+        };
         let is_there = self.is_shown
-            && self.over.is_none()
+            && is_free
             && self.looks.as_ref().is_some_and(|it| it.context.name == running.context().name);
         let stands = self.window.read_with(cx, |it, cx| it.confirmation(cx).is_some());
         if !is_there || stands.unwrap_or(true) {
@@ -237,6 +243,8 @@ impl Page {
         if self.changing.is_some() {
             return self.say(BUSY, cx);
         }
+        // What is said of it is said under that.
+        self.over.take_if(|it| matches!(it, Over::Compared(_)));
         let (context, pin) = (running.context().clone(), running.pinned_to().to_owned());
         let object = running.spoken();
         self.say(format!("Looking once more… {object}"), cx);

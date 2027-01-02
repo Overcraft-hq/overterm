@@ -10,6 +10,7 @@ mod agents;
 mod asking;
 mod catalog;
 mod changing;
+mod charting;
 mod clusters;
 mod command;
 mod compare;

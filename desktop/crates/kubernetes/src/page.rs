@@ -262,6 +262,8 @@ pub struct Page {
     /// What is checked for a question, or done after a yes. Whoever closes the page before
     /// that is sent has stopped it.
     pub changing: Option<Task<()>>,
+    /// Something is done once the page is where it goes.
+    pub arriving: Option<Task<()>>,
     /// The object whose text somebody edits. It outlives what the page looks at.
     pub edit: Option<Edit>,
     /// The one whose text is to be edited once it is read.
@@ -362,6 +364,7 @@ impl Page {
             _hears,
             ages: None,
             changing: None,
+            arriving: None,
             edit: None,
             begins: None,
             forward: None,

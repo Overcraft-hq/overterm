@@ -46,6 +46,7 @@ mod access;
 mod agents;
 mod changes;
 mod changing;
+mod charting;
 mod compare;
 mod detail;
 mod docs;
@@ -155,6 +156,9 @@ pub struct Doors {
     pub answers: Option<Answers>,
     /// The programs there are besides, as they are called.
     pub tools: Vec<&'static str>,
+    /// What a chart renders to, and what each was asked with.
+    pub renders: Option<Result<String, String>>,
+    pub rendered: Vec<(Vec<String>, Vec<u8>)>,
 }
 
 type Answers = Arc<dyn Fn(&Exec) -> (i32, Vec<u8>) + Send + Sync>;
@@ -205,6 +209,12 @@ impl Opens for Opener {
     fn finds(&self, tool: overterm_kube::tab::Tool) -> Option<String> {
         let doors = self.1.lock().unwrap();
         doors.tools.contains(&tool.name()).then(|| tool.name().to_owned())
+    }
+
+    fn renders(&self, it: overterm_kube::tab::chart::Renders) -> Result<Vec<u8>, String> {
+        let mut doors = self.1.lock().unwrap();
+        doors.rendered.push((it.words, it.input));
+        doors.renders.clone().ok_or("Nobody renders.")?.map(String::into_bytes)
     }
 
     fn exec(

@@ -7,7 +7,8 @@
 //! - **On a context marked as production nothing is listed across the cluster** until the
 //!   person presses for it: of what a mark names, each object is asked for by itself. Where
 //!   the marks can't be read, that holds too.
-//! - **It changes nothing in a cluster**, and the binding is Overterm's: never a file in the
+//! - **It changes nothing in a cluster**: what does is asked for on the page
+//!   ([`sends`]). And the binding is Overterm's: never a file in the
 //!   repository.
 
 mod form;
@@ -16,6 +17,7 @@ mod reach;
 pub mod reading;
 mod rows;
 mod runs;
+mod sends;
 mod view;
 
 use std::path::PathBuf;

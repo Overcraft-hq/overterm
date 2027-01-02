@@ -20,6 +20,7 @@ use overterm_database::origin::Pod;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::tab::Tool;
+use overterm_kube::tab::chart::Renders;
 use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
@@ -177,6 +178,10 @@ impl Opens for Boxed {
 
     fn finds(&self, tool: Tool) -> Option<String> {
         self.0.finds(tool)
+    }
+
+    fn renders(&self, it: Renders) -> Result<Vec<u8>, String> {
+        self.0.renders(it)
     }
 
     fn exec(
