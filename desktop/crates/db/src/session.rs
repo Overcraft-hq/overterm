@@ -110,6 +110,11 @@ impl Session {
     /// Opens it, if it isn't open or opening: the secrets from the keychain,
     /// the driver through its tunnel, then the schemas.
     pub fn open(&mut self, cx: &mut Context<Self>) {
+        self.open_for(true, cx);
+    }
+
+    /// The same for who may be no person: nothing is started then that it is reached by.
+    pub fn open_for(&mut self, a_person: bool, cx: &mut Context<Self>) {
         if matches!(self.state, State::Open | State::Opening) {
             return;
         }
@@ -121,13 +126,20 @@ impl Session {
         self.state = State::Opening;
         self.gaps.clear();
         let (connection, store) = (self.connection.clone(), self.store.clone());
-        let opening = cx.background_spawn(async move {
-            let secrets = secrets_of(&store, &connection.id).map_err(DatabaseError::failed)?;
-            let opened = open(&drivers, &connection, &secrets).await?;
-            let schemas = opened.driver.schemas().await;
-            Ok::<_, DatabaseError>((opened, schemas))
-        });
+        let reaches = self.hub.read_with(cx, |it, _| it.reaches()).ok().flatten();
+        let reaches = reaches.and_then(|it| it(&connection, a_person, cx));
         self._opening = Some(cx.spawn(async move |this, cx| {
+            let reached = match reaches {
+                Some(reaches) => reaches.await.map_err(DatabaseError::failed),
+                None => Ok(connection),
+            };
+            let opening = cx.background_spawn(async move {
+                let connection = reached?;
+                let secrets = secrets_of(&store, &connection.id).map_err(DatabaseError::failed)?;
+                let opened = open(&drivers, &connection, &secrets).await?;
+                let schemas = opened.driver.schemas().await;
+                Ok::<_, DatabaseError>((opened, schemas))
+            });
             let answer = opening.await;
             let _ = this.update(cx, |this, cx| {
                 match answer {

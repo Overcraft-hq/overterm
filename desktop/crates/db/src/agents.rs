@@ -99,7 +99,7 @@ impl ForAgents {
                             let hub = hub.upgrade()?;
                             let connection = hub.read(cx).connection(&id)?;
                             let session = hub.update(cx, |it, cx| it.session(&connection, cx));
-                            session.update(cx, |it, cx| it.open(cx));
+                            session.update(cx, |it, cx| it.open_for(false, cx));
                             Some(session)
                         });
                         let Some(session) = opening else {

@@ -5,7 +5,7 @@ Swift scenarios as the scenario words it, 3,016 of them. This one says of each p
 Rust app stands to it, by reading both: a line for what is asked together, and the test that
 holds it. How the lists here are read: [README](README.md).
 
-Lines: there 179 · there otherwise 24 · missing 10 · not yet 8 · left out 3 · dropped 10
+Lines: there 180 · there otherwise 24 · missing 9 · not yet 8 · left out 3 · dropped 10
 
 | Here | Means |
 |---|---|
@@ -162,7 +162,7 @@ opens a terminal is tried there only up to the line that it runs.
 |  |  | left out | Show Values, Reveal, a TLS Secret's certificate, its YAML masked | no value of a Secret is read here, the rule of this page; its button is there and says so. The certificate's reader is made and unused: `kube-detail src/certificate/tests.rs::a_tls_certificate_is_read` |
 | `resourceDetailPaneCheck` | 5 | there | the detail's edge is dragged and its width kept | `kubernetes src/remembered.rs::it_comes_back` |
 | `kubernetesDatabaseAndIngress` | 22 | there | `d`: a database's pod into the Database client's form, by a forward; its Secret is named, never read | `leading::a_database_opens_in_its_page_without_its_password` |
-|  |  | missing | a saved connection's forward started again as it connects | the form says that the forward lasts until Overterm quits |
+|  |  | there | a saved connection's forward started again as it connects, by a person alone | `reaching::a_persons_connect_starts_it_and_an_agents_goes_by_it`, `reaching::production_is_asked_before_it_is_connected_to`, `reaching::what_cant_be_reached_is_said`, `leading::a_deployments_pod_is_remembered_by_its_deployment`, `database-page src/tests/observe.rs::a_connection_goes_where_it_answers_now` |
 |  |  | there | `o` on an Ingress opens its host | `leading::an_ingress_opens_its_host`, `kube-detail src/outside.rs::an_ingress_is_reached_by_its_hosts` |
 | `kubernetesPaletteVerbChecks` | 4 | there | the verbs of what is open or selected in ⌘K, only while the page shows | `switcher::the_selected_rows_verbs_are_at_hand` |
 | `kubernetesPressChecks` | 4 | there | a press selects | `detail::a_row_opens_beside_the_list_and_only_what_shows_is_read` |

@@ -16,6 +16,7 @@ use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use futures::future::{BoxFuture, FutureExt as _};
 use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
+use overterm_database::origin::Pod;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::within::{Ended, Exec, Hears};
@@ -38,6 +39,7 @@ use crate::docs::Docs;
 use crate::follows::Followed;
 use crate::lists::{List, THE_FILTERS, THE_IGNORED};
 use crate::numbers::Numbers;
+use crate::reaching::Coming;
 use crate::remembered::{self, Remembered};
 use crate::setting::Writes;
 use crate::terminal::Pinned;
@@ -224,6 +226,8 @@ pub struct Clusters {
     pub(crate) watches: Watches,
     pub(crate) forwarded: forwards::All,
     pub(crate) sets: forward_sets::All,
+    /// The databases that somebody waits for.
+    pub(crate) coming: Vec<(Pod, Coming)>,
     /// Filters with a name, and the findings that were accepted.
     pub filters: List<Saved>,
     pub ignored: List<Ignored>,
@@ -301,6 +305,7 @@ impl Clusters {
                 watches: Watches::default(),
                 forwarded: forwards::All::default(),
                 sets: forward_sets::All::default(),
+                coming: Vec::new(),
                 filters: List::default(),
                 ignored: List::default(),
                 docs: cx.new(|_| Docs::default()),

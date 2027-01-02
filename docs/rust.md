@@ -4599,7 +4599,11 @@ cluster, kind and namespaces it looks at.
   forward to it.
 - **What leads out of the cluster** (`leading`, `kube-detail`'s `outside`): `d` forwards to the
   database that a pod runs and fills in the Database page's form, with the user and database
-  that its settings name. Its Secret is named and never read: the password is typed there. `o`
+  that its settings name. Its Secret is named and never read: the password is typed there.
+  Saved, the connection remembers what keeps the pod (`DatabaseOrigin`, as Swift writes it), and
+  each connect of a person's asks where it answers now (`reaching`): the forward that is there,
+  else the one that stopped, on its own port, else a new one, on 127.0.0.1 alone; on production
+  it is asked first. An agent goes by one that runs, or is told that there is none. `o`
   on an Ingress opens its first host. Run Locally writes a `docker run` line in a new tab, after
   saying what wasn't copied (what looks like a password, what a Secret or a ConfigMap holds,
   mounts), and the person runs it; Scan shows the image on Docker's page, where Scan is pressed.

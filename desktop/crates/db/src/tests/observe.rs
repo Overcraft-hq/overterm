@@ -8,7 +8,7 @@ use overterm_database::connection::{Connection, Kind, SslMode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use super::Stage;
+use super::{Stage, State};
 
 /// What the stand-in heard: each request's path and query.
 type Heard = Arc<Mutex<Vec<String>>>;
@@ -219,4 +219,43 @@ fn another_page_reads_a_saved_loki_and_opens_a_trace(cx: &mut TestAppContext) {
     stage.until("it is asked for", |_| {
         heard.lock().unwrap().iter().any(|it| it.contains(&format!("traces/{TRACE}")))
     });
+}
+
+/// One that is reached by a forward: who knows its address is asked at each connect, and told
+/// whether a person connects.
+#[gpui::test]
+fn a_connection_goes_where_it_answers_now(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (port, _) = standin(&runtime);
+    let made = vec![connection("1", Kind::Loki, 1), connection("2", Kind::Loki, 1)];
+    let mut stage = Stage::new(made, cx);
+    let hub = stage.hub.clone();
+    let by = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = by.clone();
+    hub.update(&mut stage.cx, |it, _| {
+        it.set_reaches(std::rc::Rc::new(move |it, by_a_person, _| {
+            heard.borrow_mut().push((it.id.clone(), by_a_person));
+            let there = Connection { port: Some(port.into()), ..it.clone() };
+            Some(gpui::Task::ready(match by_a_person {
+                true => Ok(there),
+                false => Err("Only you start it.".into()),
+            }))
+        }));
+    });
+    let sessions: Vec<_> = stage.cx.update(|_, cx| {
+        let all = hub.read(cx).connections();
+        hub.update(cx, |it, cx| all.iter().map(|of| it.session(of, cx)).collect())
+    });
+    sessions[0].update(&mut stage.cx, |it, cx| it.open(cx));
+    sessions[1].update(&mut stage.cx, |it, cx| it.open_for(false, cx));
+    let state =
+        |stage: &Stage, at: usize| sessions[at].read_with(&stage.cx, |it, _| it.state.clone());
+    stage.until("it is connected", |it| state(it, 0) == State::Open);
+    stage.until(
+        "it is refused",
+        |it| matches!(state(it, 1), State::Failed(why) if why.contains("Only you")),
+    );
+    assert_eq!(*by.borrow(), [("1".to_owned(), true), ("2".to_owned(), false)]);
+    // What is saved stays as it was.
+    assert_eq!(hub.read_with(&stage.cx, |it, _| it.connection("1").unwrap().port), Some(1));
 }

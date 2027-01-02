@@ -19,7 +19,7 @@ const TILL: &str = "/api/v1/namespaces/payments/pods/till-0";
 #[derive(Clone)]
 pub struct Made {
     context: String,
-    line: Line,
+    pub line: Line,
     pid: u32,
     runs: Arc<AtomicBool>,
 }
@@ -34,7 +34,7 @@ impl Made {
         self.runs.load(Ordering::SeqCst)
     }
 
-    fn ends(&self) {
+    pub fn ends(&self) {
         self.runs.store(false, Ordering::SeqCst);
     }
 }
@@ -105,17 +105,17 @@ impl Stage {
         stage
     }
 
-    fn states(&mut self) -> Vec<State> {
+    pub fn states(&mut self) -> Vec<State> {
         let all =
             |it: &Clusters, _: &App| it.forwards().iter().map(|it| it.state.clone()).collect();
         self.clusters.read_with(&self.cx, all)
     }
 
-    fn made(&self) -> Vec<Made> {
+    pub fn made(&self) -> Vec<Made> {
         self.doors.lock().unwrap().forwards.clone()
     }
 
-    fn goes(&mut self, many: usize) -> Made {
+    pub fn goes(&mut self, many: usize) -> Made {
         self.until("it listens", |it| {
             it.made().len() == many && matches!(it.states().last(), Some(State::Goes(_)))
         });

@@ -6,8 +6,9 @@
 
 use gpui::{App, Context as Cx, Window};
 use overterm_database::guess::Guess;
+use overterm_database::origin::PodOwner;
 use overterm_kube::Context;
-use overterm_kube::forward::{Target, free_port};
+use overterm_kube::forward::{Target, To, free_port};
 use overterm_kube_detail::database::{self, Read, SPOKEN};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::outside::{Container, addresses, containers};
@@ -122,23 +123,77 @@ impl Page {
                 let why = format!("{target} runs no database the Database page knows: {SPOKEN}.");
                 return this.say(why, cx);
             };
-            let Ok(remote) = u16::try_from(found.port) else { return this.say(NO_POD, cx) };
-            let guess = move |local: u16| {
-                let (pod, namespace) = (&target.name, &target.namespace);
-                let read = Read::default();
-                let mut it = database::connection(
-                    &found,
-                    pod,
-                    &context.name,
-                    namespace,
-                    local.into(),
-                    &read,
-                );
-                it.note = Some(note(&found, local));
-                (it, context, target)
+            let of = match (target.to, database::controller(&object)) {
+                (To::Pod, Some((PodOwner::Deployment, name))) => name,
+                (To::Pod, Some((PodOwner::Statefulset, set))) => {
+                    return this.connects_to(
+                        found,
+                        target,
+                        (PodOwner::Statefulset, set),
+                        context,
+                        window,
+                        cx,
+                    );
+                }
+                (to, _) => {
+                    let owner = match to {
+                        To::Deployment => PodOwner::Deployment,
+                        To::StatefulSet => PodOwner::Statefulset,
+                        To::Service => PodOwner::Service,
+                        To::Pod => PodOwner::Pod,
+                    };
+                    let name = target.name.clone();
+                    return this.connects_to(found, target, (owner, name), context, window, cx);
+                }
             };
-            this.connects_by(remote, guess, window, cx);
+            // Its pods come and go by other names. Something else than a Deployment may have
+            // made the ReplicaSet, and then the pod is all there is.
+            let Some(ways) = this.clusters.read(cx).ways().cloned() else {
+                return this.say(OFF, cx);
+            };
+            let deployment = Target { to: To::Deployment, name: of, ..target.clone() };
+            let reads = ways.leads_from(&context, &deployment.place());
+            let reads = cx.background_executor().spawn(reads);
+            this.changing = Some(cx.spawn_in(window, async move |this, cx| {
+                let is_there = reads.await.is_ok();
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.changing = None;
+                    if !this.is_still(&context) {
+                        return this.say(MOVED, cx);
+                    }
+                    let (owner, target) = match is_there {
+                        true => (PodOwner::Deployment, deployment),
+                        false => (PodOwner::Pod, target),
+                    };
+                    let name = target.name.clone();
+                    this.connects_to(found, target, (owner, name), context, window, cx);
+                });
+            }));
         });
+    }
+
+    /// `owner`: what a saved connection remembers of it.
+    fn connects_to(
+        &mut self,
+        found: database::Target,
+        target: Target,
+        (owner, of): (PodOwner, String),
+        context: Context,
+        window: &mut Window,
+        cx: &mut Cx<Self>,
+    ) {
+        let Ok(remote) = u16::try_from(found.port) else { return self.say(NO_POD, cx) };
+        let guess = move |local: u16| {
+            let (name, namespace) = (&target.name, &target.namespace);
+            let pod = (target.to == To::Pod).then_some(name.as_str());
+            let origin = database::origin(&context.name, namespace, (owner, &of), pod, found.port);
+            let (read, near) = (Read::default(), local.into());
+            let mut it = database::connection(&found, name, &context.name, namespace, near, &read);
+            it.note = Some(note(&found, local));
+            it.connection.origin = Some(origin);
+            (it, context, target)
+        };
+        self.connects_by(remote, guess, window, cx);
     }
 
     fn connects_by(
@@ -256,8 +311,8 @@ impl Page {
 /// What the form says over itself.
 fn note(found: &database::Target, local: u16) -> String {
     let by = format!(
-        "It goes by the port forward on :{local}, which lasts until Overterm quits or it is \
-         stopped on the Kubernetes page."
+        "It goes by the port forward on :{local}, which is started again as you connect once \
+         this is saved."
     );
     let wants = found.wants();
     let held: Vec<_> = wants.iter().map(|it| format!("Secret {}", it.said())).collect();

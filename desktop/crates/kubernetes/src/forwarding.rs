@@ -713,7 +713,7 @@ fn as_kubectl(Kept { context, goes: it, .. }: &Kept) -> String {
     )
 }
 
-fn question(wanted: &Wanted, note: Option<String>) -> Confirmation {
+pub(crate) fn question(wanted: &Wanted, note: Option<String>) -> Confirmation {
     let Wanted { context, goes: Goes { target, remote, local, .. } } = wanted;
     let mut lines = vec![
         format!(

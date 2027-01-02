@@ -116,6 +116,8 @@ pub struct Databases {
     /// Docker, while a page shows and `database.discover` is on.
     finds: Option<Finds>,
     finding: bool,
+    /// Who knows where a connection answers now that was made by a forward.
+    reaches: Option<Reaches>,
     /// What was found, as its finder listed it last (Found Here).
     pub found: Vec<FoundDatabase>,
     /// What a download is shown in its folder with, and a secret copied by.
@@ -135,6 +137,11 @@ pub struct Finds {
 pub type Shows = Rc<dyn Fn(bool, &mut App)>;
 /// A found one's connection by its id, or why there is none.
 pub type Opens = Rc<dyn Fn(String, &mut App) -> Task<Result<Guess, String>>>;
+
+/// The connection with the address it has now, or why it has none; `None` where its own holds.
+/// Whether a person asks comes along: what has to be started for it, only they start.
+pub type Reaches =
+    Rc<dyn Fn(&Connection, bool, &mut App) -> Option<Task<Result<Connection, String>>>>;
 
 /// A secret typed in the form, for Save; `None` keeps what is saved.
 pub type Typed = Vec<(SecretKind, Option<Zeroizing<String>>)>;
@@ -175,6 +182,7 @@ impl Databases {
             kept_from: None,
             finds: None,
             finding: false,
+            reaches: None,
             found: Vec::new(),
         }
     }
@@ -255,6 +263,15 @@ impl Databases {
     pub fn set_finds(&mut self, finds: Finds, cx: &mut Context<Self>) {
         self.finds = Some(finds);
         self.discover(cx);
+    }
+
+    /// Who knows where a pod's connection answers now, from the app.
+    pub fn set_reaches(&mut self, reaches: Reaches) {
+        self.reaches = Some(reaches);
+    }
+
+    pub(crate) fn reaches(&self) -> Option<Reaches> {
+        self.reaches.clone()
     }
 
     /// What the finder lists now; nothing while nobody wants it.

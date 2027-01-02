@@ -43,6 +43,7 @@ mod picker;
 mod pinned;
 mod quick;
 mod rail;
+mod reaching;
 mod remembered;
 mod resizing;
 mod setting;
@@ -69,6 +70,7 @@ pub use panel::{
     Does, Finds, KUBERNETES, Known, Kubernetes, Typed, Types, show_cluster, show_forwards,
 };
 pub use rail::{KUBERNETES_RAIL, KubernetesRail};
+pub use reaching::{Agrees, reaches};
 pub use setting::{Becomes, Writes};
 pub use tasks::TaskContexts;
 pub use terminal::{Lost, pin_to};
