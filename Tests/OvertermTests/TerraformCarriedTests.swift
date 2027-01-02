@@ -338,6 +338,22 @@ final class TerraformCarriedTests: XCTestCase {
         XCTAssertNotEqual(changed?.files, first?.files)
     }
 
+    func testAMirrorElsewhereMayLeadBackIntoTheRepository() async throws {
+        try write("x", to: "top/live/main.tf")
+        try write("x", to: "top/packed/thing.zip")
+        let packed = "mirror/registry.terraform.io/acme/thing/terraform-provider-thing_1.0.0_any_any.zip"
+        try write("x", to: packed)
+        let live = dir.appendingPathComponent("top/live")
+        try await git("init", "-q")
+        try await git("add", "-Af")
+        let mine = try own("provider_installation { filesystem_mirror { path = \"\(dir.appendingPathComponent("mirror").path)\" } }")
+        let persons = await TerraformCarried.read(live, .initialize(settings: .named(mine)))
+        XCTAssertNil(persons, "the person's own")
+        try link(packed, to: dir.appendingPathComponent("top/packed/thing.zip").path)
+        let found = await TerraformCarried.read(live, .initialize(settings: .named(mine)))
+        XCTAssertEqual(found?.files.count, 1)
+    }
+
     /// Nobody can say what they name, and it may be a program of the repository.
     func testSettingsThatAreNotUnderstoodAreAskedAbout() async throws {
         try write("x", to: "top/live/main.tf")
@@ -411,6 +427,10 @@ final class TerraformCarriedTests: XCTestCase {
             "{\"provider_installation\": {\"dev_overrides\": {\"acme/thing\": \"bin\"}}}",
             // Terraform reads two things in each, and starts the program.
             "x = 1provider_installation { dev_overrides { a = \"bin\" } }",
+            "x = 1provider_installation ignored { dev_overrides { a = \"bin\" } }",
+            "x = -1.5provider_installation ignored { dev_overrides { a = \"bin\" } }",
+            "x = true+provider_installation ignored { dev_overrides { a = \"bin\" } }",
+            "x = a²provider_installation ignored { dev_overrides { a = \"bin\" } }",
             "x = \"a${\"b\" # \"}\"\nprovider_installation { dev_overrides { a = \"bin\" } }",
             "# a\rprovider_installation { dev_overrides { a = \"bin\" } }",
             "provider_installation {", "a = \"b", "a = \"b\n\"", "}", "a", "a = }", "/* a",
@@ -624,7 +644,9 @@ final class TerraformCarriedTests: XCTestCase {
 
     func testWhatAMirrorHas() {
         let thing = "registry.terraform.io/acme/thing/"
-        for path in ["terraform-provider-thing_1.0.0_linux_amd64.zip", "1.0.0/linux_amd64/terraform-provider-thing", "1.0.0/linux_amd64/docs/LICENSE"] {
+        for path in [
+            "terraform-provider-thing_1.0.0_linux_amd64.zip", "TERRAFORM-PROVIDER-thing_1.0.0_linux_amd64.zip", "1.0.0/linux_amd64/terraform-provider-thing", "1.0.0/linux_amd64/docs/LICENSE",
+        ] {
             XCTAssertTrue(TerraformCarried.isInMirror(thing + path), path)
         }
         for path in ["README.md", "a/b/c/d", "a/b/c/d/e_f/g", "a/b/c/1.0.0/e/f", "a/b/c/1.0.0/e_f"] {

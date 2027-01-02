@@ -137,6 +137,12 @@ struct TerraformChosen: Equatable {
             letter.properties.isAlphabetic || letter.properties.numericType != nil || "_-.+".unicodeScalars.contains(letter)
         }
 
+        /// Whether terraform takes all of it for one name or one number. It
+        /// ends a number at the first letter, and what follows is a name.
+        private static func isOne(_ word: String) -> Bool {
+            word.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_.\-]*|-?[0-9]+(\.[0-9]+)?/) != nil
+        }
+
         private func has(_ start: String, _ index: Int) -> Bool { letters[index...].starts(with: start.unicodeScalars) }
 
         mutating func tokenize() -> Bool {
@@ -160,7 +166,9 @@ struct TerraformChosen: Equatable {
                     index = after
                 } else if Self.isInWord(first) {
                     let end = letters[index...].firstIndex { !Self.isInWord($0) } ?? letters.count
-                    tokens.append(.word(Self.string(letters[index..<end])))
+                    let word = Self.string(letters[index..<end])
+                    guard Self.isOne(word) else { return false }
+                    tokens.append(.word(word))
                     index = end
                 } else {
                     switch first {

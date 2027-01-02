@@ -135,12 +135,14 @@ package struct TerraformCarried: Equatable, Sendable {
     /// `host/namespace/type/1.0.0/platform/…`.
     static func isInMirror(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        if parts.count == 4 { return parts[3].hasPrefix(program) }
+        if parts.count == 4 { return isProgram(String(parts[3])) }
         return parts.count >= 6 && parts[3].first.map { ("0"..."9").contains($0) } == true && parts[4].contains("_")
     }
 
     /// How the name of a provider's program begins, and of one that is packed.
     static let program = "terraform-provider-"
+    /// In any capitals: terraform takes a packed one so.
+    static func isProgram(_ name: String) -> Bool { name.lowercased().hasPrefix(program) }
 
     /// Whether a repository is at `folder` or above it.
     package static func isInRepository(_ folder: URL) -> Bool { top(of: folder.standardizedFileURL.path) != nil }
@@ -316,14 +318,14 @@ private struct TerraformCarriedLooks {
             var info = stat()
             guard stat(folder, &info) == 0 else { return Self.isNothing(errno) ? [] : nil }
             guard info.st_mode & S_IFMT == S_IFDIR else { return [] }
-            return try? FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasPrefix(TerraformCarried.program) }.sorted()
+            return try? FileManager.default.contentsOfDirectory(atPath: folder).filter(TerraformCarried.isProgram).sorted()
         }
         guard let programs else { throw Unsure() }
         for program in programs { try await leads(folder + "/" + program) }
     }
 
     /// What an init can take from a folder of the repository's. One elsewhere
-    /// is the person's.
+    /// is the person's, but for what its links lead back to.
     private mutating func mirror(_ folder: String) async throws {
         let place = await TerraformPanelModel.blocking { () -> (at: String?, isSure: Bool) in
             var info = stat()
@@ -333,10 +335,12 @@ private struct TerraformCarriedLooks {
             return (at, at != nil)
         }
         guard place.isSure else { throw Unsure() }
-        guard let at = place.at, at == top || at.hasPrefix(top + "/") else { return }
-        let name = (top as NSString).lastPathComponent + at.dropFirst(top.count)
-        for entry in try await listed(in: at, ["."]) where TerraformCarried.isInMirror(entry.path) {
-            has(at + "/" + entry.path, entry.stage, place: name)
+        guard let at = place.at else { return }
+        if at == top || at.hasPrefix(top + "/") {
+            let name = (top as NSString).lastPathComponent + at.dropFirst(top.count)
+            for entry in try await listed(in: at, ["."]) where TerraformCarried.isInMirror(entry.path) {
+                has(at + "/" + entry.path, entry.stage, place: name)
+            }
         }
         guard let links = await TerraformPanelModel.blocking({ Self.follow([(at, 1)]) }) else { throw Unsure() }
         for link in links { try await leads(link) }
