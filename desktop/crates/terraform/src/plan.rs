@@ -13,6 +13,7 @@ use gpui::{
     WeakEntity, Window, prelude::*,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
+use overterm_terraform::agent::ForAgent;
 use overterm_terraform::apply::Question;
 use overterm_terraform::carried::Carried;
 use overterm_terraform::cause::{Chains, Sources};
@@ -59,6 +60,7 @@ const OFTEN: Duration = Duration::from_millis(250);
 const SELDOM: Duration = Duration::from_secs(5);
 
 /// The place as a window has it.
+#[derive(Clone)]
 pub struct Plans(pub(crate) Entity<PlanView>);
 
 impl Plans {
@@ -69,6 +71,17 @@ impl Plans {
     ) -> Self {
         let (window, app) = (cx.weak_entity(), app.clone());
         Self(cx.new(|cx| PlanView::new(app, window, around, cx)))
+    }
+
+    /// The plan that is on screen, masked as for an agent, and what it is of: to be drawn.
+    pub fn shown(&self, cx: &App) -> Option<(ForAgent<overterm_terraform::plan::Plan>, Place)> {
+        let it = self.0.read(cx);
+        match &it.shows {
+            Shows::Plan(run, Some(page)) if it.is_shown => {
+                Some((page.shown.plan.for_agent(), run.place().clone()))
+            }
+            _ => None,
+        }
     }
 }
 
