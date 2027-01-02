@@ -29,6 +29,25 @@ impl Run {
     }
 }
 
+/// A character of a row, by the cell it begins in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Letter {
+    pub col: u16,
+    /// Of several code points the first; a space where nothing was written.
+    pub char: char,
+    /// It has the next cell too.
+    pub wide: bool,
+}
+
+/// What stands in a row, to be gone through by character.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    /// Up to the last that isn't blank; all of them where the line goes on.
+    pub letters: Vec<Letter>,
+    /// The line goes on in the next row: it was broken and didn't end.
+    pub wraps: bool,
+}
+
 enum Seen {
     Char(char, bool),
     /// The right half of a wide character.
@@ -101,6 +120,40 @@ impl Terminal {
             }
         }
         Some(run)
+    }
+
+    /// What stands in one of the rows held; nothing in one that isn't there.
+    pub fn written(&self, row: u32) -> Written {
+        use sys::cell::{self, get as bits};
+        let wraps = self.wraps(row);
+        let mut letters = Vec::new();
+        let Some(mut place) = self.grid(Point::new(0, row)) else { return Written::default() };
+        for col in 0..self.columns() {
+            place.x = col;
+            let mut raw: sys::GhosttyCell = 0;
+            // SAFETY: a reference just made, to another cell of the same row.
+            if unsafe { sys::ghostty_grid_ref_cell(&raw const place, &raw mut raw) }
+                != sys::GHOSTTY_SUCCESS
+            {
+                break;
+            }
+            let wide = match bits(raw, cell::WIDE) as i32 {
+                sys::GHOSTTY_CELL_WIDE_SPACER_TAIL | sys::GHOSTTY_CELL_WIDE_SPACER_HEAD => continue,
+                wide => wide == sys::GHOSTTY_CELL_WIDE_WIDE,
+            };
+            let has_text = matches!(
+                bits(raw, cell::CONTENT_TAG) as i32,
+                sys::GHOSTTY_CELL_CONTENT_CODEPOINT | sys::GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME
+            );
+            let char = has_text.then(|| char::from_u32(bits(raw, cell::CODEPOINT))).flatten();
+            let char = char.filter(|it| *it != '\0').unwrap_or(' ');
+            letters.push(Letter { col, char, wide });
+        }
+        if !wraps {
+            let last = letters.iter().rposition(|it| !it.char.is_whitespace());
+            letters.truncate(last.map_or(0, |last| last + 1));
+        }
+        Written { letters, wraps }
     }
 
     fn seen(&self, at: Point) -> Seen {

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod asked;
 #[cfg(windows)]
 mod cmd;
+mod copying;
 mod elsewhere;
 mod failures;
 #[cfg(windows)]

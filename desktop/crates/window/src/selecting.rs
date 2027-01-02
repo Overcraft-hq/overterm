@@ -106,7 +106,7 @@ impl Workspace {
         let Some(text) = text else { return };
         match does {
             Does::Ask => self.ask_about(id, window, cx),
-            Does::Copy => terminal.update(cx, |it, cx| it.copy(cx)),
+            Does::Copy => terminal.update(cx, |it, cx| it.copy(window, cx)),
             Does::CopyFenced => self.copy(fenced(&text), cx),
             Does::Keep => {
                 let Some(pane) = self.panes.get(&id).filter(|it| !it.has_secrets()) else { return };

@@ -97,7 +97,8 @@ impl InputHandler for PaneInput {
         false
     }
 
-    fn prefers_ime_for_printable_keys(&mut self, _: &mut Window, _: &mut App) -> bool {
-        true
+    /// Copy mode's keys are keys, unless a text is typed in it.
+    fn prefers_ime_for_printable_keys(&mut self, _: &mut Window, cx: &mut App) -> bool {
+        self.0.upgrade().is_none_or(|it| it.read(cx).types_text())
     }
 }

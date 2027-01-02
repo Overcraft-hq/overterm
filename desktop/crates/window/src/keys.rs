@@ -439,6 +439,7 @@ mod tests {
             ("terminal.copyOutput", "ctrl-shift-x shift-c"),
             ("terminal.rerun", "ctrl-shift-x shift-l"),
             ("terminal.commands", "ctrl-shift-h"),
+            ("terminal.copyMode", "ctrl-shift-m"),
             ("tabs.info", "ctrl-shift-x t"),
             // Ghostty's toggle_command_palette in a terminal, the same purpose.
             ("palette.show", "ctrl-shift-p"),

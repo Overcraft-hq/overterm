@@ -46,6 +46,7 @@ use std::time::{Duration, Instant};
 
 mod binds;
 mod commands;
+mod copy_mode;
 mod failures;
 mod moving;
 mod search;
@@ -100,6 +101,8 @@ pub enum PaneEvent {
     Asked(Action),
     /// Its keys are kept from other programs from now on, or aren't any more.
     Guarded,
+    /// It went into copy mode, or out of it.
+    CopyMode,
     /// Anything else it said: its folder, notifications, progress, commands.
     Said(Event),
 }
@@ -202,6 +205,8 @@ pub struct TerminalPane {
     link_on: Arc<Frame>,
     /// While the find bar is open.
     search: Option<search::Search>,
+    /// While it is read with the keyboard.
+    copy_mode: Option<copy_mode::CopyMode>,
     failures: failures::Failures,
     commands: commands::Commands,
     strip: Option<Strip>,
@@ -333,6 +338,7 @@ impl TerminalPane {
             link: None,
             link_on: Arc::clone(&frame),
             search: None,
+            copy_mode: None,
             failures: failures::Failures::default(),
             commands: commands::Commands::default(),
             strip: None,
@@ -412,7 +418,7 @@ impl TerminalPane {
             let modes = terminal.modes();
             !modes.alternate_screen && (terminal.is_at_prompt() || modes.bracketed_paste)
         });
-        let shows = shows && !self.asking;
+        let shows = shows && !self.asking && !self.is_in_copy_mode();
         let reads = self.session.as_ref().map(Session::reads_letters);
         move || shows && reads.is_some_and(|reads| reads())
     }
@@ -449,10 +455,13 @@ impl TerminalPane {
     }
 
     /// Whether a line can be put in for the shell: it waits at its prompt, by its own
-    /// marks, nothing is typed there, and the pane asks nothing. What a program that
-    /// made no mark does is known to [`is_shells`](Self::is_shells) alone.
+    /// marks, nothing is typed there, and the pane asks nothing and isn't being read in copy
+    /// mode. What a program that made no mark does is known to
+    /// [`is_shells`](Self::is_shells) alone.
     pub fn is_free(&self) -> bool {
-        !self.asking && self.terminal.with(ghostty_vt::Terminal::is_at_empty_prompt)
+        !self.asking
+            && !self.is_in_copy_mode()
+            && self.terminal.with(ghostty_vt::Terminal::is_at_empty_prompt)
     }
 
     /// [`is_free`](Self::is_free), and nothing of what was typed is still to come. What was
@@ -713,7 +722,7 @@ impl TerminalPane {
         if !self.is_seen() || self.awaiting {
             return;
         }
-        let frame = self.terminal.frame();
+        let frame = self.newest();
         if !Arc::ptr_eq(&frame, &self.frame) {
             self.frame = frame;
             self.redraw(cx);
@@ -912,6 +921,8 @@ impl TerminalPane {
         if bytes.is_empty() {
             return;
         }
+        // From inside the app, or dropped on it: no key gets here in the mode.
+        self.end_copy_mode(cx);
         self.typed += 1;
         // Before it is written: the answer may be here at once.
         self.last = Some(Last {
@@ -939,7 +950,7 @@ impl TerminalPane {
 
     /// Draws again if the terminal's picture is another.
     fn look(&mut self, cx: &mut Context<Self>) {
-        let frame = self.terminal.frame();
+        let frame = self.newest();
         if !Arc::ptr_eq(&frame, &self.frame) {
             self.frame = frame;
             self.redraw(cx);
@@ -1032,6 +1043,9 @@ impl TerminalPane {
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let stroke = Self::stroke(&event.keystroke, window);
+        if self.is_in_copy_mode() {
+            return self.key_in_copy_mode(event, &stroke, window, cx);
+        }
         if self.composing.is_empty()
             && !event.prefer_character_input
             && self.bound(&stroke, window, cx)
@@ -1075,7 +1089,7 @@ impl TerminalPane {
             return;
         }
         self.commanded.retain(|one| one.key != stroke.key);
-        if !self.composing.is_empty() {
+        if !self.composing.is_empty() || self.is_in_copy_mode() {
             return;
         }
         let bytes = self.encode(&stroke, KeyAction::Release);
@@ -1095,6 +1109,7 @@ impl TerminalPane {
         let before = std::mem::replace(&mut self.held, now);
         if !event.modifiers.platform {
             for stroke in std::mem::take(&mut self.commanded) {
+                // It was told of those before the mode, if it is in that.
                 let bytes = self.encode(&stroke, KeyAction::Release);
                 self.write(bytes);
                 // It may be down still, and be let go of like any other.
@@ -1102,7 +1117,8 @@ impl TerminalPane {
             }
         }
         // Only the Kitty protocol has a word for a modifier alone.
-        if self.modes.kitty_keyboard != 0 && self.composing.is_empty() && self.focused {
+        let hears = self.focused && !self.is_in_copy_mode();
+        if self.modes.kitty_keyboard != 0 && self.composing.is_empty() && hears {
             for (key, down) in keys::changed(before, now) {
                 #[cfg(target_os = "macos")]
                 let (key, modifiers) =
@@ -1136,6 +1152,9 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_in_copy_mode() && !self.is_typing_a_needle() {
+            return;
+        }
         let length = text.encode_utf16().count();
         text.clone_into(&mut self.composing);
         let end = selected.unwrap_or(length..length);
@@ -1152,7 +1171,9 @@ impl TerminalPane {
             window.invalidate_character_coordinates();
             cx.notify();
         }
-        if text.chars().any(char::is_control) {
+        if self.is_in_copy_mode() {
+            self.type_in_copy_mode(text, window, cx);
+        } else if text.chars().any(char::is_control) {
             // Dictated or inserted whole, with line ends in it.
             self.put(text, false, window, cx);
         } else if !text.is_empty() {
@@ -1164,7 +1185,12 @@ impl TerminalPane {
     /// be shown beside it.
     pub(crate) fn composing_bounds(&self, index: usize) -> Option<Bounds<Pixels>> {
         let metrics = self.inks.as_ref()?.metrics;
-        let (col, row) = self.frame.cursor.at.unwrap_or((0, 0));
+        let at = match self.is_in_copy_mode() {
+            // Under the line that it is typed on.
+            true => Some((self.size.cols / 2, 1)),
+            false => self.frame.cursor.at,
+        };
+        let (col, row) = at.unwrap_or((0, 0));
         let mut units = 0;
         let before = self.composing.chars().take_while(|char| {
             units += char.len_utf16();
@@ -1178,7 +1204,11 @@ impl TerminalPane {
 
     // MARK: The clipboard
 
-    pub fn copy(&mut self, cx: &mut Context<Self>) {
+    /// In copy mode it is that mode's: it is left with it.
+    pub fn copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_in_copy_mode() {
+            return self.copy_and_leave(TextFormat::Plain, window, cx);
+        }
         if let Some(text) = self.selected_text() {
             self.clipboards.write(Clipboard::Standard, text, cx);
         }
@@ -1200,6 +1230,9 @@ impl TerminalPane {
     }
 
     fn paste_from(&mut self, from: Clipboard, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_in_copy_mode() {
+            return self.paste_in_copy_mode(from, window, cx);
+        }
         if let Some(text) = self.clipboards.read(from, cx) {
             self.put(&text, true, window, cx);
         } else if from == Clipboard::Standard && self.clipboards.has_only_a_picture(cx) {
@@ -1245,7 +1278,11 @@ impl TerminalPane {
         }
     }
 
+    /// Not in copy mode, whose selection is from its cursor on.
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
+        if self.is_in_copy_mode() {
+            return;
+        }
         self.terminal.with(|terminal| {
             let all = terminal.all();
             let _ = terminal.select(all);
@@ -1291,7 +1328,7 @@ impl TerminalPane {
 
     /// Whether the mouse is the program's now: Shift takes it back.
     fn reports(&self, modifiers: gpui::Modifiers) -> bool {
-        self.modes.mouse != MouseTracking::Off && !modifiers.shift
+        self.modes.mouse != MouseTracking::Off && !modifiers.shift && !self.is_in_copy_mode()
     }
 
     fn report(
@@ -1351,6 +1388,20 @@ impl TerminalPane {
         let point = select::point(at.0, at.1, cols, rows, first);
         let edge = select::edge(at.0, at.1, cols, rows, first);
         let unit = Unit::of_clicks(event.click_count);
+        if self.is_in_copy_mode() {
+            self.point_in_copy_mode(point, event.modifiers.shift);
+            let anchor = self.terminal.with(|terminal| terminal.mark(point));
+            self.dragging = anchor.map(|anchor| Dragging {
+                unit,
+                anchor,
+                past: false,
+                block: false,
+                click: None,
+                at,
+                scrolling: None,
+            });
+            return self.drag(cx);
+        }
         // With Shift, on from what is selected.
         let on = event.modifiers.shift && unit == Unit::Character;
         let anchor = self.terminal.with(|terminal| {
@@ -1368,6 +1419,9 @@ impl TerminalPane {
 
     /// Selects from where the press began to where the pointer is.
     fn drag(&mut self, cx: &mut Context<Self>) {
+        if self.is_in_copy_mode() {
+            return self.drag_in_copy_mode(cx);
+        }
         let (cols, rows, first) = self.shown();
         let Some(dragging) = &self.dragging else { return };
         let (x, y) = dragging.at;
@@ -1420,6 +1474,7 @@ impl TerminalPane {
         }
         if matches!(self.modes.mouse, MouseTracking::Drags | MouseTracking::Motion)
             && !event.modifiers.shift
+            && !self.is_in_copy_mode()
             && (inside || self.reported.is_some())
         {
             self.report(MouseAction::Motion, self.reported, event.position, event.modifiers);
@@ -1445,7 +1500,11 @@ impl TerminalPane {
                         .map_or(0, |dragging| select::scroll_step(dragging.at.1, pane.size.rows));
                     if step != 0 {
                         pane.rest();
-                        pane.terminal.with(|terminal| terminal.scroll(Scroll::Lines(step)));
+                        if pane.is_in_copy_mode() {
+                            pane.wheel_in_copy_mode(step as i64, cx);
+                        } else {
+                            pane.terminal.with(|terminal| terminal.scroll(Scroll::Lines(step)));
+                        }
                         pane.drag(cx);
                     }
                     step != 0
@@ -1655,7 +1714,8 @@ impl TerminalPane {
             return;
         }
         let reports = self.reports(event.modifiers);
-        if !reports && !self.modes.alternate_screen {
+        let is_read = self.is_in_copy_mode();
+        if !reports && !self.modes.alternate_screen && !is_read {
             self.scroll(delta, smooth, &metrics, cx);
             return;
         }
@@ -1666,6 +1726,9 @@ impl TerminalPane {
         self.owed += delta / metrics.height;
         let lines = self.owed.trunc();
         self.owed -= lines;
+        if is_read {
+            return self.wheel_in_copy_mode(lines as i64, cx);
+        }
         let count = (lines.abs() as usize).min(usize::from(self.size.rows));
         if reports {
             let button = if lines < 0.0 { MouseButton::WheelUp } else { MouseButton::WheelDown };
@@ -1946,7 +2009,7 @@ impl TerminalPane {
             return None;
         }
         let metrics = self.measured(window);
-        self.frame = self.terminal.frame();
+        self.frame = self.newest();
         self.show_pictures(window, cx);
         Some(self.gathered(metrics, window, cx))
     }
@@ -1971,12 +2034,17 @@ impl TerminalPane {
         let frame = Arc::clone(&self.frame);
         let inks = self.inks.as_mut().expect("made above");
         let rows = rows(inks, &frame, self.above.as_ref(), self.shift, window);
-        let composed = (!self.composing.is_empty()).then(|| {
+        // In copy mode it is on that mode's line.
+        let composes = !self.composing.is_empty() && self.copy_mode.is_none();
+        let composed = composes.then(|| {
             let text = color(frame.colors.foreground);
             let (glyphs, cols) = inks.composed(&self.composing, text, window);
             Composed { glyphs, cols }
         });
-        let cursor = if !self.focused {
+        let cursor = if self.copy_mode.is_some() {
+            // There is one cursor, and it is the mode's.
+            None
+        } else if !self.focused {
             Some(CursorShape::Hollow)
         } else {
             self.lit.then_some(frame.cursor.shape)
@@ -1991,6 +2059,7 @@ impl TerminalPane {
             composed,
             link: self.linked(&frame),
             marks: self.marks(&frame),
+            reading: self.reading(&frame),
             pictures: self.placed(&frame, &metrics),
             behind: self.behind(cx),
             selection: self.selection_colors(&frame),
@@ -2165,14 +2234,15 @@ fn options(settings: &TerminalSettings, launch: Option<&Launch>) -> Options {
 }
 
 impl Render for TerminalPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_selected = self.terminal.with(|terminal| terminal.selection().is_some());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_selected =
+            self.is_in_copy_mode() || self.terminal.with(|terminal| terminal.selection().is_some());
         let terminal = div()
             .size_full()
             .key_context("Terminal")
             .track_focus(&self.focus)
             .when(is_selected, |it| {
-                it.on_action(cx.listener(|pane, _: &edit::Copy, _, cx| pane.copy(cx)))
+                it.on_action(cx.listener(|pane, _: &edit::Copy, window, cx| pane.copy(window, cx)))
             })
             .on_action(cx.listener(|pane, _: &edit::Paste, window, cx| pane.paste(window, cx)))
             .on_action(cx.listener(|pane, _: &edit::SelectAll, _, cx| pane.select_all(cx)))
@@ -2190,6 +2260,7 @@ impl Render for TerminalPane {
             .on_action(cx.listener(|pane, _: &edit::Find, window, cx| pane.find(window, cx)))
             .child(terminal)
             .children(self.strip(cx))
+            .children(self.copy_mode_line(window))
             .children(self.find_bar(cx))
     }
 }

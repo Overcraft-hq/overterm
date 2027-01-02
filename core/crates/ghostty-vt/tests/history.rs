@@ -47,6 +47,26 @@ fn the_viewport_scrolls_over_the_lines() {
 }
 
 #[test]
+fn a_row_is_read_by_its_characters() {
+    let mut terminal = fed(6, 3, "a日\x1b[41m  \x1b[0m\r\nlonger row\r\n e\u{301} ");
+    let read = |terminal: &Terminal, row| {
+        let row = terminal.written(row);
+        let letters = row.letters.iter().map(|it| (it.col, it.char, it.wide));
+        (letters.collect::<Vec<_>>(), row.wraps)
+    };
+    // The first is above the screen; what is blank at its end is left out.
+    assert_eq!(terminal.scroll_position().total, 4);
+    assert_eq!(read(&terminal, 0), (vec![(0, 'a', false), (1, '日', true)], false));
+    let (letters, wraps) = read(&terminal, 1);
+    assert_eq!((letters.len(), letters[5], wraps), (6, (5, 'r', false), true));
+    assert_eq!(read(&terminal, 2).0[0], (0, ' ', false), "the blank a line was broken at");
+    assert_eq!(read(&terminal, 3), (vec![(0, ' ', false), (1, 'e', false)], false));
+    assert_eq!(read(&terminal, 99), (vec![], false));
+    terminal.feed(b"\x1b[2J");
+    assert_eq!(read(&terminal, 3), (vec![], false));
+}
+
+#[test]
 fn prompts_are_jumped_between() {
     let command = |name: &str| {
         format!(

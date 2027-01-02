@@ -11,6 +11,7 @@ use overterm_platform::secure_input::SecureInput;
 use overterm_terminal::TerminalSettings;
 
 use super::support::{Stage, note};
+use crate::commands::CopyMode;
 
 const RIGHT: Action = Action::NewSplit(NewSplit::Right);
 const DOWN: Action = Action::NewSplit(NewSplit::Down);
@@ -340,7 +341,7 @@ fn the_menu_of_a_pane(cx: &mut TestAppContext) {
     let mut wanted = vec!["(Copy)", "Paste", "Select All", "-"];
     wanted.extend(["(Ask an Agent About the Selection)", "-"]);
     wanted.extend(common);
-    wanted.extend(["Clear the Screen", "-", "Close Pane"]);
+    wanted.extend(["Clear the Screen", "Copy Mode", "-", "Close Pane"]);
     assert_eq!(stage.menu(), wanted);
     stage.choose("Swap with Next Pane");
     assert_eq!(stage.leaves(tab), [right, left]);
@@ -449,4 +450,37 @@ fn the_bar_says_that_the_keyboard_is_kept(cx: &mut TestAppContext) {
         pane.apply(TerminalSettings::default(), window, cx);
     });
     assert_eq!(lock(&mut stage), None);
+}
+
+/// A pane read with the keyboard says so in its bar, and a press on that is the way out.
+#[gpui::test]
+fn the_bar_says_that_a_pane_is_in_copy_mode(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    let (pane, id) = (stage.pane(tab), stage.pane_id(tab));
+    stage.feed(tab, "some words");
+    let is_on = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        let is_on = pane.read_with(&stage.cx, |it, _| it.is_in_copy_mode());
+        let says = stage.cx.debug_bounds("in copy mode");
+        assert_eq!(says.is_some(), is_on);
+        says
+    };
+    assert_eq!(is_on(&mut stage), None);
+    stage.cx.dispatch_action(CopyMode);
+    let at = is_on(&mut stage).unwrap();
+    assert!(stage.drawn("pane", id).unwrap().contains(&at.center()));
+    stage.click(at.center());
+    assert_eq!(is_on(&mut stage), None);
+    stage.cx.simulate_keystrokes("x");
+    let written = pane.update(&mut stage.cx, |it, _| it.written());
+    assert_eq!(written, b"x", "the keyboard is in the terminal");
+    // The same command is out as well, and a pane that is stopped is out of it.
+    stage.cx.dispatch_action(CopyMode);
+    stage.cx.dispatch_action(CopyMode);
+    assert_eq!(is_on(&mut stage), None);
+    stage.cx.dispatch_action(CopyMode);
+    stage.update(|it, window, cx| it.suspend(tab, window, cx));
+    assert_eq!(is_on(&mut stage), None);
+    assert!(!stage.update(|it, _, cx| it.can_copy_mode(cx)), "nor can it be gone into");
 }

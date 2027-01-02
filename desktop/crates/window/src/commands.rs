@@ -107,6 +107,7 @@ actions!(
         RerunLastCommand,
         /// What the pane in front has run, newest first.
         PaneCommands,
+        CopyMode,
         /// Nothing: of two keys the second was not meant, or there is nothing
         /// to do what a key does for.
         Nevermind,
@@ -127,6 +128,7 @@ pub enum Blocks {
 fn has_terminal(it: &Workspace, _: &Window, _: &App) -> bool {
     it.front_terminal().is_some() && !it.has_sheet()
 }
+
 type Run = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
 
 enum Does {
@@ -441,6 +443,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| it.host.clone().pane_commands(Blocks::List, it, window, cx),
         )
         .on("shift-cmd-h", Some("ctrl-shift-h")),
+        own::<CopyMode>(
+            "terminal.copyMode",
+            "Copy Mode",
+            |it, _, cx| it.can_copy_mode(cx),
+            Workspace::toggle_copy_mode,
+        )
+        .on("shift-cmd-x", Some("ctrl-shift-m")),
         own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
             .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
         own::<CommandPalette>(
