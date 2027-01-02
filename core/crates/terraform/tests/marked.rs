@@ -442,6 +442,32 @@ fn a_path_that_leads_to_no_folder_is_said() {
     assert_eq!(marked.answer(&about), Answer::NotMarked { unseen: vec![] });
 }
 
+/// `modules` may be on another branch only: the disk leads nowhere then, and it is meant all
+/// the same.
+#[test]
+fn a_way_up_from_a_folder_that_isnt_there_is_followed_as_it_is_written() {
+    let checkout = tempfile::tempdir().unwrap();
+    let top = checkout.path();
+    std::fs::create_dir_all(top.join("envs/prod")).unwrap();
+    let files = root("");
+    let here = About { checkout: top, ..about("envs/prod", &files) };
+    for path in ["gone/../envs/prod", "envs/gone/../prod", "./envs/a/b/../../prod/"] {
+        let marked = by_path(path);
+        assert_eq!(marked.answer(&here), Answer::Marked(Why::Set), "{path}");
+        assert_eq!(marked.unmet(top), <[&str; 0]>::default(), "{path} is met");
+        let known = learnt(&marked, &here);
+        assert!(known.iter().all(|(_, by)| marked.stands(by)) && !known.is_empty(), "{path}");
+    }
+    let still = Set { is_production: false, is_writable: Some(false) };
+    let marked = Marked::new([("gone/../envs/prod".to_owned(), still)], "", [], []);
+    assert_eq!(marked.mark(&here).is_writable, Some(false));
+    // Out of the checkout and in again is no way that the text says anything of.
+    for path in ["../envs/prod", "gone/../../envs/prod", "envs/prod/gone/.."] {
+        let is_it = path.ends_with("..");
+        assert_eq!(by_path(path).mark(&here).is_production, is_it, "{path}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_folder_that_the_disk_says_nothing_of_may_be_the_one_that_is_marked() {

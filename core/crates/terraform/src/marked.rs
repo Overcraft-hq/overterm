@@ -289,7 +289,10 @@ impl Marked {
     /// for he marks roots for all his checkouts at once, and another repository has others.
     /// It asks the disk.
     pub fn unmet(&self, top: &Path) -> Vec<&str> {
-        let is_unmet = |path: &&String| matches!(folder(&top.join(path)), Ok(None));
+        let is_none = |path: &str| matches!(folder(&top.join(path)), Ok(None));
+        let is_unmet = |path: &&String| {
+            is_none(path) && as_written(path).is_none_or(|written| is_none(&written))
+        };
         self.roots.keys().filter(is_unmet).map(String::as_str).collect()
     }
 
@@ -338,7 +341,8 @@ impl Marked {
     }
 
     /// `Envs/Prod` is the folder `envs/prod` on some disks and another one on others, so the
-    /// disk is asked whether they are one.
+    /// disk is asked whether they are one. It knows nothing of `gone/../envs/prod`, whose text
+    /// says enough: either of the two counts.
     fn by_path(&self, root: &About<'_>) -> ByPath<'_> {
         let own = plain(root.root);
         // Not before there is something to hold it against: most people mark no path.
@@ -346,7 +350,7 @@ impl Marked {
         let its_folder = || its_folder.get_or_init(|| folder(&root.checkout.join(&own)));
         let mut found = ByPath::default();
         for (path, set) in &self.roots {
-            let is_it = *path == own
+            let is_it = as_written(path).is_some_and(|written| written == own)
                 || match (its_folder(), folder(&root.checkout.join(path))) {
                     (Ok(Some(it)), Ok(Some(other))) => *it == other,
                     (Ok(None), _) | (_, Ok(None)) => false,
@@ -605,6 +609,19 @@ impl Pattern {
 fn plain(path: &str) -> String {
     let parts = path.trim().split(is_separator).filter(|part| !matches!(*part, "" | "."));
     parts.collect::<Vec<_>>().join("/")
+}
+
+/// A [`plain`] path with each `..` worked out in the text alone, whatever is on the disk.
+/// `None` for one that leads out of the checkout.
+fn as_written(path: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    for part in path.split('/').filter(|part| !part.is_empty()) {
+        match part {
+            ".." => _ = parts.pop()?,
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 /// Which folder a path leads to: two paths with the same one are one folder. `None` where
