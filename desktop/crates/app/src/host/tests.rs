@@ -654,6 +654,48 @@ fn shells_in_tabs(cx: &mut TestAppContext) {
     assert!(!cx.has_pending_prompt());
 }
 
+/// A layout's command that the person typed before is said, as every line is that the app
+/// doesn't type; of a terminal that was closed there is nothing to say.
+#[cfg(unix)]
+#[gpui::test]
+fn a_command_that_isnt_typed_is_said(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = tempfile::tempdir().unwrap();
+    let never_waits = folder.path().join("sh");
+    std::fs::write(&never_waits, "#!/bin/sh\nexec sleep 600\n").unwrap();
+    std::fs::set_permissions(&never_waits, std::fs::Permissions::from_mode(0o755)).unwrap();
+    cx.executor().allow_parking();
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some(never_waits.to_str().unwrap().into());
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    let starts = |terminal: &Entity<TerminalPane>, cx: &mut TestAppContext| {
+        let (commands, panes) = (vec![Some("make run".into())], vec![Some(terminal.downgrade())]);
+        let starts = |_: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            crate::layouts::start_commands(&editing, commands, panes, false, window, cx);
+        };
+        window.update(cx, starts).unwrap();
+    };
+    let said = |cx: &mut TestAppContext| window.update(cx, |it, _, _| it.corner_words()).unwrap();
+    let loose = window.update(cx, |it, window, cx| it.loose_terminal(None, window, cx));
+    let loose = loose.unwrap().unwrap();
+    starts(&loose, cx);
+    let gone = loose.downgrade();
+    drop(loose);
+    until(cx, |_| gone.upgrade().is_none());
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert_eq!(said(cx), None);
+
+    let front = window.update(cx, |it, _, _| it.front_terminal().unwrap().clone()).unwrap();
+    starts(&front, cx);
+    // It looks at the shell, and waits for it.
+    cx.run_until_parked();
+    front.update(cx, |it, cx| it.type_text("x", cx));
+    until(cx, |cx| said(cx).is_some());
+    let words = said(cx).unwrap();
+    assert_eq!(words, "“make run” wasn’t typed: something else was typed there first");
+}
+
 /// The rail has the files, a press on a row of theirs opens a tab, and the
 /// sidebar is the next window's as it was left.
 #[gpui::test]
