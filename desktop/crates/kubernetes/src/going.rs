@@ -19,6 +19,7 @@ use crate::page::Page;
 /// Where to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Going {
+    /// Empty: the one that the page comes to look at.
     pub context: String,
     pub namespace: String,
     pub to: To,
@@ -45,6 +46,8 @@ pub enum To {
     Deploys(Goes),
     /// The same, and an agent is asked why it isn't well.
     WhyDeploys(Goes, Vec<Part>),
+    /// A new object, from the app's template of that name.
+    New(&'static str),
 }
 
 impl Page {
@@ -64,7 +67,10 @@ impl Page {
     pub(crate) fn arrive(&mut self, cx: &mut Cx<Self>) {
         let Some(looks) = self.looks.as_ref().filter(|it| it.discovery.is_some()) else { return };
         let context = looks.context.name.clone();
-        let Some(going) = self.going.take_if(|it| it.context == context) else { return };
+        let Some(going) = self.going.take_if(|it| it.context.is_empty() || it.context == context)
+        else {
+            return;
+        };
         // What is in none is seen from any.
         if !going.namespace.is_empty() {
             self.show_namespaces(Scope::of([&going.namespace]), cx);
@@ -118,6 +124,7 @@ impl Page {
             }
             To::Deploys(goes) => self.arrive_at(goes, None, cx),
             To::WhyDeploys(goes, besides) => self.arrive_at(goes, Some(besides), cx),
+            To::New(name) => self.begin_named(name, cx),
         }
     }
 
