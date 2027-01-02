@@ -224,14 +224,18 @@ pub fn found(
 }
 
 /// Which of `workloads` an Application has the image of. An image that many use, a
-/// database's say, is only its where it deploys to the workload's namespace.
+/// database's say, is only its where it deploys to the workload's namespace: where its
+/// objects are, or its destination before it has any.
 fn same_image(object: &Object, workloads: &[&Bound]) -> Vec<MemberKey> {
     let Some(application) = object.application().filter(|_| object.elsewhere().is_none()) else {
         return Vec::new();
     };
     let to = object.destination.as_ref().and_then(|to| to.namespace.as_deref());
     let managed = object.managed.iter().flat_map(|managed| &managed.namespaces);
-    let namespaces: HashSet<_> = to.into_iter().chain(managed.map(|name| &**name)).collect();
+    let mut namespaces: HashSet<_> = managed.map(|name| &**name).collect();
+    if namespaces.is_empty() {
+        namespaces.extend(to);
+    }
     let has_more = object.managed.as_ref().is_some_and(|managed| managed.has_more);
     let is_there = |key: &MemberKey| {
         namespaces.is_empty()

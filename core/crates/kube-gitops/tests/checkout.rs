@@ -328,6 +328,10 @@ fn the_same_image_counts_where_it_is_deployed_to() {
     assert_eq!(images(of(json!({}), json!({})), api()), same, "it doesn't say where to");
     let managed = json!({ "resources": [{ "kind": "Service", "namespace": "shop", "name": "x" }] });
     assert_eq!(images(of(json!({ "namespace": "web" }), managed), api()), same);
+    // What it deploys says another namespace than its destination, and that one counts.
+    let elsewhere =
+        json!({ "resources": [{ "kind": "Service", "namespace": "web", "name": "x" }] });
+    assert_eq!(images(of(json!({ "namespace": "shop" }), elsewhere), api()), [""; 0]);
     // Of so many namespaces not all are kept: this one may be among the others.
     let many = |count: usize| {
         let one = |at| json!({ "kind": "Service", "namespace": format!("a-{at:03}"), "name": "x" });
