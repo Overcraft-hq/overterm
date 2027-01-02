@@ -22,7 +22,7 @@ use overterm_bridge::{Answer, Call, Feature, Plan, Question, Tool, ToolError};
 use overterm_git::program::Git;
 use overterm_masking::scrub;
 use overterm_notes::base::{Base, MOST_ROWS, Run};
-use overterm_notes::drawing::{self, Drawing, Settings};
+use overterm_notes::drawing::{self, Settings};
 use overterm_notes::index::{Index, Update};
 use overterm_notes::scope::{Scope, is_withheld};
 use overterm_notes::search::{Search, away_note};
@@ -483,10 +483,8 @@ impl Tools {
         let made = made.map_err(|why| {
             ToolError::refused(format!("Excalidraw couldn't read those elements: {why}"))
         })?;
-        let empty = drawing::new(true, None);
-        let text = Drawing::parse(&empty, true)
-            .and_then(|it| it.redrawn(&made.scene, saves, &made.texts))
-            .ok_or_else(|| ToolError::refused("The drawing couldn't be made."))?;
+        let text =
+            made.file(saves).ok_or_else(|| ToolError::refused("The drawing couldn't be made."))?;
         let question = Question::new(
             "An agent wants to add a drawing",
             about_drawing(&name, &folder, count, &made.texts),

@@ -4,6 +4,7 @@
 mod about;
 mod agents;
 mod branches;
+mod diagrams;
 mod graph;
 mod keeping;
 mod lines;

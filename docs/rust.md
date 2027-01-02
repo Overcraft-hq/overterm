@@ -3663,6 +3663,12 @@ temporary folder. No test and no measurement opens a person's vault.
 - **New Drawing** makes one where the plugin's `data.json` says, called and started as the
   plugin would (`Vault::make_drawing`), or in the folder whose menu it is in; that file is
   read and never written. It is offered where a drawing can be laid.
+- **Draw This Compose Stack, Terraform Plan and Kubernetes Tree** make a new drawing of
+  what those pages show at that moment (`diagrams.rs`; the app's `drawings.rs` makes the
+  boxes and arrows). Nothing is asked of Docker, a cluster or terraform for it, and every
+  word is masked before Excalidraw's page lays it out. The plan is the one an agent would
+  read; of the tree there are kinds, names and our own words for how each is, never what the
+  cluster says. Of more than 60 boxes the first 60 are drawn, and it says so.
 - **A drawing is a picture for elsewhere**: Copy Drawing as PNG and as SVG, and Export
   Drawing… into a file that the person names. Excalidraw makes it from what is on the
   canvas, light and on its own background; an SVG is copied as its text.

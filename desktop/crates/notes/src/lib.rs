@@ -13,7 +13,8 @@
 //! | `lower` | the part under the tree drawn |
 //! | `reader` | the reading view: a note as Obsidian shows it, in the system's web view |
 //! | `drawn` | a drawing on Excalidraw's canvas there, and what is drawn on it |
-//! | `drawer` | an agent's drawing, laid out by that page out of sight |
+//! | `drawer` | a drawing made of skeletons, laid out by that page out of sight |
+//! | `diagrams` | what another page holds, drawn into the vault |
 //! | `links` | where a link of a note goes, from there and from its text |
 //! | `helping` | what its text offers while it is written: links, tags, properties |
 //! | `offers` | its notes for ⌘K, by what is typed |
@@ -44,6 +45,7 @@ mod about;
 mod agents;
 mod book;
 mod checkout;
+mod diagrams;
 mod drawer;
 mod drawn;
 mod finding;
@@ -76,6 +78,7 @@ mod verbs;
 mod view;
 
 pub use agents::{AgentWishes, ForAgents, Place, agent_feature};
+pub use diagrams::{Diagrams, Draws};
 pub use drawer::{Drawer, OpensInFront};
 pub use drawn::Picture;
 pub use finding::bind_keys;
@@ -84,6 +87,7 @@ pub use hub::{Ground, Notes, Wishes};
 pub use inside::{Inside, Line, Listed};
 pub use links::{Goes, line_of};
 pub use offers::{Offered, Offers, Row};
+pub use overterm_notes::drawing::{Arrow, Box, Diagram};
 pub use overterm_notes::session::{Cost, Session};
 pub use panel::{
     ChangesOpen, NOTES, NotesPanel, OpenFiles, OpensAt, Pictures, Prints, ReadsFront, TurnsLive,
