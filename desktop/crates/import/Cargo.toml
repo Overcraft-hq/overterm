@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 jiff.workspace = true
+overterm-browser = { path = "../../../core/crates/browser" }
+overterm-clipboard = { path = "../../../core/crates/clipboard" }
+overterm-database-sqlite = { path = "../../../core/crates/database-sqlite" }
 overterm-foundation = { path = "../../../core/crates/foundation" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-platform = { path = "../../../core/crates/platform" }

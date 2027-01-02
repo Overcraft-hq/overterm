@@ -6,6 +6,10 @@ use std::time::SystemTime;
 
 use super::*;
 
+/// As on a Mac, where the shipped app is: Windows lets nobody read what is locked.
+#[cfg(unix)]
+mod histories;
+
 const PREVIEW: App = App::PREVIEW;
 
 struct Stage {
@@ -159,7 +163,7 @@ fn a_file_follows_until_it_is_changed_here() {
     // Asked for: theirs is here, and ours beside it.
     let mut import = Import::new(&stage.platform).unwrap();
     assert_eq!(
-        import.standing().lines(),
+        import.standing(&Wishes::default()).lines(),
         [
             "Keys, snippets, layouts, task presets, task setups and connections are Overterm's, \
              and follow it until you change them here.",
@@ -186,7 +190,7 @@ fn what_was_done_here_stays() {
         (stage.start(), stage.stands(What::Keys)),
         (Taken { is_first: true, ..Taken::default() }, Stands::Alone)
     );
-    let standing = Import::new(&stage.platform).unwrap().standing();
+    let standing = Import::new(&stage.platform).unwrap().standing(&Wishes::default());
     assert_eq!(standing.lines(), ["Nothing of Overterm's was found."]);
     fs::create_dir_all(stage.ours(What::Keys).parent().unwrap()).unwrap();
     fs::write(stage.ours(What::Keys), "[]").unwrap();

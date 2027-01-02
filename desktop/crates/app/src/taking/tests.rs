@@ -113,6 +113,52 @@ fn a_first_start_has_what_the_person_has(cx: &mut TestAppContext) {
     assert_eq!(started(platform, cx).corner(cx), None);
 }
 
+/// The clipboard's only where the settings that came say that it is kept.
+#[gpui::test]
+fn the_histories_come_where_they_are_kept(cx: &mut TestAppContext) {
+    the_histories_come(true, cx);
+}
+
+#[gpui::test]
+fn no_clipboard_comes_where_its_history_is_off(cx: &mut TestAppContext) {
+    the_histories_come(false, cx);
+}
+
+fn the_histories_come(is_kept: bool, cx: &mut TestAppContext) {
+    use overterm_browser::history_store::{self, HistoryStore};
+    use overterm_clipboard::{ClipKind, store};
+    let platform = Platform::isolated(crate::APP).unwrap();
+    let settings = format!("{{ \"clipboard.history\": {is_kept} }}");
+    write(&platform, Folder::Settings, "settings.json", &settings);
+    let theirs = platform.folders_of(Named::OVERTERM).unwrap();
+    let theirs = theirs.path(Folder::Support);
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap();
+    let pages = HistoryStore::open(theirs.join("BrowserHistory.sqlite"));
+    pages.record("https://a.test/", "A", "default", false, now.as_secs_f64());
+    let clips = store::ClipboardStore::open(theirs.join("Clipboard/history.sqlite"));
+    assert!(clips.insert_text("a", ClipKind::Text, "", "", false, now.as_secs() as i64));
+
+    let bench = started(platform, cx);
+    let clip = if is_kept {
+        ", 1 page of browser history and 1 clipboard item"
+    } else {
+        " and 1 page of browser history"
+    };
+    assert_eq!(bench.corner(cx).unwrap(), format!("Took your settings{clip} from Overterm."));
+    let ours = bench.platform.folders().path(Folder::Support).to_owned();
+    assert_eq!(HistoryStore::open(ours.join(history_store::FILE)).count(), 1);
+    assert_eq!(ours.join(store::FILE).exists(), is_kept);
+
+    pages.record("https://b.test/", "B", "default", false, now.as_secs_f64() + 1.0);
+    let detail = bench.shows(cx);
+    assert!(detail.contains("rowser history"), "{detail}");
+    assert_eq!(detail.contains("lipboard history"), is_kept, "{detail}");
+    bench.answer("Take Overterm's Browser History Again", cx);
+    let says = "Took Overterm's browser history. What was here is still in it.";
+    assert_eq!(bench.corner(cx).unwrap(), says);
+    assert_eq!(HistoryStore::open(ours.join(history_store::FILE)).count(), 2);
+}
+
 /// A later loosening is somebody's change from outside: it is asked about.
 #[gpui::test]
 fn what_a_later_start_loosens_is_held(cx: &mut TestAppContext) {

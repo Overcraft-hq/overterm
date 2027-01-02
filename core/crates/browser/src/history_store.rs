@@ -18,6 +18,9 @@ use overterm_database_sqlite::file::{Bound, Cell, Connection};
 use crate::history::{self, Entry};
 use crate::url::Url;
 
+/// Its name in the app's own folder, and in Swift's.
+pub const FILE: &str = "BrowserHistory.sqlite";
+
 const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS pages(
     id INTEGER PRIMARY KEY,
@@ -117,7 +120,7 @@ impl HistoryStore {
         let Some(page) = Url::parse(url) else { return };
         let bare = history::bare(url);
         let host = page.host().map(|it| it.to_lowercase()).unwrap_or_default();
-        self.exec("BEGIN;");
+        self.exec("BEGIN IMMEDIATE;");
         let existing = self
             .rows(
                 "SELECT id, last_visit FROM pages WHERE profile=? AND url=?;",
@@ -168,6 +171,39 @@ impl HistoryStore {
         self.exec("COMMIT;");
     }
 
+    /// The pages visited since `since` in the history at `from`, a copy that may be
+    /// written to, beside those here: how many. A page in both keeps the larger counts,
+    /// the later visit and its title here; a visit is there once, so that taking twice
+    /// changes nothing. Its icons aren't taken, as nothing here shows them.
+    pub fn take(&self, from: &Path, since: f64) -> Result<usize, String> {
+        let db = self.db.as_ref().ok_or("the history here can't be opened")?;
+        db.with_theirs(from, |db| {
+            db.query(
+                "INSERT INTO main.pages(profile, url, bare, host, title, visit_count, typed_count, last_visit, frecency)
+                    SELECT profile, url, bare, host, title, visit_count, typed_count, last_visit, frecency
+                    FROM theirs.pages WHERE last_visit>=?
+                ON CONFLICT(profile, url) DO UPDATE SET
+                    title=CASE WHEN title='' THEN excluded.title ELSE title END,
+                    visit_count=MAX(visit_count, excluded.visit_count),
+                    typed_count=MAX(typed_count, excluded.typed_count),
+                    last_visit=MAX(last_visit, excluded.last_visit),
+                    frecency=MAX(frecency, excluded.frecency);",
+                &[Bound::Real(since)],
+            )?;
+            let pages = db.changes();
+            db.query(
+                "INSERT INTO main.visits(page, time, typed)
+                    SELECT p.id, v.time, v.typed FROM theirs.visits v
+                    JOIN theirs.pages t ON t.id=v.page
+                    JOIN main.pages p ON p.profile=t.profile AND p.url=t.url
+                    WHERE v.time>=?
+                        AND NOT EXISTS (SELECT 1 FROM main.visits o WHERE o.page=p.id AND o.time=v.time);",
+                &[Bound::Real(since)],
+            )?;
+            Ok(usize::try_from(pages).unwrap_or(0))
+        })
+    }
+
     fn refresh_frecency(&self, id: i64, now: f64) {
         let visits: Vec<f64> = self
             .rows(
@@ -205,7 +241,7 @@ impl HistoryStore {
     /// (every profile's, none); a page left with no visit goes, the rest are
     /// ranked again.
     pub fn clear(&self, start: Option<f64>, profile: Option<&str>, now: f64) {
-        self.exec("BEGIN;");
+        self.exec("BEGIN IMMEDIATE;");
         let since = start.unwrap_or(f64::MIN);
         match profile {
             Some(profile) => self.run(
@@ -223,7 +259,7 @@ impl HistoryStore {
 
     /// Visits older than `cutoff` go (`browser.historyDays`).
     pub fn prune(&self, cutoff: f64, now: f64) {
-        self.exec("BEGIN;");
+        self.exec("BEGIN IMMEDIATE;");
         self.run("DELETE FROM visits WHERE time<?;", &[Bound::Real(cutoff)]);
         self.settle(now);
         self.exec("COMMIT;");
@@ -419,6 +455,37 @@ mod tests {
         );
         assert_eq!(urls(store.recent(None, "over", 10)), ["https://github.com/overcraft/overterm"]);
         assert!(store.suggestions(" ", None, 8, NOW).is_empty());
+    }
+
+    #[test]
+    fn anothers_pages_come_beside_those_here() {
+        let (folder, theirs) = store();
+        theirs.record("https://both.test/", "Theirs", "default", true, NOW - 500.0);
+        theirs.record("https://both.test/", "", "default", false, NOW - 100.0);
+        theirs.record("https://only.test/", "Only", "work", false, NOW - 50.0);
+        theirs.record("https://old.test/", "", "default", false, NOW - 9000.0);
+        let from = fs::canonicalize(theirs.file()).unwrap();
+        drop(theirs);
+        let store = HistoryStore::open(folder.path().join("ours.sqlite"));
+        store.record("https://both.test/", "Ours", "default", false, NOW);
+        for _ in 0..2 {
+            assert_eq!(store.take(&from, NOW - 8000.0), Ok(2));
+            let all = store.recent(None, "", 10);
+            let seen: Vec<_> = all
+                .iter()
+                .map(|it| (it.title.as_str(), it.visit_count, it.typed_count, it.last_visit))
+                .collect();
+            assert_eq!(seen, [("Ours", 2, 1, NOW), ("Only", 1, 0, NOW - 50.0)]);
+            // Found by its words, as those here are.
+            assert_eq!(store.recent(Some("work"), "only", 10).len(), 1);
+            assert_eq!(store.rows("SELECT 1 FROM visits;", &[]).len(), 4);
+        }
+        fs::write(&from, "no history").unwrap();
+        assert!(store.take(&from, 0.0).is_err());
+        assert_eq!(store.count(), 2);
+        // And it goes on.
+        store.record("https://new.test/", "", "default", false, NOW);
+        assert_eq!(store.count(), 3);
     }
 
     #[test]
