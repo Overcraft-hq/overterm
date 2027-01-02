@@ -416,7 +416,13 @@ impl Settings {
         if !self.now.is_known || self.now.is_unclear {
             return Marks::NotRead;
         }
-        Marks::Read(Marked::of(|key| self.value(key)))
+        Marks::Read(self.readable_marks())
+    }
+
+    /// What can be read of them, whatever else can't. Only for what holds somebody back: it
+    /// doesn't say that nothing else is marked.
+    pub fn readable_marks(&self) -> Marked {
+        Marked::of(|key| self.value(key))
     }
 
     /// `base` as the person has it, whose servers and Vim's memory are the app's.

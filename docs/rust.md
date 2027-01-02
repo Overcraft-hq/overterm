@@ -5525,9 +5525,11 @@ thread that draws, and shown.
   where a mark exists that can't be ruled out. With no mark anywhere nothing is said about
   it. MARKS NOT READ is said of every root while nobody knows the marks, and while one of them
   is nothing that can be read: each counts as production, so the person is asked before a plan
-  and types the name for an apply, and an agent has none of the tools. The states that a mark has made production are written down
-  (`terraform-states.json` among what the app remembers), so that the same state under
-  another folder's name is still known after a restart. Which store an `s3` means is often
+  and types the name for an apply, and an agent has none of the tools. A root with a
+  `writable: false` that can be read stays only planned then too; no mark gives leave. The
+  states that a mark has made production are written down (`terraform-states.json` among what
+  the app remembers), so that the same state under another folder's name is still known after
+  a restart. Which store an `s3` means is often
   said to `init` alone: until the root's own init has said it, or its files do, its bucket and
   key may be any store's, and a mark of one that has the same two counts.
 - **One place says what is production** (`Judge`): to the card, to the questions and to the

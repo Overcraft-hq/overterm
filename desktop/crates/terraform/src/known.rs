@@ -35,6 +35,9 @@ pub struct Known {
     /// `None` until they are read, and while the person hasn't said yet whether they are
     /// theirs.
     pub marked: Option<Marked>,
+    /// Where they aren't: what can be read of them all the same. It holds back, and gives no
+    /// leave.
+    pub readable: Marked,
     /// The terraform that is set.
     pub program: Option<PathBuf>,
 }
@@ -68,8 +71,9 @@ pub(crate) struct Shared {
 /// the same one, and any thread may ask.
 #[derive(Clone)]
 pub struct Judge {
-    /// `None` while they aren't read, and while one of them is nothing that can be read.
-    marked: Arc<Mutex<Option<Arc<Marked>>>>,
+    /// `Err` while they aren't read, and while one of them is nothing that can be read: with
+    /// those that can be.
+    marked: Arc<Mutex<Result<Arc<Marked>, Arc<Marked>>>>,
     states: Arc<Mutex<Option<States>>>,
     /// Held while they are written: the last to get it writes the latest.
     writing: Arc<Mutex<()>>,
@@ -121,7 +125,7 @@ impl Terraform {
             environment,
             program: Arc::default(),
             judge: Judge {
-                marked: Arc::default(),
+                marked: Arc::new(Mutex::new(Err(Arc::default()))),
                 states: Arc::default(),
                 writing: Arc::default(),
                 folders: platform.folders().clone(),
@@ -130,7 +134,8 @@ impl Terraform {
             looks,
             stamps: Arc::default(),
         };
-        shared.say(known.marked, known.program);
+        let is_on = known.is_on;
+        shared.say(known);
         let runs = shared.runs.clone();
         // Those of an app that was killed.
         cx.background_executor().spawn(async move { drop(runs.clear_plans()) }).detach();
@@ -152,21 +157,25 @@ impl Terraform {
                 });
             })
             .detach();
-            Self { shared, is_on: known.is_on, finding: None }
+            Self { shared, is_on, finding: None }
         })
     }
 
     /// The settings are others.
     pub fn set(&mut self, known: Known, cx: &mut Context<Self>) {
         self.is_on = known.is_on;
-        self.shared.say(known.marked, known.program);
+        self.shared.say(known);
         cx.notify();
     }
 
     /// What it goes by.
     pub fn knows(&self) -> Known {
-        let marked = self.shared.judge.marked().as_deref().cloned();
-        Known { is_on: self.is_on, marked, program: lock(&self.shared.program).clone() }
+        let (marked, readable) = match &*lock(&self.shared.judge.marked) {
+            Ok(marked) => (Some(Marked::clone(marked)), Marked::default()),
+            Err(readable) => (None, Marked::clone(readable)),
+        };
+        let program = lock(&self.shared.program).clone();
+        Known { is_on: self.is_on, marked, readable, program }
     }
 
     /// For whoever else asks what is production.
@@ -185,8 +194,8 @@ impl Terraform {
 }
 
 impl Shared {
-    fn say(&self, marked: Option<Marked>, program: Option<PathBuf>) {
-        self.judge.set(marked);
+    fn say(&self, Known { marked, readable, program, .. }: Known) {
+        self.judge.set(marked, readable);
         *lock(&self.program) = program;
     }
 
@@ -264,20 +273,26 @@ impl Shared {
 }
 
 impl Judge {
-    fn set(&self, marked: Option<Marked>) {
-        let marked = marked.filter(|it| it.misread().is_none());
-        *lock(&self.marked) = marked.map(Arc::new);
+    fn set(&self, marked: Option<Marked>, readable: Marked) {
+        *lock(&self.marked) = match marked {
+            Some(marked) if marked.misread().is_none() => Ok(Arc::new(marked)),
+            misread => Err(Arc::new(misread.unwrap_or(readable))),
+        };
     }
 
     /// `None`: any root may be marked.
     pub fn marked(&self) -> Option<Arc<Marked>> {
-        lock(&self.marked).clone()
+        lock(&self.marked).as_ref().ok().cloned()
     }
 
     /// What is said of a root now, with the states that are known for production: those of
     /// `root` count for nothing. It asks the disk, so not where a window is drawn.
     pub fn judge(&self, root: &About<'_>) -> Judged {
-        let Some(marked) = self.marked() else { return Judged::not_read() };
+        let marked = lock(&self.marked).clone();
+        let marked = match marked {
+            Ok(marked) => marked,
+            Err(readable) => return readable.while_not_read(root),
+        };
         self.learns(&marked, root);
         let states = self.with_states(|states| states.under(&marked));
         marked.judge(&About { states: &states, ..*root })

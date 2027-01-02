@@ -1,12 +1,13 @@
 //! A plan from the press to its rows, and an apply from the press to its end.
 
 use gpui::TestAppContext;
-use overterm_terraform::marked::Marked;
+use overterm_terraform::marked::{Marked, Set};
 use overterm_terraform_run::ApplyHow;
 use overterm_terraform_run::session::PlanNow;
 use overterm_window::Confirmation;
 
 use super::support::{Desk, S3, SECRET, Stage, production, stage};
+use crate::jobs::Job;
 use crate::lines::Line;
 use crate::plan::Shows;
 
@@ -249,6 +250,34 @@ fn a_root_that_is_marked_while_it_was_asked_is_planned_again(cx: &mut TestAppCon
     let said = stage.plans(|it, _, _| it.says.clone().unwrap());
     assert!(said.contains("counts as production") && said.contains("plan it again"), "{said}");
     assert_eq!(applies(&mut stage), 0);
+}
+
+/// Another mark is nothing that can be read: that takes nothing from this one.
+#[gpui::test]
+fn a_closed_root_isnt_written_while_the_marks_arent_read(cx: &mut TestAppContext) {
+    let only = Set { is_production: false, is_writable: Some(false) };
+    let only = Marked::new([("envs/dev".to_owned(), only)], "prod(?!uct)", [], []);
+    let has = |desk: &Desk| desk.has("envs/dev/net.tftest.hcl", "run \"makes\" {}\n");
+    let Some(mut stage) = ready(cx, only, has) else { return };
+    let app = stage.app.clone();
+    stage.cx.update(|_, cx| assert!(app.read(cx).judge().marked().is_none()));
+    stage.click("plan");
+    asked(&mut stage);
+    stage.click("say yes");
+    planned(&mut stage);
+    stage.plans(|it, window, cx| it.apply(window, cx));
+    stage.until("it is refused", |it| it.plans(|it, _, _| it.says.is_some()));
+    let said = stage.plans(|it, _, _| it.says.clone().unwrap());
+    assert!(said.contains("only planned"), "{said}");
+
+    let (roots, job) = (stage.roots.clone(), Job::Test(None));
+    stage.cx.update(|window, cx| roots.update(cx, |it, cx| it.run(job, window, cx)));
+    stage.until("it is refused", |it| {
+        it.plans(|it, _, _| match &it.shows {
+            Shows::Refused(_, why) => why.contains("nothing is written in this root"),
+            _ => false,
+        })
+    });
 }
 
 /// By another mark now: the question is another, and wants the name anew.

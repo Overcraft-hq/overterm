@@ -340,7 +340,8 @@ impl Desk {
 
     pub fn known(&self, marked: Option<Marked>) -> Known {
         let manager = Some(self.manager()).filter(|it| it.is_file());
-        Known { is_on: true, marked, program: manager.or_else(|| self.program.clone()) }
+        let program = manager.or_else(|| self.program.clone());
+        Known { is_on: true, marked, program, ..Known::default() }
     }
 
     pub fn app(&self, marked: Option<Marked>, cx: &mut App) -> Entity<Terraform> {

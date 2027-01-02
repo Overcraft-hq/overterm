@@ -337,6 +337,14 @@ impl Marked {
         Judged { answer, is_writable: by_path.set.is_writable, has_marks: self.has_any() }
     }
 
+    /// What is said of a root while one of the marks is nothing that can be read: these are
+    /// what can be. It isn't known whether it is production, and where he has closed it, it
+    /// stays closed. They give no leave.
+    pub fn while_not_read(&self, root: &About<'_>) -> Judged {
+        let is_writable = self.by_path(root).set.is_writable.filter(|is_writable| !is_writable);
+        Judged { is_writable, ..Judged::not_read() }
+    }
+
     /// Whether he has said anything of any root, by whatever means.
     fn has_any(&self) -> bool {
         self.misread().is_some() || self.goes_by_names() || !self.roots.is_empty()
