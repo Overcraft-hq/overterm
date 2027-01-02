@@ -52,6 +52,20 @@ fn an_answered_question_uncovers_what_nobody_has_seen() {
     assert!(!tab.attention.over(Source::Checks), "nothing to take back");
 }
 
+/// Both are the terminal's: what failed in one pane, and the agent's question in another.
+#[test]
+fn an_answered_notification_uncovers_a_failure_too() {
+    let mut tab = Tab::new();
+    assert!(tab.hear(ended(2)));
+    assert!(tab.hear(notification("needs your permission")));
+    assert_eq!(tab.attention.mark(), Mark::Waiting);
+    assert!(!tab.hear(Event::Working(None)), "no news: it was told");
+    assert_eq!(tab.says(), (Mark::Failed, Some("Command failed (exit 2)")));
+    assert_eq!(tab.attention.waiting_since(), None);
+    tab.attention.look();
+    assert!(!tab.attention.needs_you());
+}
+
 #[test]
 fn an_agent_that_goes_on_was_answered() {
     let mut tab = Tab::new();
