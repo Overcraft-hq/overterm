@@ -14,6 +14,7 @@ use overterm_kube::change::{
     Act, Asked, Change, Confirmed, Hold, MOST_REPLICAS, NO_NUMBER, NOT_COUNTED, Outcome, Replicas,
     Several, Wish, named, spoken, summed,
 };
+use overterm_kube::tab::{Agreed, Running};
 use overterm_kube_detail::object::Place;
 use overterm_kube_rows::discovery::Served;
 use overterm_kube_rows::kind::Kind;
@@ -125,6 +126,21 @@ pub fn asks_a_person(
             Yes { asked, confirmed }
         });
         answered(yes, own, cx);
+    };
+    window.confirm(question, heard, own, cx);
+}
+
+/// The same of what another program does in a terminal.
+pub fn asks_a_person_to_run(
+    window: &mut Workspace,
+    question: Confirmation,
+    running: Running,
+    answered: impl FnOnce(Option<Agreed>, &mut Window, &mut gpui::App) + 'static,
+    own: &mut Window,
+    cx: &mut Cx<Workspace>,
+) {
+    let heard = move |yes: bool, own: &mut Window, cx: &mut gpui::App| {
+        answered(yes.then(|| running.person_agreed()), own, cx);
     };
     window.confirm(question, heard, own, cx);
 }

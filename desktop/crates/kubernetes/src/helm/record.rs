@@ -72,6 +72,15 @@ pub enum Came {
     Hidden,
 }
 
+impl Reading {
+    pub fn kinds(&self) -> &[(String, String)] {
+        match &self.came {
+            Came::Here(it) => &it.kinds,
+            _ => &[],
+        }
+    }
+}
+
 impl Helm {
     /// The revision that its parts are of: the one that was picked, else the newest.
     pub fn picked(&self) -> Option<&Record> {

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Task, Window, prelude::*};
 use overterm_database::guess::Guess;
+use overterm_kube::tab::Command;
 use overterm_kube_detail::snippet::Filled;
 use overterm_layout::SavedPin;
 use overterm_window::{
@@ -71,6 +72,8 @@ pub enum Typed {
 pub enum Does {
     /// `kubectl` with these words, each as it is.
     Kubectl(Vec<String>),
+    /// `argocd`, `flux` or `helm`, as a person said yes to it.
+    Program(Box<Command>),
     /// A command of the person's, filled in as the shell there writes its words.
     Line(Filled),
 }

@@ -59,7 +59,7 @@ pub fn records(fake: &Fake) {
 }
 
 /// With the releases listed and `till` opened.
-fn till(cx: &mut TestAppContext) -> Stage {
+pub fn till(cx: &mut TestAppContext) -> Stage {
     let mut stage = Stage::shown(cx);
     releases(&stage.fake);
     records(&stage.fake);

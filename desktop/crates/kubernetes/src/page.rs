@@ -22,6 +22,7 @@ use gpui::{
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::change::{Act, Replicas, Wish};
+use overterm_kube::tab::Runs;
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
@@ -55,7 +56,7 @@ use crate::gitops::{self, GitOps};
 use crate::glance::Glance;
 use crate::going::Going;
 use crate::helm::Helm;
-use crate::keys::{self, AUTO_SYNC, FORCE, HARD_REFRESH, TERMINATE};
+use crate::keys::{self, AUTO_SYNC, FORCE, HARD_REFRESH, TERMINATE, TO_ENTRY, Tabbed};
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::{self, Finds, Types};
@@ -1215,14 +1216,14 @@ impl Page {
             }
             Of::Elsewhere { .. } => self.picks_elsewhere(cx),
             // Of a pod that was looked at: `Page::enter_these`.
-            Of::Containers => None,
+            Of::Containers | Of::Revisions => None,
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
             Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
-            Of::Containers => return,
+            Of::Containers | Of::Revisions => return,
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -1422,6 +1423,13 @@ impl Page {
             }
             Choice::Fills(fills, name) => self.fills_container(*fills, name, window, cx),
             Choice::Here(what, it) => self.container_here(what, *it, window, cx),
+            Choice::Runs(runs) => {
+                let besides = match &*runs {
+                    Runs::Release(..) => self.kinds_of_release(),
+                    _ => Vec::new(),
+                };
+                self.wants_to_run(*runs, besides, window, cx);
+            }
             Choice::Container(entry, name) => {
                 self.enter_container(*entry, Some(name), window, cx);
             }
@@ -1665,7 +1673,7 @@ impl Page {
             "=" => self.open_scale(window, cx),
             "R" => self.open_resize(window, cx),
             "p" => self.wants(Wish::Pause, window, cx),
-            "s" => self.wants(Wish::Trigger, window, cx),
+            "s" => self.press_s(window, cx),
             "u" => self.wants(Wish::Cordon, window, cx),
             "y" => self.edit_chosen(cx),
             "N" => self.open_new(window, cx),
@@ -1684,6 +1692,10 @@ impl Page {
             },
             "⌫" => self.wants(Wish::Delete, window, cx),
             // What has no key, by a button of the open object.
+            TO_ENTRY => {
+                let places = self.target(cx).unwrap_or_default();
+                self.runs_of(Tabbed::ToEntry, places, window, cx);
+            }
             FORCE | HARD_REFRESH | AUTO_SYNC | TERMINATE => {
                 let act = keys::act(sign, None);
                 if let Some(Act::Steer(steer)) = act {

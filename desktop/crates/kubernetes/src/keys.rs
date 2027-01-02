@@ -5,8 +5,9 @@ use overterm_kube::inside::Inside;
 use overterm_kube_gitops::object::{Role, Tool};
 use overterm_kube_rows::kind::Kind;
 
+use crate::running::has_source;
+
 /// Why nothing is changed by some of them.
-pub const NO_WRITES: &str = "This version can't do this yet: nothing is changed by it.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
@@ -91,6 +92,9 @@ pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
         ("Hard Refresh…", HARD_REFRESH, is_app),
         ("Turn Auto-Sync On or Off…", AUTO_SYNC, is_app),
         ("Terminate Operation…", TERMINATE, is_app),
+        ("Sync in a Tab…", "s", is_app),
+        ("Roll Back to History Entry in a Tab…", TO_ENTRY, is_app),
+        ("Reconcile with Source in a Tab…", "s", has_source(role)),
         ("Scale…", "=", is_run && kind != "pods"),
         ("Resize in Place…", "R", kind == "pods"),
         ("Pause or Resume…", "p", kind == "deployments.apps"),
@@ -111,6 +115,27 @@ pub const FORCE: &str = "force";
 pub const HARD_REFRESH: &str = "hard refresh";
 pub const AUTO_SYNC: &str = "auto-sync";
 pub const TERMINATE: &str = "terminate";
+pub const TO_ENTRY: &str = "roll back sync";
+
+/// What another program than `kubectl` does in a terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tabbed {
+    Sync,
+    /// An Application goes back to an entry of its history.
+    ToEntry,
+    WithSource,
+}
+
+/// The same by its sign, for an object of that kind.
+pub fn tabbed(sign: &str, kind: Option<&Kind>) -> Option<Tabbed> {
+    let role = Role::of_kind(kind?);
+    match sign {
+        "s" if role == Some(Role::Application) => Some(Tabbed::Sync),
+        "s" if has_source(role) => Some(Tabbed::WithSource),
+        TO_ENTRY => Some(Tabbed::ToEntry),
+        _ => None,
+    }
+}
 
 /// Whether there is a key of that sign.
 pub fn is_a_key(sign: &str) -> bool {

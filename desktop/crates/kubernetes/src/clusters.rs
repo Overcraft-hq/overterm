@@ -19,6 +19,7 @@ use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity,
 use overterm_database::origin::Pod;
 use overterm_kube::forward::{Failed, Forwards, Line};
 use overterm_kube::settings::{ContextSettings, of_contexts};
+use overterm_kube::tab::Tool;
 use overterm_kube::within::{Ended, Exec, Hears};
 use overterm_kube::{
     Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Only, Opens, Reading, Unread, Way, Ways,
@@ -63,6 +64,8 @@ pub struct Options {
     pub pinned: Vec<String>,
     pub favourites: Vec<String>,
     pub kubectl: Option<String>,
+    /// The same of `helm`.
+    pub helm: Option<String>,
     pub most: usize,
     pub idle: Duration,
     /// So many containers' logs are followed at once where they are merged.
@@ -97,6 +100,7 @@ impl Options {
             pinned: list("kubernetes.pinnedContexts"),
             favourites: list("kubernetes.favoriteKinds"),
             kubectl: kubectl.filter(|path| !path.trim().is_empty()),
+            helm: text("kubernetes.helmPath").filter(|path| !path.is_empty()),
             most: number("kubernetes.maxProxies", 4.0).clamp(1.0, 64.0) as usize,
             idle: Duration::from_secs_f64(
                 number("kubernetes.proxyIdleMinutes", 10.0).clamp(0.1, 1_440.0) * 60.0,
@@ -169,6 +173,10 @@ impl Opens for Boxed {
         cancel: &Cancel,
     ) -> Result<Box<dyn Forwards>, Failed> {
         self.0.forward(context, line, cancel)
+    }
+
+    fn finds(&self, tool: Tool) -> Option<String> {
+        self.0.finds(tool)
     }
 
     fn exec(
@@ -257,6 +265,7 @@ impl Clusters {
                 processes: processes.clone(),
                 environment: environment.clone(),
                 set: options.kubectl.clone(),
+                helm: options.helm.clone(),
             })
         });
         let clusters = Self::opened_by(platform, opener, options, cx);

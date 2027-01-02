@@ -399,6 +399,9 @@ impl Page {
 
     /// Why a key isn't for those objects, as far as it is known without asking.
     pub fn why_not_by(&self, sign: &str, places: &[Place], cx: &App) -> Option<String> {
+        if keys::tabbed(sign, places.first().map(|it| &it.kind)).is_some() {
+            return self.why_not_run(places);
+        }
         if let Some(act) = keys::act(sign, places.first().map(|it| &it.kind)) {
             return self.why_not(act, places, cx);
         }
@@ -422,6 +425,9 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(what) = keys::tabbed(sign, places.first().map(|it| &it.kind)) {
+            return self.runs_of(what, places, window, cx);
+        }
         if let Some(act) = keys::act(sign, places.first().map(|it| &it.kind)) {
             return match act {
                 Act::Steer(steer) => self.wants_of(Wish::Steer(steer), places, window, cx),

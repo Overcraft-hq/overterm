@@ -11,7 +11,7 @@ use super::changing::allows;
 use super::gitops::{FLEET, SHOP, both, flux};
 use super::*;
 
-const STORE: &str = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/store";
+pub const STORE: &str = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/store";
 const NEW: &str = "main@sha1:a77b0d1000000000000000000000000000000000";
 
 /// One that may be patched, and its source with what it has now.
@@ -29,7 +29,7 @@ fn told(fake: &Fake, is_suspended: bool) {
 }
 
 /// On the Kustomization's row of the section.
-fn on_shop(is_suspended: bool, options: Options, cx: &mut TestAppContext) -> Stage {
+pub fn on_shop(is_suspended: bool, options: Options, cx: &mut TestAppContext) -> Stage {
     let mut stage = Stage::with(options, cx);
     flux(&stage.fake);
     told(&stage.fake, is_suspended);
@@ -110,17 +110,20 @@ fn a_context_that_is_read_only_tells_them_nothing(cx: &mut TestAppContext) {
     assert!(stage.doors.lock().unwrap().only.is_empty(), "not even a review");
 }
 
-#[gpui::test]
-fn an_application_has_its_own(cx: &mut TestAppContext) {
+pub fn store(spec: Value, status: Value) -> Value {
+    json!({ "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
+        "metadata": { "name": "store", "namespace": "argocd", "uid": "a-1", "resourceVersion": "7" },
+        "spec": spec, "status": status })
+}
+
+/// With the Application open.
+pub fn on_store(store: Value, cx: &mut TestAppContext) -> Stage {
     let mut stage = Stage::with(options(), cx);
     let mut api = shop();
     let versions = vec![version("v1alpha1", vec![resource("applications", "Application", &[])])];
     api.groups.push(Group { name: "argoproj.io", versions });
     stage.fake.serves(api);
     allows(&stage.fake, true);
-    let store = json!({ "apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
-        "metadata": { "name": "store", "namespace": "argocd", "uid": "a-1", "resourceVersion": "7" },
-        "spec": { "syncPolicy": { "automated": { "prune": true, "selfHeal": true } } } });
     stage.fake.says(STORE, Some(Reply::json(200, store.to_string())));
     stage.fake.takes("PATCH", STORE, |_| Some(Reply::json(200, "{}")));
     stage.toggle();
@@ -128,6 +131,13 @@ fn an_application_has_its_own(cx: &mut TestAppContext) {
     let link = Link::new("argoproj.io/v1alpha1", "Application", Some("argocd"), "store");
     stage.update(|it, _, cx| it.follow_link(&link, cx));
     stage.until("it is open", |it| it.update(|it, _, _| it.opened_detail().is_some()));
+    stage
+}
+
+#[gpui::test]
+fn an_application_has_its_own(cx: &mut TestAppContext) {
+    let spec = json!({ "syncPolicy": { "automated": { "prune": true, "selfHeal": true } } });
+    let mut stage = on_store(store(spec, json!({})), cx);
     assert_eq!(stage.question("r").title, "Refresh application argocd/store?");
     stage.keys("escape");
     stage.until("its buttons", |it| it.cx.debug_bounds("verb Turn Auto-Sync On or Off…").is_some());

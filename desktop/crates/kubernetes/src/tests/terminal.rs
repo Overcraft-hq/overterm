@@ -89,6 +89,7 @@ impl Stage {
         assert!(first.contains(&context) && !first.contains("ghp_fake"), "{first}");
         let line = match does.unwrap() {
             Does::Kubectl(words) => words.join(" "),
+            Does::Program(command) => command.line(Shell::Posix).unwrap(),
             Does::Line(line) => line.line(|it| Shell::Posix.word(it)).unwrap(),
         };
         (context, line)
